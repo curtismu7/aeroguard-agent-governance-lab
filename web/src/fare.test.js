@@ -194,7 +194,7 @@ describe("typed numbers: the staged fare, never the typed one, decides", () => {
 });
 
 describe("airline walkthrough and Compare", () => {
-  const AIRLINE = { castBrand: "Larkspur Air", castUser: "elena.novak", castAgent: "travel-assistant", castAsset: "trip", castAction: "booking", castGroup: "orbit-tier", castFareRule: "fare", castFareLimit: "$400", castFareHold: "$1,500" };
+  const AIRLINE = { castBrand: "AeroGuard Air", castUser: "elena.novak", castAgent: "travel-assistant", castAsset: "trip", castAction: "booking", castGroup: "orbit-tier", castFareRule: "fare", castFareLimit: "$400", castFareHold: "$1,500" };
   const BANKING = { castBrand: "Appfire Platform", castUser: "alex.morgan", castAgent: "triage-agent", castAsset: "account", castAction: "transfer", castGroup: "premium-tier" };
   const PROMPTS = [{ uc: "UC7", text: "book a business seat to Denver for $380" }, { uc: "UC8", text: "book a business seat to Toronto for $380" }, { uc: "UC6", text: "book a business seat to Paris for $2400" }];
   const step = (id, cast) => guideStep(DEMO_GUIDE.find((g) => g.id === id), { cast, prompts: PROMPTS });

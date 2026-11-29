@@ -278,7 +278,7 @@ test('the default vertical is one value in two places: the server (cast.js) and 
 test('the airline pack names no real airline or programme anywhere in its data or docs (an invented brand only)', () => {
   const text = ['data/prompts.json', 'data/replies.json', 'server/src/cast.js', 'server/src/verticalText.js', 'README.md', 'docs/talk-track.md', 'content-pack.json'].map(read).join('\n').toLowerCase();
   for (const w of ['united airlines', 'delta', 'american airlines', 'southwest', 'jetblue', 'lufthansa', 'british airways', 'air france', 'emirates', 'qantas', 'mileageplus', 'skymiles', 'aadvantage', 'air canada']) assert.ok(!text.includes(w), w);
-  assert.match(read('server/src/cast.js'), /castBrand: 'Larkspur Air'/);
+  assert.match(read('server/src/cast.js'), /castBrand: 'AeroGuard Air'/); // display brand; the technical ids keep larkspur-air
 });
 
 test('the README airline flights table equals the tool server\'s own fare table (same ids, routes, fares, international flag), and the docs name the airline tier group and eleven scopes', async () => {

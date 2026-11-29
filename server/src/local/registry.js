@@ -11,7 +11,7 @@ export const TOOL_META = {
   scan_repository: { scope: 'security:read', role: 'scan', public: false, group: false, pack: 'software' },
   brave_news_search: { scope: 'issues:read', role: 'search', public: false, group: false, pack: 'software' },
   code_search: { scope: 'issues:read', role: 'search', public: false, group: false, pack: 'software' },
-  // The airline pack (Larkspur Air, LAB-INVENTED). The pack decides which tier group a group-gated tool needs.
+  // The airline pack (AeroGuard Air for display, LAB-INVENTED). The pack decides which tier group a group-gated tool needs.
   get_airline_bookings: { scope: 'trips:read', role: 'read', public: false, group: false, pack: 'airline' },
   get_flight_status: { scope: 'flights:read', role: 'status', public: false, group: false, pack: 'airline' },
   book_airline_flight: { scope: 'flights:book', role: 'write', public: false, group: false, pack: 'airline' },

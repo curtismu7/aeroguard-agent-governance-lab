@@ -21,7 +21,7 @@ export const catalog = (vertical = "banking") => ({
 });
 export const INFO = {
   mode: "mock", modes: ["mock", "live"], simulated: true, total: 87, counts: {}, personas: ["standard", "premium"],
-  verticals: [{ id: "airline", label: "Larkspur Air", pack: "full" }, { id: "software", label: "AeroGuard Work Suite", pack: "full" }, { id: "banking", label: "AeroGuard Platform", pack: "full" }, { id: "healthcare", label: "AeroGuard Health Suite", pack: "full" }, { id: "government", label: "Government", pack: "stub" }],
+  verticals: [{ id: "airline", label: "AeroGuard Air", pack: "full" }, { id: "software", label: "AeroGuard Work Suite", pack: "full" }, { id: "banking", label: "AeroGuard Platform", pack: "full" }, { id: "healthcare", label: "AeroGuard Health Suite", pack: "full" }, { id: "government", label: "Government", pack: "stub" }],
 };
 // The one neutral banner line the server serves (the web's BANNER_LOCAL and BANNER_HOSTED say the same, word for word).
 export const BANNER_LOCAL_TEXT = "The back-end platform, HIVE, is represented here and never called. Thresholds, personas and amounts are the lab's own (lab-invented); the use cases come from the AI-DEMO2 catalog.";

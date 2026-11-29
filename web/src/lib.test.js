@@ -57,7 +57,7 @@ describe("the phone's words", () => {
     expect(holdWords("REAL_HOLD")).toBe("The gateway holds this call for approval");
     for (const o of ["STEP_UP", "HITL_REQUIRED", "REAL_HOLD", undefined, "x"]) expect(holdWords(o)).not.toMatch(/\bUC\d/);
   });
-  test("the page opens on the airline vertical (Larkspur Air)", () => {
+  test("the page opens on the airline vertical (AeroGuard Air)", () => {
     expect(DEFAULT_VERTICAL).toBe("airline");
   });
   test("a sentence that names the full packs is built from the loaded list, never typed by hand", () => {

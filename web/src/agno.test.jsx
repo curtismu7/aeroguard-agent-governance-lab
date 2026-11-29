@@ -120,7 +120,7 @@ describe("What to type and the Scripted brain", () => {
   test("first open shows starter cards and the What to type chips for the vertical; a chip runs its use case and the reply is built from the run", async () => {
     await boot();
     expect(screen.getByTestId("starters")).toBeTruthy();
-    expect(screen.getByTestId("wtt-heading").textContent).toBe("What to type · Airline · Larkspur Air");
+    expect(screen.getByTestId("wtt-heading").textContent).toBe("What to type · Airline · AeroGuard Air");
     // The dropdown groups the walkthrough steps and holds every prompt; the hand-off prompt sits in its own optgroup.
     const sel = screen.getByTestId("wtt-select");
     const optText = (uc) => sel.querySelector(`option[value="${uc}"]`)?.textContent;
