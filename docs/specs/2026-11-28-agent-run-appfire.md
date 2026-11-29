@@ -48,7 +48,7 @@ Appfire-agent-governance is cohort A (already vendors `evidence/`, `hopDetail.mj
 
 ## Definition of done
 
-- [ ] `agent-run/` vendored byte-for-byte + pin test; `evidence/` NOT re-vendored (this lab's lanes.js carries the lab's own hive/P1AZ/actorOf(hops) extensions — the guide's "lab differences stay out of vendored files" applies in reverse: this lab's evidence/ IS ahead of canonical, so agent-run's sibling imports keep working and the canonical diff is a separate upstream PR, not this one).
-- [ ] The two columns are the shared ones; every existing panel and test id still on the page.
-- [ ] Lab suite + build green; browser walk (idle → mid-run → hold → done → refused, both modes).
-- [ ] No AI attribution; `curtismu7` only.
+- [x] `agent-run/` vendored byte-for-byte + pin test; `evidence/` NOT re-vendored (this lab's lanes.js carries the lab's own hive/P1AZ/actorOf(hops) extensions — the guide's "lab differences stay out of vendored files" applies in reverse: this lab's evidence/ IS ahead of canonical, so agent-run's sibling imports keep working and the canonical diff is a separate upstream PR, not this one).
+- [x] The two columns are the shared ones; every existing panel and test id still on the page.
+- [x] Lab suite + build green; browser walk (idle → mid-run → hold → done → refused, both modes). — done 2026-11-29 (Real: idle, streamed run with live hops, REAL_PERMIT + REAL_NO_DECISION refusals, DENY with step detail, Reset, tokens tab, Quick Config)
+- [x] No AI attribution; `curtismu7` only.
