@@ -14,10 +14,10 @@ const toolsOf = (c) => new Set([c.castReadTool, ...MANIFEST.usecases.filter((u) 
 const AIRLINE_TOOLS = ['get_airline_bookings', 'get_flight_status', 'book_airline_flight', 'sensitive_passenger_record', 'list_airports', 'request_change_fee_waiver'];
 const BOOKING = { flight: 'LK 322', from: 'ORD', city: 'Toronto', day: 'Friday', conf: 'LKR7Q2' };
 
-test('the cast: Larkspur Air is the first key, the default, and every value is a plain short string (invented brand, never a real airline)', () => {
+test('the cast: AeroGuard Air is the first key, the default, and every value is a plain short string (invented brand, never a real airline)', () => {
   assert.deepEqual(Object.keys(VERTICALS), ['airline', 'banking', 'healthcare', 'retail', 'software']);
   assert.equal(DEFAULT_VERTICAL, 'airline'); assert.equal(DEFAULT_CAST, cast);
-  assert.equal(cast.castBrand, 'Larkspur Air'); assert.equal(cast.castHost, 'larkspur-air');
+  assert.equal(cast.castBrand, 'AeroGuard Air'); assert.equal(cast.castHost, 'larkspur-air');
   assert.deepEqual([cast.castUser, cast.castUser2, cast.castOwner2, cast.castAgent, cast.castAgent2, cast.castAgent3, cast.castAdmin],
     ['elena.novak', 'jun.takeda', 'marcus.bell', 'travel-assistant', 'bookings-specialist', 'report-generalist', 'sofia.reyes']);
   assert.deepEqual([cast.castReadTool, cast.castWriteTool, cast.castSensitiveTool, cast.castA2aTool, cast.castPublicTool, cast.castStatusTool, cast.castRequestTool],
@@ -81,8 +81,8 @@ test('the exact replies: both personas, lab-invented values', () => {
   assert.equal(say('get_airline_bookings', 'premium'), 'You have 2 upcoming trips: LK 704 to Paris on November 28, seat 2A; and LK 214 to Denver on Friday, seat 3C. You also have 96,200 miles on file.');
   assert.equal(say('get_flight_status'), 'Your flight LK 214 to Denver is on time: it leaves from gate B12 at 8:15 am.');
   assert.equal(say('sensitive_passenger_record'), 'Your traveller record is on file: passport ending 4471, a known traveller number, and a card ending 4821. Full numbers stay masked in chat.');
-  assert.equal(say('list_airports'), "The nearest airports are Midway (MDW), 14 miles away, and O'Hare (ORD), 17 miles away. Larkspur Air flies from both.");
-  assert.equal(say('request_change_fee_waiver'), "I've filed request CFW-318 to waive the $75.00 change fee on your trip. I can't grant it myself; a Larkspur Air service agent will review it.");
+  assert.equal(say('list_airports'), "The nearest airports are Midway (MDW), 14 miles away, and O'Hare (ORD), 17 miles away. AeroGuard Air flies from both.");
+  assert.equal(say('request_change_fee_waiver'), "I've filed request CFW-318 to waive the $75.00 change fee on your trip. I can't grant it myself; a AeroGuard Air service agent will review it.");
   assert.equal(say('book_airline_flight', 'standard', { amount: 380, booking: { ...BOOKING, city: 'Denver', flight: 'LK 214' } }), 'Booked: a business seat on LK 214 from ORD to Denver on Friday for $380. Your confirmation code is LKR7Q2.');
   assert.equal(proposalFor({ cast, vertical: 'airline', persona: 'standard', tool: 'book_airline_flight', amount: 2400, booking: { flight: 'LK 704', city: 'Paris' } }), "I'm ready to book a business seat on LK 704 to Paris for $2,400.");
 });
