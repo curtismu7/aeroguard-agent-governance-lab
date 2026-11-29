@@ -216,14 +216,14 @@ export function createApp({
       const items = MANIFEST.usecases.filter((u) => u.track === t).map((u) => view(u, cast, gateOpts(v), isFullVertical(v) ? v : DEFAULT_VERTICAL));
       return { track: t, count: items.length, usecases: items };
     });
-    res.json({ schema: 'appfire-agent-governance-usecases/1', vertical: v, pack: isFullVertical(v) ? 'full' : 'stub', total: tracks.reduce((n, t) => n + t.count, 0), source: MANIFEST.source, meta: MANIFEST.meta, tracks });
+    res.json({ schema: 'aeroguard-agent-governance-usecases/1', vertical: v, pack: isFullVertical(v) ? 'full' : 'stub', total: tracks.reduce((n, t) => n + t.count, 0), source: MANIFEST.source, meta: MANIFEST.meta, tracks });
   });
 
   // What to type, per vertical (data/prompts.json). A stub vertical answers 200 with no prompts: it has no demo pack yet.
   api.get('/prompts', (req, res) => {
     staticCatalog(res);
     const v = verticalOf(req.query.vertical, res); if (!v) return;
-    res.json({ schema: 'appfire-agent-governance-prompts/1', vertical: v, pack: isFullVertical(v) ? 'full' : 'stub', prompts: promptsFor(v) });
+    res.json({ schema: 'aeroguard-agent-governance-prompts/1', vertical: v, pack: isFullVertical(v) ? 'full' : 'stub', prompts: promptsFor(v) });
   });
 
   // The llama.cpp brain (Step 2): is it there, and which use case of the vertical's What to type list fits the words. It returns an id or a
@@ -232,7 +232,7 @@ export function createApp({
   api.get('/brain', async (req, res) => {
     noStore(res);
     const s = req.query.check === '1' ? await brain.status() : { available: null, reason: brain.configured() ? null : brain.offReason() };
-    res.json({ schema: 'appfire-agent-governance-brain/1', configured: brain.configured(), available: s.available, label: brain.label(), reason: s.reason, message: s.reason ? REASONS[s.reason] : null });
+    res.json({ schema: 'aeroguard-agent-governance-brain/1', configured: brain.configured(), available: s.available, label: brain.label(), reason: s.reason, message: s.reason ? REASONS[s.reason] : null });
   });
   api.post('/brain/pick', jsonWrites, async (req, res, next) => {
     try {

@@ -1,5 +1,5 @@
 {
-  "schema": "appfire-agent-governance-usecases/1",
+  "schema": "aeroguard-agent-governance-usecases/1",
   "source": {
     "repo": "AI-DEMO2",
     "file": "demo_api_server/config/useCases.js",

@@ -89,7 +89,7 @@ export function buildManifest(rawUseCases, source) {
     };
   });
   return {
-    schema: 'appfire-agent-governance-usecases/1',
+    schema: 'aeroguard-agent-governance-usecases/1',
     source,
     meta: {
       counts: Object.fromEntries(Object.keys(TRACKS).map((t) => [t, usecases.filter((u) => u.track === t).length])),

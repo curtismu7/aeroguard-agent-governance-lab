@@ -1,4 +1,4 @@
-# Observability Story spec (appfire-agent-governance-LAB)
+# Observability Story spec (aeroguard-agent-governance-LAB)
 
 **Status:** draft — wording agreed, build not started   **Owner:** Curtis (decides scope)
 **Process tier:** 2 (a demo colleagues and customers see): spec first, tests per fix, /code-review, deploy on the owner's go.

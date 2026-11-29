@@ -19,10 +19,10 @@
 # AAG_DEPLOY_MODE=local is this compose file; the dormant hosted build sets hosted in its own k8s manifest.
 # AAG_BRAIN_URL (owner opt-in, off by default): the local llama.cpp model on the Mac, e.g. AAG_BRAIN_URL=http://host.docker.internal:8090.
 # When set, the netguard allows that one host, and the lab calls it only after a visitor picks the llama.cpp brain (a test pins the empty default).
-name: appfire-agent-governance-lab
+name: aeroguard-agent-governance-lab
 
 services:
-  appfire-agent-governance-lab:
+  aeroguard-agent-governance-lab:
     build: .
     ports:
       - "127.0.0.1:${HOST_PORT:-7814}:7814"
@@ -68,7 +68,7 @@ services:
       AAG_AUTHORIZE_CLIENT_SECRET: ${AAG_AUTHORIZE_CLIENT_SECRET:-}
       AAG_LAB_MODE: ${AAG_LAB_MODE:-}
       AAG_BRAIN_URL: ${AAG_BRAIN_URL:-}
-      LAB_ALLOWED_HOSTS: ${LAB_ALLOWED_HOSTS:-appfire-agent-governance.local.ping-devops.com}
+      LAB_ALLOWED_HOSTS: ${LAB_ALLOWED_HOSTS:-aeroguard-agent-governance.local.ping-devops.com}
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]

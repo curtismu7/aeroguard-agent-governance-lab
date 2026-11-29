@@ -155,7 +155,7 @@ export function createLive({ config = liveConfig({}, {}), missing = [], fetchImp
 
       const outcome = discOk && tokOk ? 'LIVE_OK' : (disc.unreachable || tok.unreachable) ? 'LIVE_UNREACHABLE' : 'LIVE_REFUSED';
       return {
-        schema: 'appfire-agent-governance-run/1', mode: 'live', kind: 'live', useCase: { id: uc.id, track: uc.track, title: uc.title, maturity: uc.maturity, flag: uc.flag }, vertical,
+        schema: 'aeroguard-agent-governance-run/1', mode: 'live', kind: 'live', useCase: { id: uc.id, track: uc.track, title: uc.title, maturity: uc.maturity, flag: uc.flag }, vertical,
         expectedOutcome: uc.expectedOutcome, live: { status: 'idp-only', message: NOT_RUN_REASON }, real: { level: 'idp-only' }, labSimulated: false, computed: false, persona: null, outcome, matchesExpected: null,
         // demo-hop/1 with tokens raw (owner 2026-11-14).
         hops: hops.map((h) => enrichHop(h, HOP_CATALOG, undefined, { tokens: 'raw' })), tokens, traceId: trace.traceId, traceparent: formatTraceparent(trace.traceId, rootSpan), notRun: { reason: NOT_RUN_REASON, steps: chainOf(uc) },

@@ -1,9 +1,9 @@
 apiVersion: v1
 kind: Service
 metadata:
-  name: appfire-agent-governance-lab
-  labels: { app: appfire-agent-governance-lab }
+  name: aeroguard-agent-governance-lab
+  labels: { app: aeroguard-agent-governance-lab }
 spec:
-  selector: { app: appfire-agent-governance-lab }
+  selector: { app: aeroguard-agent-governance-lab }
   ports:
     - { name: http, port: 80, targetPort: http }

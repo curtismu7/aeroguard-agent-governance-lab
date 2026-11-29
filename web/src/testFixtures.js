@@ -16,7 +16,7 @@ export const USECASES = [
 ];
 export const TRACK_ORDER = ["foundations", "learn", "controls", "hitl", "demo", "attacks", "tools", "nhi"];
 export const catalog = (vertical = "banking") => ({
-  schema: "appfire-agent-governance-usecases/1", vertical, pack: ["airline", "software", "banking", "healthcare", "retail"].includes(vertical) ? "full" : "stub", total: USECASES.length, meta: {},
+  schema: "aeroguard-agent-governance-usecases/1", vertical, pack: ["airline", "software", "banking", "healthcare", "retail"].includes(vertical) ? "full" : "stub", total: USECASES.length, meta: {},
   tracks: TRACK_ORDER.map((t) => { const items = USECASES.filter((u) => u.track === t); return { track: t, count: items.length, usecases: items }; }).filter((t) => t.count),
 });
 export const INFO = {
@@ -46,7 +46,7 @@ export const RAW = "eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiJhbGV4Lm1vcmdhbiJ9.c2ln";
 export const runBody = (ucId = "UC1", over = {}) => ({
   ok: true, workspace: "w-test", seq: 1,
   run: {
-    schema: "appfire-agent-governance-run/1", mode: "mock", useCase: { id: ucId, track: "foundations", title: "t", maturity: "works", flag: null }, vertical: "banking", expectedOutcome: "PERMIT",
+    schema: "aeroguard-agent-governance-run/1", mode: "mock", useCase: { id: ucId, track: "foundations", title: "t", maturity: "works", flag: null }, vertical: "banking", expectedOutcome: "PERMIT",
     live: { status: "available-later", message: "Not built yet (step 3)." }, labSimulated: false, kind: "flow", computed: true, persona: "standard", outcome: "PERMIT", matchesExpected: true,
     hops: [hop(1, "sign-in"), hop(2, "consent"), hop(3, "token-exchange"), hop(4, "tool-dispatched", { from: "gateway", to: "mcp" })],
     tokens: [{ label: "user token", mock: true, notice: "Shown raw for teaching.", raw: RAW, header: { alg: "ES256", typ: "JWT" }, claims: { sub: "alex.morgan", note: "a‮b" } }],
@@ -56,7 +56,7 @@ export const runBody = (ucId = "UC1", over = {}) => ({
 export const liveBody = (ucId = "UC1", over = {}) => ({
   ok: true, workspace: "w-test", seq: 1,
   run: {
-    schema: "appfire-agent-governance-run/1", mode: "live", useCase: { id: ucId, track: "foundations", title: "t", maturity: "works", flag: null }, vertical: "banking", expectedOutcome: "PERMIT",
+    schema: "aeroguard-agent-governance-run/1", mode: "live", useCase: { id: ucId, track: "foundations", title: "t", maturity: "works", flag: null }, vertical: "banking", expectedOutcome: "PERMIT",
     live: { status: "idp-only", message: "Runs the identity-provider hops only." }, labSimulated: false, kind: "live", computed: false, persona: null, outcome: "LIVE_OK", matchesExpected: null,
     hops: [{ ...hop(1, "live-discovery", { from: "lab", to: "pingone" }), mock: false, live: true }, { ...hop(2, "live-actor-token", { from: "lab", to: "pingone" }), mock: false, live: true }],
     tokens: [{ label: "agent client-credentials token (masked)", mock: false, live: true, notice: "Token, masked", raw: "eyJhbG...ab12", header: { alg: "RS256" }, claims: { client_id: "c" } }],
@@ -76,7 +76,7 @@ export const REAL_RAW = "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ1LTEiLCJhY3QiOnsic3ViIj
 export const realBody = (ucId = "UC1", { stopAt = null, outcome = "REAL_PERMIT", reply = { who: "Agent", text: "Here is what get_account_balance returned: balance 1200.5, currency USD." } } = {}) => ({
   ok: true, workspace: "w-test", seq: 1,
   run: {
-    schema: "appfire-agent-governance-run/1", mode: "live", kind: "real", useCase: { id: ucId, track: "foundations", title: "t", maturity: "works", flag: null }, vertical: "banking", expectedOutcome: "PERMIT",
+    schema: "aeroguard-agent-governance-run/1", mode: "live", kind: "real", useCase: { id: ucId, track: "foundations", title: "t", maturity: "works", flag: null }, vertical: "banking", expectedOutcome: "PERMIT",
     real: { level: "full", tool: "get_account_balance" }, labSimulated: false, computed: false, persona: null, outcome, matchesExpected: null, reply,
     hops: REAL_KINDS.map(([kind, label, from, to], i) => {
       const ran = stopAt === null || i <= stopAt;

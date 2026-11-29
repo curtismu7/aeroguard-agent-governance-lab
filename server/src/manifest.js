@@ -11,7 +11,7 @@ const FILE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../d
 
 export function validateManifest(m) {
   const problems = [];
-  if (m?.schema !== 'appfire-agent-governance-usecases/1') problems.push('schema');
+  if (m?.schema !== 'aeroguard-agent-governance-usecases/1') problems.push('schema');
   const list = Array.isArray(m?.usecases) ? m.usecases : [];
   if (list.length !== 87) problems.push(`expected 87 use cases, found ${list.length}`);
   for (const [t, n] of Object.entries(TRACKS)) if (list.filter((u) => u.track === t).length !== n) problems.push(`track ${t} should have ${n}`);
