@@ -283,7 +283,7 @@ export default function App() {
     { label: "Opens its own app", items: wtMore.filter(opensApp).map(wtPick) },
   ].filter((g) => g.items.length);
   // The verdict banner's outcome, in the shared column's three words (the lab's own decisionOf supplies word and reason).
-  const complete = Boolean(evRun) && !live.playing && !live.held && live.revealed >= (evRun?.hops?.length || 0);
+  const complete = Boolean(evRun) && !live.playing && !live.held; // the panels wait for the finished run, not the reveal (the sequence still draws hop by hop)
   const d = complete && evRun ? decisionOf(evRun) : null;
   const bannerOutcome = (dec) => ({ allowed: "PERMIT", denied: "DENY", escalated: "HOLD" }[dec.verdict] || null);
 
