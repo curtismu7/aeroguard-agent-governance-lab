@@ -4,6 +4,7 @@ import "@xyflow/react/dist/style.css";
 import { ArrowNoLabel, EdgeLabels, FitOpen, Passport, PassportActions } from "../diagram-kit/DiagramKit.jsx";
 import { boxPassport, sidePoint } from "../diagram-kit/diagramKit.js";
 import "../diagram-kit/diagram-kit.css";
+import Json from "./TokenJson.jsx";
 import { useDiagramStepper, STEP_TIME_OPTIONS } from "../hooks/useDiagramStepper";
 import { REFIT_EVENT, useFitOnResize } from "../hooks/useFitOnResize";
 import { verdictState } from "../lib";
@@ -25,7 +26,7 @@ function Box({ data }) {
         </span>
       ))}
       {data.label}
-      {data.passport && <Passport p={data.passport} />}
+      {data.passport && <Passport p={data.passport} JsonView={Json} />}
     </div>
   );
 }
@@ -69,7 +70,7 @@ export function toLabelItems(diagram, positions, stepper) {
   });
 }
 
-function Canvas({ diagram, positions, onMove, stepper }) {
+function Canvas({ diagram, positions, onMove, stepper, hopsByEdge }) {
   const ref = useRef(null);
   const fit = useMemo(() => (narrow() ? { padding: 0.1, minZoom: 0.3, maxZoom: 0.55, nodes: diagram.nodes.slice(0, 2).map((n) => ({ id: n.id })) } : FIT), [diagram]);
   useFitOnResize(ref, fit);
@@ -78,9 +79,9 @@ function Canvas({ diagram, positions, onMove, stepper }) {
   const [open, setOpen] = useState(null);
   const graph = useMemo(() => ({
     nodes: diagram.nodes.map((n) => ({ id: n.id, label: n.label, group: n.kind })),
-    edges: diagram.steps.map((s) => ({ source: s.from, target: s.to, label: s.label })),
+    edges: diagram.steps.map((s, i) => ({ id: `e${i}`, source: s.from, target: s.to, label: s.label, hop: hopsByEdge[i] ?? null })),
     groups: diagram.groups,
-  }), [diagram]);
+  }), [diagram, hopsByEdge]);
   const nodes = diagram.nodes.map((n) => ({
     id: n.id, type: "box", position: positions[n.id], draggable: true,
     zIndex: n.id === open ? 10 : undefined,
@@ -158,6 +159,15 @@ export default function PatternDiagram({ diagram, resetSignal = 0, lastRun = nul
   // A step on the lab's own tool server (node ts) shows a hop of the last run only when that hop really is that step: the tool server's own checks for the arrow into it, and a
   // decision PingOne Authorize made (`decidedBy`) for the arrow out of it. Any other run (a gateway run, a lab-policy decision, no run of the booking) shows no hop there.
   const fits = (h) => (step.from === "ts" ? h.decidedBy === "pingone-authorize" : step.to === "ts" ? h.capability === "tools" && h.provider === "local" : true);
+  // The last run's hops ride on the matching arrows (a step names its hop as `hop`, with the ts-node
+  // fits rule): the expanded box shows the run's wire. The per-step fits rule needs its step, so the
+  // lookup happens per step here and again at the Now line (same rule, same result).
+  const hopsByEdge = useMemo(() => diagram.steps.map((st) => {
+    if (!lastRun) return null;
+    const fits = (h) => (st.from === "ts" ? h.decidedBy === "pingone-authorize" : st.to === "ts" ? h.capability === "tools" && h.provider === "local" : true);
+    const h = st.hop ? lastRun.run.hops.find((x) => x.kind === st.hop && fits(x)) : null;
+    return h ? { title: h.label ?? h.kind, fact: h.fact ?? "", verdict: h.verdict ?? "ok", request: h.request, response: h.response } : null;
+  }), [diagram, lastRun]);
   const hop = step && lastRun ? lastRun.run.hops.find((h) => h.kind === step.hop && fits(h)) : null;
   // Reset restores box positions as well as the walkthrough and the view. The page-level Reset raises resetSignal.
   const reset = useCallback(() => { stepper.stop(); setPositions(initial); setTimeout(() => window.dispatchEvent(new Event(REFIT_EVENT)), 0); }, [stepper.stop, initial]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -178,7 +188,7 @@ export default function PatternDiagram({ diagram, resetSignal = 0, lastRun = nul
       )}
       <p className="muted dhint" data-testid="diagram-hint">This diagram is wider than the screen: drag the background to pan, and use the + and - buttons to zoom.</p>
       <ReactFlowProvider>
-        <Canvas diagram={diagram} positions={positions} onMove={onMove} stepper={stepper} />
+        <Canvas diagram={diagram} positions={positions} onMove={onMove} stepper={stepper} hopsByEdge={hopsByEdge} />
       </ReactFlowProvider>
       <p className="muted" data-testid="diagram-moved">Drag any box; drag the background to pan. Moved: {moved} box(es).</p>
     </section>
