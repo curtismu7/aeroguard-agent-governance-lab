@@ -380,7 +380,7 @@ try {
       check((await t('risk-strip').locator('li').count()) === 4, `${tag}: banking draws the four-rung strip, unchanged`);
       // software stays selectable and unchanged too: its own read tool in the evidence, four rungs, no airline wording
       await t('vertical').selectOption('software'); await pick('UC1'); await t('run').click(); await t('result').waitFor();
-      check((await t('outcome').innerText()) === 'PERMIT' && (await page.getByTestId('evidence-column').innerText()).includes('get_my_issues') && (await t('risk-strip').locator('li').count()) === 4 && !/Larkspur|CONSTRAINED/.test(await page.getByTestId('evidence-column').innerText()), `${tag}: software is still selectable and runs its own read tool with a four-rung strip`);
+      check((await t('outcome').innerText()) === 'PERMIT' && (await page.getByTestId('evidence-column').innerText()).includes('get_my_issues') && (await t('risk-strip').locator('li').count()) === 4 && !/AeroGuard Air|CONSTRAINED/.test(await page.getByTestId('evidence-column').innerText()), `${tag}: software is still selectable and runs its own read tool with a four-rung strip`);
       await t('vertical').selectOption('airline');
       // With no .env Real is refused by the server contract (rule 19: POST /api/mode answers 409 and says what to fill in), and the page stays on the lab's own steps.
       const refusedReal = await modeCall(page, 'real');
@@ -618,7 +618,7 @@ try {
     await ctx.close();
   }
 
-  // ---- The airline walkthrough (the default pack, Larkspur Air): the seven steps, the rule in one breath, step 6's nine buttons with the five rungs, Compare, no use case id, no banned word ----
+  // ---- The airline walkthrough (the default pack, AeroGuard Air for display): the seven steps, the rule in one breath, step 6's nine buttons with the five rungs, Compare, no use case id, no banned word ----
   for (const [width, height, name] of [[1280, 900, 'desktop'], [375, 800, 'phone']]) {
     const tag = `airline-walkthrough-${name}`;
     const ctx = await browser.newContext({ viewport: { width, height } });
@@ -632,8 +632,8 @@ try {
     const lit = async () => page.locator('[data-testid="risk-strip"] [aria-current="step"]').getAttribute('data-testid');
     const idsShown = () => page.evaluate(() => { const re = /\bUC[-\w.]*\d\w*/; const hit = []; for (const e of document.body.querySelectorAll('*')) { const r = e.getBoundingClientRect(); if (!r.width && !r.height) continue; const own = [...e.childNodes].filter((c) => c.nodeType === 3).map((c) => c.textContent).join(' '); for (const v of [own, e.getAttribute('title'), e.getAttribute('aria-label'), e.getAttribute('placeholder')]) if (v && re.test(v)) hit.push(v.trim().slice(0, 60)); } return hit.slice(0, 3); });
     await page.goto(`${base}/`); await t('uc-UC1').waitFor();
-    check((await t('vertical').inputValue()) === 'airline' && (await t('wtt-heading').innerText()).toUpperCase().includes('LARKSPUR AIR'), `${tag}: the page opens on the airline pack (Larkspur Air) by default`);
-    check((await t('vertical').locator('option').first().innerText()).includes('Larkspur Air'), `${tag}: the vertical menu lists Larkspur Air first`);
+    check((await t('vertical').inputValue()) === 'airline' && (await t('wtt-heading').innerText()).toUpperCase().includes('AEROGUARD AIR'), `${tag}: the page opens on the airline pack (AeroGuard Air for display) by default`);
+    check((await t('vertical').locator('option').first().innerText()).includes('AeroGuard Air'), `${tag}: the vertical menu lists AeroGuard Air first`);
     const starters = (await t('starters').innerText()).toUpperCase();
     check(['PERMIT', 'CONSTRAINED'].every((w) => starters.includes(w)), `${tag}: the starter cards show the airline outcomes, CONSTRAINED among them`);
     // the Demo guide's own words for steps 5 and 6 (the airline overrides), read before Presenter mode
@@ -1123,7 +1123,7 @@ try {
     await ctx.close();
   }
 
-  // ---- Real airline tools on the lab's own tool server (phase B, owner 2026-11-16/17): the default Larkspur Air vertical, against the fake PingOne (the tools resource of eleven scopes) ----
+  // ---- Real airline tools on the lab's own tool server (phase B, owner 2026-11-16/17): the default AeroGuard Air vertical (display), against the fake PingOne (the tools resource of eleven scopes) ----
   // The booking rule is enforced by the tool server (a separate process) from the verified token: 200 booked, 200 booked with the cabin narrowed, 428 held. The page says
   // nothing about who answered; the DATA does. No real tenant, no SE: the fakes prove the lab's reading only.
   {
