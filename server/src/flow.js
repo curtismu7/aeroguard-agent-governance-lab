@@ -586,7 +586,7 @@ export function liveNote(uc) {
 // The use case reaches the engine in the vertical's own words (routes.js `localize`): the title, the narration and the prompt hop never carry another pack's text.
 export function runUseCase(catalogUc, input) {
   const uc = localize(catalogUc, input.vertical);
-  const base = { schema: 'appfire-agent-governance-run/1', mode: 'mock', useCase: { id: uc.id, track: uc.track, title: uc.title, maturity: uc.maturity, flag: uc.flag, ...(uc.labelSource ? { labelSource: uc.labelSource } : {}) }, vertical: input.vertical, expectedOutcome: uc.expectedOutcome, live: liveNote(uc), labSimulated: uc.maturity === 'needs-build', ...(input.cast?.castFareRule ? { fareRule: { ...FARE_RULE } } : {}) };
+  const base = { schema: 'aeroguard-agent-governance-run/1', mode: 'mock', useCase: { id: uc.id, track: uc.track, title: uc.title, maturity: uc.maturity, flag: uc.flag, ...(uc.labelSource ? { labelSource: uc.labelSource } : {}) }, vertical: input.vertical, expectedOutcome: uc.expectedOutcome, live: liveNote(uc), labSimulated: uc.maturity === 'needs-build', ...(input.cast?.castFareRule ? { fareRule: { ...FARE_RULE } } : {}) };
   if (!isFlow(uc)) {
     // Guided use case: the product shows its own page; the lab opens it and does not recompute the outcome (it is the catalog's label).
     const ctx = makeCtx(uc, input);

@@ -1,7 +1,7 @@
 # Handoff — Appfire Agent Governance LAB
 
-Date: 2026-11-14 · Repo: `curtismu7/appfire-agent-governance-LAB` · Local: `~/Development/AI-DEMO-Standalone/standalone/appfire-agent-governance-LAB`
-URL: the lab-proxy domain's `/appfire-agent-governance/` path, opened from the shelf card (direct: `http://127.0.0.1:7814/`) · Port 7814 · Tier: Demo
+Date: 2026-11-14 · Repo: `curtismu7/aeroguard-agent-governance-LAB` · Local: `~/Development/AI-DEMO-Standalone/standalone/aeroguard-agent-governance-LAB`
+URL: the lab-proxy domain's `/aeroguard-agent-governance/` path, opened from the shelf card (direct: `http://127.0.0.1:7814/`) · Port 7814 · Tier: Demo
 Sign-in (Real): the demo user is named by `AAG_DEMO_USERNAME` in the app `.env`; its password is held by the owner and is deliberately not recorded here · All work merged to `main`, CI + Image green at `d91a777`.
 
 ## What this lab is

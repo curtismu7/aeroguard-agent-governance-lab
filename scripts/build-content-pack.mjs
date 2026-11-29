@@ -30,10 +30,10 @@ export function buildPack() {
   const why = story.talkTrack.find((t) => t.id === 'why-agent-governance').say;
   return {
     schema: 'demo-content-pack/1',
-    id: 'appfire-agent-governance-lab',
+    id: 'aeroguard-agent-governance-lab',
     title: 'AeroGuard Agent Governance Demo Lab',
     version,
-    demo: { id: 'appfire-agent-governance-lab', name: 'AeroGuard Agent Governance Demo Lab', catalog: 'D000', baseUrl: 'http://localhost:7814', doctor: '/api/health', tags: ['aeroguard-agent-governance', 'token-exchange', 'act-claim', 'authorize', 'gateway', 'step-up', 'hitl', 'ciba', 'attacks'] },
+    demo: { id: 'aeroguard-agent-governance-lab', name: 'AeroGuard Agent Governance Demo Lab', catalog: 'D000', baseUrl: 'http://localhost:7814', doctor: '/api/health', tags: ['aeroguard-agent-governance', 'token-exchange', 'act-claim', 'authorize', 'gateway', 'step-up', 'hitl', 'ciba', 'attacks'] },
     glossary: [
       { id: 'aeroguard-agent-governance', term: 'Customer-facing agent', definition: `An AI agent that acts for a customer: it asks for a list of trips, a flight booking, a flight status. ${NOTE}`, aliases: ['customer agent'] },
       { id: 'delegation', term: 'Delegation with an act claim', definition: `RFC 8693 token exchange mints a delegated token whose sub is the customer and whose act claim names the agent. Delegation, not impersonation. ${NOTE}`, aliases: ['act claim', 'on behalf of'] },

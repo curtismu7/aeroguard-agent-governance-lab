@@ -49,7 +49,7 @@ test('a LOCAL approval is recorded with the lab\'s own service: POST /challenges
     assert.equal(d.state, 'approved'); assert.equal(approvals.receiptOf('w1', s.id), CH);
     assert.equal(hitl.seen.length, 1); const r = hitl.seen[0];
     assert.deepEqual([r.method, r.url], ['POST', `/hitl/challenges/${CH}/respond`]); assert.equal(r.headers['x-hitl-internal-secret'], HITL_SECRET);
-    assert.deepEqual(r.body, { decision: 'approved', respondedBy: 'appfire-agent-governance-lab phone' });
+    assert.deepEqual(r.body, { decision: 'approved', respondedBy: 'aeroguard-agent-governance-lab phone' });
     assert.ok(!JSON.stringify(d).includes(HITL_SECRET), 'the secret is never in an answer');
     const s2 = approvals.start({ workspace: 'w1', kind: 'real', tool: 'bulk_update_issues', challengeId: CH, provider: 'local' });
     const denied = await approvals.decide('w1', s2.id, false); assert.equal(denied.state, 'denied'); assert.equal(hitl.seen.at(-1).body.decision, 'denied');

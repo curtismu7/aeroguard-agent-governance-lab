@@ -1,5 +1,5 @@
 {
- "schema": "appfire-agent-governance-handoff/1",
+ "schema": "aeroguard-agent-governance-handoff/1",
  "source": "Converted once from the owner routing table (2026-11-08). Route: Here | Here + go deeper | Hand off | Guide. app: the shelf id of the standalone that covers it. basis: why that app was picked.",
  "routes": {
   "UC1": {

@@ -4,7 +4,7 @@
 // differs between runs; everything else in a run record is deterministic.
 import { createECDH, createHash, createPrivateKey, createPublicKey, sign, verify } from 'node:crypto';
 
-const MOCK_SCALAR = createHash('sha256').update('appfire-agent-governance-lab mock signing key (public, protects nothing)').digest();
+const MOCK_SCALAR = createHash('sha256').update('aeroguard-agent-governance-lab mock signing key (public, protects nothing)').digest();
 const b64u = (buf) => Buffer.from(buf).toString('base64url');
 
 function buildKeys() {

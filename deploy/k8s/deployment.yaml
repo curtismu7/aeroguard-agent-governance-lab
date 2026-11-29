@@ -4,16 +4,16 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: appfire-agent-governance-lab
-  labels: { app: appfire-agent-governance-lab }
+  name: aeroguard-agent-governance-lab
+  labels: { app: aeroguard-agent-governance-lab }
 spec:
   replicas: 1
   revisionHistoryLimit: 3
   selector:
-    matchLabels: { app: appfire-agent-governance-lab }
+    matchLabels: { app: aeroguard-agent-governance-lab }
   template:
     metadata:
-      labels: { app: appfire-agent-governance-lab }
+      labels: { app: aeroguard-agent-governance-lab }
     spec:
       automountServiceAccountToken: false
       securityContext:
