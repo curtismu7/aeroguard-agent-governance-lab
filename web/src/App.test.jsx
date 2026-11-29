@@ -598,12 +598,12 @@ describe("fix pass 2026-11-01", () => {
     expect(ev.querySelector(".spin")).not.toBeNull();
     expect(ev.textContent).toMatch(/Running the use case/);
     const pill = screen.getByTestId("agent-status");
-    expect(pill.querySelector(".spin")).not.toBeNull();
-    expect(pill.textContent).toBe("Running"); // the pill's words are unchanged: the ring adds no text
+    expect(pill.textContent).toBe("Running"); // the shared column's pill is a word; the working signal is the dancing Ping (turn) and the evidence header's spinner
+    expect(screen.getByTestId("evidence-column").querySelector(".evcol__spinner")).not.toBeNull();
     release();
     await screen.findByTestId("result");
     await waitFor(() => expect(screen.queryByTestId("evidence-running")).toBeNull());
-    expect(screen.getByTestId("agent-status").querySelector(".spin")).toBeNull();
+    await waitFor(() => expect(screen.getByTestId("evidence-column").querySelector(".evcol__spinner")).toBeNull());
   });
 
   test("the header has no REAL / MOCK pill beside the title and no Mode switch", async () => {
