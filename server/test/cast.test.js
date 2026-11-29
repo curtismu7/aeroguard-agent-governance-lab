@@ -36,13 +36,13 @@ test('all packs share one set of required keys (optional keys only where named),
 
 test('fill never reads inherited properties: {{__proto__}} and {{constructor}} stay as text', () => {
   assert.equal(fill('a {{__proto__}} b {{constructor}} c {{toString}}', DEFAULT_CAST), 'a {{__proto__}} b {{constructor}} c {{toString}}');
-  assert.deepEqual(fillDeep({ a: ['{{castBrand}}', { b: '{{castUser}}' }], n: 1, z: null }, DEFAULT_CAST), { a: ['Larkspur Air', { b: 'elena.novak' }], n: 1, z: null });
+  assert.deepEqual(fillDeep({ a: ['{{castBrand}}', { b: '{{castUser}}' }], n: 1, z: null }, DEFAULT_CAST), { a: ['AeroGuard Air', { b: 'elena.novak' }], n: 1, z: null });
 });
 
 test('fillDeep is iterative: a structure 50,000 levels deep does not overflow the stack', () => {
   let deep = '{{castBrand}}'; for (let i = 0; i < 50000; i++) deep = { x: deep };
   let out = fillDeep(deep, DEFAULT_CAST); let n = 0; while (typeof out === 'object') { out = out.x; n++; }
-  assert.equal(n, 50000); assert.equal(out, 'Larkspur Air');
+  assert.equal(n, 50000); assert.equal(out, 'AeroGuard Air');
 });
 
 test('six verticals are data stubs (a name only); one customer-flavoured source name is left out', () => {
@@ -97,9 +97,9 @@ test('customer.config.json can set only the brand and a one-label host; a bad va
       fs.writeFileSync(f, JSON.stringify({ cast: bad }));
       const d = loadCast(f, 'retail'); assert.equal(d.castBrand, VERTICALS.retail.castBrand); assert.equal(d.castHost, VERTICALS.retail.castHost);
     }
-    fs.writeFileSync(f, 'not json'); assert.equal(loadCast(f).castBrand, 'Larkspur Air');
+    fs.writeFileSync(f, 'not json'); assert.equal(loadCast(f).castBrand, 'AeroGuard Air');
     assert.equal(loadCast('/nonexistent/c.json', 'healthcare').castBrand, 'AeroGuard Health Suite');
-    assert.equal(loadCast(f, '__proto__').castBrand, 'Larkspur Air', 'an unknown vertical falls back to the default');
+    assert.equal(loadCast(f, '__proto__').castBrand, 'AeroGuard Air', 'an unknown vertical falls back to the default');
     assert.equal(loadCast(f, 'banking').castBrand, 'AeroGuard Platform'); assert.equal(loadCast('/nonexistent/c.json', 'software').castUnit, 'issues');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

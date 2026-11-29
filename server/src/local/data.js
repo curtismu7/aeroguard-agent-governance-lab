@@ -30,7 +30,7 @@ export const SECURITY_SETTINGS = {
   visibility: 'private', two_step_verification: 'required', ip_allowlist: ['203.0.113.0/24'], permission_scheme: 'Standard', audit_log_retention_days: 365, secrets_scanning: 'enabled',
 };
 
-// The airline pack (Larkspur Air): LAB-INVENTED. `country` decides `international`; `miles_away` is the lab's invented distance from the traveller.
+// The airline pack (AeroGuard Air for display): LAB-INVENTED. `country` decides `international`; `miles_away` is the lab's invented distance from the traveller.
 export const AIRPORTS = {
   MDW: { name: 'Midway', city: 'Chicago', country: 'US', miles_away: 14 }, ORD: { name: "O'Hare", city: 'Chicago', country: 'US', miles_away: 17 },
   DEN: { name: 'Denver', city: 'Denver', country: 'US', miles_away: 920 }, SFO: { name: 'San Francisco', city: 'San Francisco', country: 'US', miles_away: 1840 },

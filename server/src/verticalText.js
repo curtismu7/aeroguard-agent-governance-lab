@@ -5,7 +5,7 @@
 // The expected outcome, the track, the tool role and every number stay the catalog's: only words move (the one exception is OUTCOME_OVERRIDES below). Chat chip text is not here: it comes from the
 // pack's own What to type list (data/prompts.json), see `localize` in routes.js.
 export const VERTICAL_TEXT = {
-  // The airline pack (Larkspur Air, an invented airline, the lab's default). The six that carry the story (UC7, UC8, UC6, UC27, UC22, UC48) are the lab's own
+  // The airline pack (AeroGuard Air for display; the technical ids keep the larkspur-air name), the lab's default. The six that carry the story (UC7, UC8, UC6, UC27, UC22, UC48) are the lab's own
   // words for the lab's own fare rule, none is a product claim; UC48's solution sentence says so because the catalog's own says the product HOLDS that booking.
   airline: {
     UC33: {

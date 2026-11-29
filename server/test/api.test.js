@@ -74,7 +74,7 @@ test('GET /api/usecases is grouped by track, all 87, filterable by track and ver
   await withServer(async (url) => {
     const j = await (await get(url, '/api/usecases')).json();
     assert.equal(j.total, 87); assert.deepEqual(j.tracks.map((t) => [t.track, t.count]), Object.entries(TRACKS));
-    assert.equal(j.vertical, 'airline', 'the default vertical is Larkspur Air'); assert.equal(j.pack, 'full'); assert.match(j.source.commit, /^[0-9a-f]{40}$/);
+    assert.equal(j.vertical, 'airline', 'the default vertical is AeroGuard Air'); assert.equal(j.pack, 'full'); assert.match(j.source.commit, /^[0-9a-f]{40}$/);
     const hc = await (await get(url, '/api/usecases?vertical=healthcare&track=controls')).json();
     assert.equal(hc.total, 16); assert.equal(hc.tracks.length, 1);
     assert.equal(hc.tracks[0].usecases.find((u) => u.id === 'UC6').tool, 'pay_bill');
@@ -109,7 +109,7 @@ test('bad query values are 400 with fixed text, and nothing typed comes back', a
     assert.equal(sw.cast.castBrand, 'AeroGuard Work Suite'); assert.equal(sw.cast.castUnit, 'issues'); assert.ok(!JSON.stringify(sw).includes('{{'));
     assert.deepEqual(sw.fullVerticals, ['airline', 'banking', 'healthcare', 'retail', 'software']);
     const air = await (await get(url, '/api/story?vertical=airline')).json();
-    assert.equal(air.cast.castBrand, 'Larkspur Air'); assert.equal(air.cast.castFareLimit, '$400'); assert.equal(air.cast.castFareHold, '$1,500'); assert.ok(!JSON.stringify(air).includes('{{'));
+    assert.equal(air.cast.castBrand, 'AeroGuard Air'); assert.equal(air.cast.castFareLimit, '$400'); assert.equal(air.cast.castFareHold, '$1,500'); assert.ok(!JSON.stringify(air).includes('{{'));
     assert.equal((await (await get(url, '/api/story')).json()).vertical, 'airline');
   });
 });
