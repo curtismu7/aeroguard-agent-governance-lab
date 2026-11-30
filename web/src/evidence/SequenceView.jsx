@@ -26,7 +26,8 @@ const rowLabel = (h) => `${h.n} · ${txt(h.title)}${h.verdict && h.verdict !== "
 const labelW = (s) => s.length * CHAR_W + 18;
 const noteW = (s) => Math.max(150, s.length * CHAR_W + 32);
 
-export default function SequenceView({ hops = [], selected = null, onSelect }) {
+// castHops: the whole run, so the actor lanes are drawn before the first hop lands and never move (default: the lanes of `hops`).
+export default function SequenceView({ hops = [], castHops = null, selected = null, onSelect }) {
   const uid = useId().replace(/[^A-Za-z0-9]/g, "");
   const [zoom, setZoom] = useState(() => { const v = readPref(K.zoom, (x) => x === "fit" || (Number(x) >= ZOOM_MIN && Number(x) <= ZOOM_MAX), ZOOM_DEFAULT); return v === "fit" ? v : Number(v); });
   const [boxW, setBoxW] = useState(0);
@@ -50,7 +51,7 @@ export default function SequenceView({ hops = [], selected = null, onSelect }) {
   // The cast comes from the whole run, not the revealed slice, so columns hold still during a narration.
   // HIVE (Appfire's platform) is drawn as the last lane of every run: dashed, with no arrows, because the lab never calls it. It shows where
   // its job sits (back-end data policy and MCP-server eligibility) next to the tool, and clicking it says so.
-  const cast = useMemo(() => { const c = actorsIn(shown); return c.length ? [...c, "hive"] : c; }, [shown]);
+  const cast = useMemo(() => { const c = actorsIn(castHops || shown); return c.length ? [...c, "hive"] : c; }, [castHops, shown]);
 
   // Slow mode: rows are revealed one at a time for narration; the rest are drawn faint as pending.
   const [revealed, setRevealed] = useState(total);
@@ -123,7 +124,8 @@ export default function SequenceView({ hops = [], selected = null, onSelect }) {
     if (next != null && next !== n) rowRefs.current[next]?.focus();
   }, [ns, onSelect]);
 
-  if (!hops.length) return <p className="ev-empty" data-testid="sequence-empty">Run a use case to draw its sequence.</p>;
+  // With no revealed hops yet, still draw the actor ladder (castHops) so the stage is never blank before a run.
+  if (!hops.length && !cast.length) return <p className="ev-empty" data-testid="sequence-empty">Run a use case to draw its sequence.</p>;
 
   const labels = shown.map(rowLabel);
   const half = labels.reduce((m, s, i) => Math.max(m, (isNote(shown[i]) ? noteW(s) : labelW(s)) / 2), 0);

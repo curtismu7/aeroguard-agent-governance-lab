@@ -63,10 +63,10 @@ describe("header, banner and side nav", () => {
     } finally { served.remove(); }
   });
 
-  test("header: app name, workspace id, theme picker, Reset, Presenter; no Mock | Real control, no mode chip, no Mode: text", async () => {
+  test("header: app name, workspace id, theme picker, Reset, Presenter; the Mock | Real control (owner 2026-11-29) and no mode chip text", async () => {
     await boot();
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("AeroGuard Agent Governance Demo Lab");
-    expect(screen.queryByTestId("mode-select")).toBeNull();
+    expect(screen.getByTestId("mode-select")).toBeTruthy();
     expect(screen.queryByTestId("real-hosted-note")).toBeNull();
     expect(screen.getByTestId("mode").textContent).toBe(""); // the hidden marker holds the mode as data, no words
     expect(screen.getByTestId("mode").hasAttribute("hidden")).toBe(true);
@@ -354,20 +354,24 @@ describe("the opening mode is the server's: no Mock | Real control anywhere", ()
     expect(screen.getByTestId("mode").getAttribute("data-mode")).toBe("mock");
   });
 
-  test("local, Real not configured: the page opens in the server's mode with no control, no message and no POST /api/mode", async () => {
+  test("local, Real not configured: the toggle shows, picking Real posts and shows the server's refusal in the status line", async () => {
     await boot();
-    expect(screen.queryByTestId("mode-select")).toBeNull();
+    expect(screen.getByTestId("mode-select")).toBeTruthy();
+    expect(screen.getByTestId("mode-mock").getAttribute("aria-pressed")).toBe("true");
     expect(screen.queryByTestId("qc-mode-real")).toBeNull();
     expect(modePosts()).toHaveLength(0);
-    expect(screen.queryByTestId("mode-msg")).toBeNull();
-    expect(screen.getByTestId("banner").getAttribute("data-state")).toBe("info");
+    const u = userEvent.setup();
+    await u.click(screen.getByTestId("mode-real-btn"));
+    expect(modePosts().length).toBe(1);
+    await screen.findByTestId("mode-msg");
   });
 
-  test("local, Real configured: the server opens the workspace in Real and the page follows; the hidden marker carries it as data, no words", async () => {
+  test("local, Real configured: the server opens the workspace in Real and the page follows; the toggle shows Real pressed", async () => {
     await boot({ mode: "live", live: "allowed" });
     expect(screen.getByTestId("mode").getAttribute("data-mode")).toBe("live");
     expect(screen.getByTestId("mode").textContent).toBe("");
-    expect(screen.queryByTestId("mode-select")).toBeNull();
+    expect(screen.getByTestId("mode-select")).toBeTruthy();
+    expect(screen.getByTestId("mode-real-btn").getAttribute("aria-pressed")).toBe("true");
     expect(screen.getByTestId("banner").textContent).toBe(BANNER_LOCAL_TEXT);
     expect(screen.getByTestId("banner").getAttribute("data-state")).toBe("info");
     expect(modePosts()).toHaveLength(0);
