@@ -1091,8 +1091,10 @@ describe("the shared agent-run columns (docs/specs/2026-11-28-agent-run-appfire.
     await waitFor(() => expect(Boolean(document.querySelector('[data-testid="sequence-view"] .sq-row'))).toBe(true));
     fireEvent.click(document.querySelector('[data-testid="sequence-view"] .sq-row'));
     await waitFor(() => expect(screen.getByTestId("step-detail")).toBeTruthy());
-    // The Movie reel strip is mounted under the views; the same hop's selection shows there too (aria-current on its frame).
-    const reel = document.querySelector(".reel-vertical");
-    expect(reel).toBeTruthy();
+    // Sequence as the view is the sequence alone (owner 2026-11-29: never sequence + reel at once); the strip
+    // rides under the non-diagram views. The reel view itself is reachable from the chips.
+    expect(document.querySelector(".reel-vertical")).toBeNull();
+    fireEvent.click(screen.getByTestId("evtab-reel"));
+    expect(document.querySelector('[data-testid="movie-reel"], .reel-main')).toBeTruthy();
   });
 });
