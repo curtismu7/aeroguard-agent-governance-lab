@@ -59,7 +59,7 @@ test('hostile input stays inert: it goes only in the user message, cleaned and c
 test('API: GET /api/brain and POST /api/brain/pick answer with an id or a reason; bad bodies are refused', async () => {
   await withServer(async (url) => {
     const b = await (await get(url, '/api/brain?check=1')).json();
-    assert.deepEqual({ ...b, label: undefined }, { schema: 'appfire-agent-governance-brain/1', configured: true, available: true, label: undefined, reason: null, message: null });
+    assert.deepEqual({ ...b, label: undefined }, { schema: 'aeroguard-agent-governance-brain/1', configured: true, available: true, label: undefined, reason: null, message: null });
     const ok = await (await post(url, '/api/brain/pick', { vertical: 'banking', text: 'show my balance' })).json();
     assert.equal(ok.ok, true); assert.equal(ok.uc, IDS[0]);
     assert.equal((await post(url, '/api/brain/pick', { vertical: 'banking', text: 'x', extra: 1 })).status, 400);

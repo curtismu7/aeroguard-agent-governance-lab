@@ -147,7 +147,7 @@ export function createGatewaySession({ url, token, vertical, nextTraceparent, pr
   }
 
   return {
-    initialize: () => send('initialize', { protocolVersion: MCP_PROTOCOL_VERSION, capabilities: {}, clientInfo: { name: 'appfire-agent-governance-lab', version: '1' } }),
+    initialize: () => send('initialize', { protocolVersion: MCP_PROTOCOL_VERSION, capabilities: {}, clientInfo: { name: 'aeroguard-agent-governance-lab', version: '1' } }),
     initialized: () => send('notifications/initialized', null, { notification: true }),
     listTools: () => send('tools/list', {}),
     callTool: (name, args) => send('tools/call', { name, arguments: args }, { waitMs: timeoutMs === GATEWAY_TIMEOUT_MS ? CALL_TIMEOUT_MS : timeoutMs }),

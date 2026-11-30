@@ -14,7 +14,7 @@ const APP_ID = /^[a-z0-9-]{2,40}$/;
 
 export function validateRoutes(h) {
   const problems = [];
-  if (h?.schema !== 'appfire-agent-governance-handoff/1') problems.push('schema');
+  if (h?.schema !== 'aeroguard-agent-governance-handoff/1') problems.push('schema');
   const routes = h?.routes && typeof h.routes === 'object' ? h.routes : {};
   const ids = MANIFEST.usecases.map((u) => u.id);
   for (const id of ids) if (!Object.hasOwn(routes, id)) problems.push(`${id}: no route`);
@@ -32,7 +32,7 @@ export function validateRoutes(h) {
 
 export function validatePrompts(p) {
   const problems = [];
-  if (p?.schema !== 'appfire-agent-governance-prompts/1') problems.push('schema');
+  if (p?.schema !== 'aeroguard-agent-governance-prompts/1') problems.push('schema');
   const verticals = p?.verticals && typeof p.verticals === 'object' ? p.verticals : {};
   for (const [v, list] of Object.entries(verticals)) {
     if (!isFullVertical(v)) problems.push(`${v}: not a full vertical`);

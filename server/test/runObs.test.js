@@ -9,7 +9,7 @@ import { createApp } from '../src/app.js';
 import { createWorkspaces } from '../src/workspaces.js';
 
 const WORDS = /refused|denied|rejected|forbidden|failed|invalid|expired|mismatch|token|audience|scope|served|unauthori[sz]ed|insufficient|not allowed/i;
-const LINE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z appfire-agent-governance-lab decision step=[A-Za-z0-9._:/@-]+ layer=[a-z]+ actor=[A-Za-z0-9._:/@-]+ result=(?:passed|stopped|unclear) run=[A-Za-z0-9._:/@-]+$/;
+const LINE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z aeroguard-agent-governance-lab decision step=[A-Za-z0-9._:/@-]+ layer=[a-z]+ actor=[A-Za-z0-9._:/@-]+ result=(?:passed|stopped|unclear) run=[A-Za-z0-9._:/@-]+$/;
 const PRODUCTS = [...new Set(layerMatchers.map((m) => m.product))];
 // No shared matcher reads a line, in any of the shapes a collector could hand it (the whole line: no field is cut out first).
 const noMatcherReads = (line) => {
@@ -26,7 +26,7 @@ const TOK = (label, claims) => ({ label, mock: true, notice: 'Shown raw for teac
 const HOP = (kind, from, to, verdict = 'ok', label = kind, extra = {}) => ({ n: 1, kind, label, from, to, mock: true, verdict, request: { method: 'POST', url: `https://x.example/${kind}` }, response: { status: 200, headers: {}, body: {} }, ...extra });
 
 const RUN = {
-  schema: 'appfire-agent-governance-run/1', mode: 'mock', kind: 'flow', computed: true,
+  schema: 'aeroguard-agent-governance-run/1', mode: 'mock', kind: 'flow', computed: true,
   useCase: { id: 'UC22', track: 'govern', title: 'a held write', maturity: 'shipped' },
   vertical: 'airline', persona: 'standard', outcome: 'HITL_REQUIRED', matchesExpected: true,
   hops: [

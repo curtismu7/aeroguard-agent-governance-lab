@@ -20,7 +20,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe("verification mark in the header", () => {
   test("shows this lab's own mark in the top menu, and no other lab's", async () => {
-    const bar = await boot({ shelfUrl: "http://shelf.example", demos: [{ id: "other-lab", verification: mark("in-progress", "In progress") }, { id: "appfire-agent-governance-lab", verification: mark("verified", "Verified", { note: "Every use case run on the mock" }) }] });
+    const bar = await boot({ shelfUrl: "http://shelf.example", demos: [{ id: "other-lab", verification: mark("in-progress", "In progress") }, { id: "aeroguard-agent-governance-lab", verification: mark("verified", "Verified", { note: "Every use case run on the mock" }) }] });
     expect(await bar.findByText("Verified")).toBeInTheDocument();
     expect(bar.queryByText("In progress")).toBeNull();
     expect(document.querySelectorAll(".verify")).toHaveLength(1);
@@ -28,7 +28,7 @@ describe("verification mark in the header", () => {
   });
 
   test("shows nothing when the lab is opened on its own port (its /api/shelf has no demos), the shelf has no mark for it, or the mark is none", async () => {
-    for (const shelf of [{ shelfUrl: "http://shelf.example" }, { shelfUrl: "http://shelf.example", demos: [{ id: "appfire-agent-governance-lab", verification: null }] }, { shelfUrl: "http://shelf.example", demos: [{ id: "appfire-agent-governance-lab", verification: mark("none", "") }] }]) {
+    for (const shelf of [{ shelfUrl: "http://shelf.example" }, { shelfUrl: "http://shelf.example", demos: [{ id: "aeroguard-agent-governance-lab", verification: null }] }, { shelfUrl: "http://shelf.example", demos: [{ id: "aeroguard-agent-governance-lab", verification: mark("none", "") }] }]) {
       const bar = await boot(shelf);
       await new Promise((r) => setTimeout(r, 20)); // let the /api/shelf answer land
       expect(screen.getByTestId("top-menu")).toBeInTheDocument();

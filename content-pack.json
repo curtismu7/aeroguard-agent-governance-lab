@@ -1,10 +1,10 @@
 {
   "schema": "demo-content-pack/1",
-  "id": "appfire-agent-governance-lab",
+  "id": "aeroguard-agent-governance-lab",
   "title": "AeroGuard Agent Governance Demo Lab",
   "version": "0.1.0",
   "demo": {
-    "id": "appfire-agent-governance-lab",
+    "id": "aeroguard-agent-governance-lab",
     "name": "AeroGuard Agent Governance Demo Lab",
     "catalog": "D000",
     "baseUrl": "http://localhost:7814",
