@@ -287,5 +287,10 @@
 .composer .primary { transition: filter 0.15s ease, transform 0.15s ease; }
 .agentcol__compose { padding: 8px 12px 12px; }
 /* Prompt picker (UI standard amendment 2): one select, not a chip wall; the accent border matches the composer below it. */
-.wtt__picker select { width: 100%; min-height: 38px; padding: 4px 8px; font-size: 0.875rem; background: var(--surface-raised, var(--surface)); border-color: var(--accent); border-width: 2px; box-shadow: 0 1px 4px var(--line); }
+.wtt__picker select { width: 100%; min-height: 38px; padding: 4px 8px; font-size: 0.875rem; background: var(--surface-raised, var(--surface)); border-color: var(--accent); border-width: 2px; box-shadow: 0 1px 4px var(--line); color: var(--text); }
 .wtt__picker { margin: 0 0 8px; }
+/* The dropdown's open list: the group headers (optgroup labels) render in the OS grey at OS size by
+   default — force our ink, bold, so the step headings read in both themes. Chrome paints the popup with
+   the option's own background, so give options the surface too. */
+.wtt__picker select optgroup { color: var(--text); font-weight: 700; font-size: 0.875rem; padding: 6px 0 2px; border-top: 1px solid var(--border); }
+.wtt__picker select option { color: var(--text); background: var(--surface); font-size: 0.875rem; padding: 4px 8px; }
