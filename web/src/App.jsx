@@ -7,7 +7,13 @@ import ExtraPage from "./components/ExtraPage";
 import RunHistory from "./components/RunHistory";
 import TalkTrack from "./components/TalkTrack";
 import { casesFor } from "./demoCases";
-import AgentColumn, { statusOf } from "./components/AgentColumn";
+import AgentRunLayout from "./agent-run/AgentRunLayout.jsx";
+import SharedAgentColumn from "./agent-run/AgentColumn.jsx";
+import SharedEvidenceColumn from "./agent-run/EvidenceColumn.jsx";
+import useRevealedHops from "./agent-run/useRevealedHops.js";
+import { nowOf } from "./agent-run/nowLine.js";
+import { governanceOf } from "./agent-run/governance.js";
+import AgentColumn, { Starters, statusOf } from "./components/AgentColumn";
 import EvidenceColumn from "./components/EvidenceColumn";
 import FullPageEvidence from "./components/FullPageEvidence";
 import QuickConfig from "./components/QuickConfig";
@@ -15,11 +21,16 @@ import { SET_KEY, activeSet, promptsInSet, savedSet } from "./demoSet";
 import SetupSidebar, { VerticalSelect } from "./components/SetupSidebar";
 import Rail from "./rail/Rail";
 import { getJson, postJson, postJsonStream, resetWorkspace } from "./api";
-import { BANNER_HOSTED, BANNER_LOCAL, DEFAULT_VERTICAL, EXTRAS, OWN_TOOL_VERTICALS, focusHop, holdWords, newTraceparent, setUseCaseTitles, titleOfUc } from "./lib";
+import { BANNER_HOSTED, BANNER_LOCAL, DEFAULT_VERTICAL, EXTRAS, OWN_TOOL_VERTICALS, focusHop, holdWords, newTraceparent, notRunText, pickFullPack, ranCount, setUseCaseTitles, titleOfUc } from "./lib";
 import { matchPrompt, pickStands, reasoningOf } from "./chat";
 import { isHandoff } from "./handoff";
+const opensApp = (p) => p.route === "Hand off";
+import { decisionOf } from "./decision";
+import { narrowedChip } from "./fare";
+import { Tag } from "./evidence/Tag";
+import { verticalHeading } from "./components/AgentColumn";
 import { FARE_PHONE_APPROVED } from "./fare";
-import { chooseTab, cleanConfig, loadConfig, saveConfig, setView } from "./quickConfig";
+import { chooseTab, cleanConfig, DIAGRAMS, loadConfig, saveConfig, setView, VIEWS } from "./quickConfig";
 import { workspaceId } from "./workspace";
 import { loadResume, saveResume, takeReturn } from "./resume";
 import ShelfLink from "./components/ShelfLink.jsx";
@@ -28,7 +39,16 @@ import DemoGuide from "./components/DemoGuide";
 import AgendaSteps from "./components/AgendaSteps";
 import ComparePage from "./components/ComparePage";
 import AgentInstructions from "./components/AgentInstructions";
-import { DEMO_GUIDE } from "./demoGuide";
+import Turn from "./components/Turn";
+import DecisionCard from "./components/DecisionCard";
+import PrivilegePanel from "./components/PrivilegePanel";
+import TokenView from "./components/TokenView";
+import Json from "./components/JsonPane";
+import HopCaption from "./components/HopCaption";
+import Working from "./components/Working";
+import { GoDeeper } from "./components/HandoffCard";
+import { HandoffSummary, Why } from "./components/EvidenceColumn";
+import { DEMO_GUIDE, promptGroups, promptsOfStep } from "./demoGuide";
 import MockPhone from "./components/MockPhone";
 import SignInDialog from "./components/SignInDialog";
 import TopMenu, { applyFontSize } from "./top-menu/TopMenu.jsx";
@@ -228,6 +248,18 @@ export default function App() {
   // replaces it; a partial run never reaches results, history, the decision card or a turn.
   const [liveRun, setLiveRun] = useState(null);
   const evRun = liveRun || (result?.ok ? result.body.run : null);
+  // The shared evidence column's paced reveal (docs/AGENT-RUN-ADOPTION-GUIDE.md §7): a fresh run plays hop by hop; the
+  // streamed hops are already in liveRun, the hook reveals them; an old result re-shown (a persona or use-case switch)
+  // appears at once. A held hop pauses the reveal and the phone answers it; the same run key then carries on.
+  // The run key: one per run, and a streamed run's finished answer gets its own (a NEW key), so the hook shows the
+  // finished hops at once instead of leaving the partial reveal of the streamed slice in place.
+  const runKey = `${resultKey(uc?.id || "", vertical, persona, mode)}${liveRun ? "" : `:${runCount}`}`;
+  // A streamed run's hops already arrive in real time (owner 2026-11-28): show each the moment it lands (animate false).
+  // A run delivered whole (the mock engine's one JSON answer) plays paced by the hook; a run only re-shown shows at once.
+  const animate = liveRun ? false : Boolean(result?.ok && last?.run === result.body.run);
+  const live = useRevealedHops({ hops: evRun?.hops || [], runKey: evRun ? runKey : "none", animate });
+  useEffect(() => { if (live.last) setSelHop(live.last.n); }, [live.revealed, runKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (live.done) setSelHop(focusHop(evRun)); }, [live.done]); // eslint-disable-line react-hooks/exhaustive-deps
   // The Why line above the evidence tabs: how the turn that made this run chose its use case, then what the run did (the chat shows the reply only).
   const evTurn = evRun ? [...turns].reverse().find((t) => t.result?.ok && t.result.body.run === evRun) : null;
   const why = evRun && uc ? reasoningOf(evTurn ? { ...evTurn, uc } : { uc, how: "picked" }, evRun) : null;
@@ -237,6 +269,23 @@ export default function App() {
   const userId = persona === "premium" ? cast.castUser2 : cast.castUser;
   const verticals = info?.verticals || [];
   const stub = verticalInfo ? verticalInfo.pack !== "full" : false;
+  // The What-to-type picker's groups (the shared column's drop-down): the prompts grouped by walkthrough step, then the rest,
+  // then the ones that open their own app (the lab's own grouping, demoGuide.js promptGroups).
+  const { groups: wtGroups, more: wtMore } = promptGroups(promptsShown, { fare: Boolean(cast.castFareRule) });
+  const wtStep = presenter ? DEMO_GUIDE[agendaStep] || DEMO_GUIDE[0] : null;
+  const wtMine = wtStep ? promptsOfStep(wtStep.id, promptsShown, { fare: Boolean(cast.castFareRule) }) : [];
+  const wtPickerList = wtStep ? wtMine : [...wtGroups.flatMap((g) => g.items), ...wtMore];
+  const wtPick = (p) => ({ id: p.uc, text: p.text, onPick: () => say(p.text, "chip") });
+  const wtGroupsAll = [
+    ...(wtStep
+      ? [{ label: `Step ${DEMO_GUIDE.findIndex((g) => g.id === wtStep.id) + 1} · ${wtStep.short}`, items: wtMine.map(wtPick) }]
+      : [...wtGroups.map((g) => ({ label: `${g.n} · ${g.short}`, items: g.items.map(wtPick) })), { label: "More prompts", items: wtMore.filter((p) => !opensApp(p)).map(wtPick) }]),
+    { label: "Opens its own app", items: wtMore.filter(opensApp).map(wtPick) },
+  ].filter((g) => g.items.length);
+  // The verdict banner's outcome, in the shared column's three words (the lab's own decisionOf supplies word and reason).
+  const complete = Boolean(evRun) && !live.playing && !live.held; // the panels wait for the finished run, not the reveal (the sequence still draws hop by hop)
+  const d = complete && evRun ? decisionOf(evRun) : null;
+  const bannerOutcome = (dec) => ({ allowed: "PERMIT", denied: "DENY", escalated: "HOLD" }[dec.verdict] || null);
 
   // A use case whose lab inputs name a persona (UC21 needs premium) selects it, so the first Run gives the result the page shows and the README promises.
   const personaFor = (u) => { const needs = u?.labInputs?.persona; return needs && personas.includes(needs) ? needs : null; };
@@ -462,6 +511,7 @@ export default function App() {
   const verticalSelect = <VerticalSelect vertical={vertical} verticals={verticals} onChange={setVertical} />;
   const lastTurn = shownTurns[shownTurns.length - 1];
   const showHandoff = Boolean(uc && isHandoff(uc) && !evRun);
+  let view2 = null;
   return (
     <div className="app" data-presenter={presenter ? "true" : undefined} data-text={cfg.text}>
       <button type="button" className="skip" onClick={() => document.getElementById("main")?.focus()} data-testid="skip">Skip to the main content</button>
@@ -552,18 +602,60 @@ export default function App() {
                 </Rail>
               )}
               <div className="work">
-                <AgentColumn agent={cast.castAgent} brand={cast.castBrand} userId={userId} vertical={vertical} verticalLabel={verticalLabel} verticals={verticals} stub={stub} prompts={promptsShown} turns={shownTurns}
-                  status={busy ? "running" : statusOf(lastTurn)} onSay={say} onHop={onHop} onPreview={preview} running={busy}
-                  person={cast.castPerson || "customer"} fare={Boolean(cast.castFareRule)} step={presenter ? DEMO_GUIDE[agendaStep] || DEMO_GUIDE[0] : null} onNextStep={() => setAgendaStep((i) => Math.max(0, Math.min(DEMO_GUIDE.length - 1, i + 1)))}
-                  instructions={<AgentInstructions config={instrConfig} text={instrEdit} onText={setInstrEdit} />} />
+                <SharedAgentColumn
+                  agent={{ initials: "AI", name: cast.castAgent || "agent", actingFor: `${userId || "the customer"} · ${cast.castBrand || verticalLabel}` }}
+                  now={nowOf(live)}
+                  status={busy ? "running" : statusOf(lastTurn)}
+                  starter={<Starters agent={cast.castAgent} brand={cast.castBrand} prompts={promptsShown} typeAndSend={(text, how) => say(text, how === "llm" ? "llm" : "starter")} stub={!promptsShown.length} person={cast.castPerson} fare={Boolean(cast.castFareRule)} />}
+                  turns={shownTurns.map((t) => ({ ...t, working: t.status === "running" }))}
+                  renderTurn={(t) => {
+                    const chip = t.result?.ok ? narrowedChip(t.result.body.run) : null; // fare: a narrowed booking is never silent
+                    return (
+                      <>
+                        <Turn key={t.id} turn={t} onHop={onHop} onPreview={preview} userId={userId} running={busy} />
+                        {chip ? <li className="narrowed" data-testid="turn-narrowed"><Tag state="info">{chip}</Tag></li> : null}
+                      </>
+                    );
+                  }}
+                  scrollKey={shownTurns.map((t) => `${t.id}${t.status || ""}${t.result ? (t.result.ok ? "ok" : "err") : ""}`).join("|")}
+                  picker={stub || !wtGroupsAll.length ? null : {
+                    heading: wtStep ? `What to type · Step ${DEMO_GUIDE.findIndex((g) => g.id === wtStep.id) + 1} · ${wtStep.short} · ${verticalHeading(vertical, verticalLabel)}` : `What to type · ${verticalHeading(vertical, verticalLabel)}`,
+                    label: wtStep ? `Prompts for step ${DEMO_GUIDE.findIndex((g) => g.id === wtStep.id) + 1} (${wtMine.length})` : `Pick a prompt (${wtPickerList.length})`,
+                    groups: wtGroupsAll,
+                  }}
+                  foot={<><AgentInstructions config={instrConfig} text={instrEdit} onText={setInstrEdit} />{stub ? <p className="muted" data-testid="wtt-stub">{verticalHeading(vertical, verticalLabel)}: no demo pack yet. {pickFullPack(verticals)} to chat.</p> : (wtStep ? <div className="wtt__nav" data-testid="wtt-step"><button type="button" data-testid="wtt-next" disabled={DEMO_GUIDE.findIndex((g) => g.id === wtStep.id) >= DEMO_GUIDE.length - 1} onClick={() => setAgendaStep((i) => Math.max(0, Math.min(DEMO_GUIDE.length - 1, i + 1)))}>{DEMO_GUIDE.findIndex((g) => g.id === wtStep.id) >= DEMO_GUIDE.length - 1 ? "Last step" : `Next step: ${DEMO_GUIDE[DEMO_GUIDE.findIndex((g) => g.id === wtStep.id) + 1]?.short} ›`}</button></div> : null)}</>}
+                  composer={{ kind: "chat", onSubmit: (text) => say(text, "typed"), running: busy, maxLength: 400, placeholder: stub ? "No demo pack for this vertical yet" : `Type what a ${cast.castPerson || "customer"} would say` }} />
                 {qcOpen ? (
                   <QuickConfig id="quick-config" config={cfg}
                     brainInfo={brainInfo} onBrain={(b) => setCfg((c) => ({ ...c, brain: b }))} onRouting={(r) => setCfg((c) => ({ ...c, routing: r }))}
                     onView={(v, s) => setCfg((c) => setView(c, v, s))} onText={(t) => setCfg((c) => ({ ...c, text: t }))} onPresenter={setPresenter}
                     onReset={() => setCfg(cleanConfig(null))} onClose={() => { setQcOpen(false); document.querySelector('[data-testid="qc-open"]')?.focus(); }} />
                 ) : (
-                  <EvidenceColumn running={running} run={evRun} selHop={selHop} onSelect={setSelHop} config={cfg} onTab={(v) => setCfg((c) => chooseTab(c, v))} onFull={select}
-                    vertical={vertical} resetSignal={resetSignal} lastRun={last} uc={uc} catalog={catalog} userId={userId} showHandoff={showHandoff} why={why}>
+                  <SharedEvidenceColumn
+                    hops={evRun?.hops || []}
+                    shown={live.shown}
+                    started={live.revealed > 0}
+                    selected={selHop}
+                    onSelect={setSelHop}
+                    onCloseDetail={() => setSelHop(null)}
+                    working={live.playing || (running && !evRun)}
+                    JsonView={Json}
+                    onReplay={live.replay}
+                    saveTurns={shownTurns.filter((t) => t.result?.ok && t.result.body?.run === evRun).slice(-1)}
+                    decision={complete && d ? { outcome: bannerOutcome(d), text: d.reason } : null}
+                    count={evRun ? `${evRun.useCase?.title} · ${ranCount(evRun.hops || [])} hops${notRunText(evRun.hops || [])}` : undefined}
+                    hint="Click a step, an actor or a tool-call pill for its full detail."
+                    views={VIEWS.filter((v) => DIAGRAMS.includes(v) || cfg.views.tokens === "embedded")}
+                    view={(view2 = VIEWS.includes(cfg.tab) && (cfg.tab === "tokens" || cfg.views[cfg.tab] === "embedded") ? cfg.tab : null)}
+                    onView={(v) => setCfg((c) => chooseTab(c, v))}
+                    tokenKinds={["sign-in", "actor-token", "token-exchange", "a2a-exchange-1", "a2a-exchange-2", "consent"]}
+                    headerExtra={<><button type="button" onClick={() => select("compare")} data-testid="open-compare" title="Two runs side by side: what is decided differently">Compare</button><button type="button" onClick={() => select("sequence")} data-testid="full-sequence" title="The sequence view on a page of its own">Full page</button></>}
+                    lead={<>{running && !evRun && <div className="evcol__running" data-testid="evidence-running"><Working label="Running the use case" /><span className="muted">The sequence is drawn here hop by hop while the run works; the decision follows when it finishes.</span></div>}{presenter && (view2 === "sequence" || view2 === "reel") && (evRun?.hops || []).length > 0 && <HopCaption hops={evRun.hops} selected={selHop} onSelect={setSelHop} />}{complete && evRun && uc && evRun.useCase?.id === uc.id && <GoDeeper uc={uc} vertical={vertical} userId={userId} />}</>}
+                    replace={showHandoff ? <HandoffSummary uc={uc} catalog={catalog} vertical={vertical} userId={userId} /> : undefined}
+                    viewContent={{ topology: <DiagramView vertical={vertical} resetSignal={resetSignal} lastRun={last} />, tokens: evRun ? <div data-testid="evidence-tokens"><p className="muted">The tokens this run used, raw and decoded. Client secrets and passwords are never sent to this page.</p><TokenView tokens={evRun.tokens} /></div> : null }}>
+                    {complete && evRun && <DecisionCard run={evRun} />}
+                    {complete && evRun && <PrivilegePanel run={evRun} />}
+                    {complete && evRun && <Why steps={why} testId="evidence-why" />}
                     {uc && (
                       <details className="ucpanel" open ref={runRef} data-testid="uc-panel">
                         <summary>{uc.title}: inputs, persona, Run and the raw result</summary>
@@ -571,7 +663,7 @@ export default function App() {
                       </details>
                     )}
                     {uc && <RunObs head={result ? headOf(result.body) : null} loading={busy} />}
-                  </EvidenceColumn>
+                  </SharedEvidenceColumn>
                 )}
               </div>
             </div>

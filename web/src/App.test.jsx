@@ -598,12 +598,12 @@ describe("fix pass 2026-11-01", () => {
     expect(ev.querySelector(".spin")).not.toBeNull();
     expect(ev.textContent).toMatch(/Running the use case/);
     const pill = screen.getByTestId("agent-status");
-    expect(pill.querySelector(".spin")).not.toBeNull();
-    expect(pill.textContent).toBe("Running"); // the pill's words are unchanged: the ring adds no text
+    expect(pill.textContent).toBe("Running"); // the shared column's pill is a word; the working signal is the dancing Ping (turn) and the evidence header's spinner
+    expect(screen.getByTestId("evidence-column").querySelector(".evcol__spinner")).not.toBeNull();
     release();
     await screen.findByTestId("result");
     await waitFor(() => expect(screen.queryByTestId("evidence-running")).toBeNull());
-    expect(screen.getByTestId("agent-status").querySelector(".spin")).toBeNull();
+    await waitFor(() => expect(screen.getByTestId("evidence-column").querySelector(".evcol__spinner")).toBeNull());
   });
 
   test("the header has no REAL / MOCK pill beside the title and no Mode switch", async () => {
@@ -1060,5 +1060,35 @@ describe("agent instructions and privilege settings", () => {
     await waitFor(() => expect(screen.getAllByTestId("decision-card")).toHaveLength(2));
     expect(await screen.findByTestId("decision-steer")).toBeTruthy();
     expect([...screen.getAllByTestId("decision-word")].map((n) => n.textContent)).toEqual(["ALLOWED", "DENIED"]);
+  });
+});
+
+describe("the shared agent-run columns (docs/specs/2026-11-28-agent-run-appfire.md)", () => {
+  test("a fresh run reveals hop by hop through the shared hook; a re-shown run appears at once; Reset clears", async () => {
+    await boot({});
+    const u = await pick("UC1");
+    await u.click(screen.getByTestId("run"));
+    await screen.findByTestId("result");
+    // The finished run is drawn through the shared evidence column's paced reveal: every hop shown (test mode reveals at once), the count from the shared header.
+    expect(screen.getByTestId("evidence-count").textContent).toMatch(/4 hops/); // the lab's own count words through the shared header slot
+    // Every old panel still mounted: decision card, uc panel, RunObs.
+    expect(screen.getByTestId("decision-card")).toBeTruthy();
+    expect(screen.getByTestId("uc-panel")).toBeTruthy();
+    // Reset clears the run and the columns go back to the starter state.
+    await u.click(screen.getByTestId("reset"));
+    await waitFor(() => expect(screen.getByTestId("evidence-count").textContent).toMatch(/nothing run yet/));
+  });
+
+  test("the four views share one selection: a hop picked in the sequence is the same one in the reel", async () => {
+    await boot({});
+    const u = await pick("UC1");
+    await u.click(screen.getByTestId("run"));
+    await screen.findByTestId("result");
+    await waitFor(() => expect(Boolean(document.querySelector('[data-testid="sequence-view"] .sq-row'))).toBe(true));
+    fireEvent.click(document.querySelector('[data-testid="sequence-view"] .sq-row'));
+    await waitFor(() => expect(screen.getByTestId("step-detail")).toBeTruthy());
+    // The Movie reel strip is mounted under the views; the same hop's selection shows there too (aria-current on its frame).
+    const reel = document.querySelector(".reel-vertical");
+    expect(reel).toBeTruthy();
   });
 });

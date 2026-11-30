@@ -16,7 +16,7 @@ import DecisionCard from "./DecisionCard";
 import PrivilegePanel from "./PrivilegePanel";
 
 // Why this run went the way it did: how the use case was chosen, then what the run did (chat.js reasoningOf). The chat shows only the reply.
-function Why({ steps, testId }) {
+export function Why({ steps, testId }) {
   if (!steps?.length) return null;
   return (
     <div className="evwhy" data-testid={testId}>
