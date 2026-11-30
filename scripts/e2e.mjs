@@ -295,7 +295,8 @@ try {
       // one neutral line, the same whatever the lab runs on; the page carries no Mock | Real control and no mode chip, only a hidden data-mode marker
       await modeMarker(page).waitFor({ state: 'attached', timeout: 60000 });
       check((await t('banner').innerText()) === BANNER_LOCAL && (await t('banner').getAttribute('data-state')) === 'info', `${tag}: the banner is the one neutral line (HIVE represented, the lab's own numbers)`);
-      check((await modeMarker(page, 'mock').count()) === 1 && (await t('mode-select').count()) === 0 && (await t('mode-real').count()) === 1 && (await page.locator('[data-testid^="qc-mode-"], [data-testid="real-hosted-note"], [data-testid="real-vertical-note"]').count()) === 0, `${tag}: no Mock | Real control or mode chip; the hidden marker says mock (no .env), and the rule-19 marker is there`);
+      // The Demo | Real toggle (owner 2026-11-29): the control is present on a local build (this one, no .env -> mock pressed), absent on hosted.
+      check((await modeMarker(page, 'mock').count()) === 1 && (await t('mode-select').count()) === 1 && (await t('mode-mock').getAttribute('aria-pressed')) === 'true' && (await t('mode-real-btn').count()) === 1 && (await page.locator('[data-testid^="qc-mode-"], [data-testid="real-hosted-note"], [data-testid="real-vertical-note"]').count()) === 0, `${tag}: the Demo | Real toggle is present with Demo pressed (no .env, the hidden marker says mock), and the rule-19 marker is there`);
       check(/^Workspace: w-[0-9a-f]{16}$/.test(await t('workspace').innerText()), `${tag}: the header shows the workspace id`);
       check((await page.getByRole('tab').allInnerTexts()).join('|') === 'Agent|Run history|Diagram|Talk track', `${tag}: the side nav holds only the agent's own areas`);
       check((await page.evaluate(() => document.documentElement.getAttribute('data-theme'))) === null, `${tag}: Auto theme sets no data-theme`);
