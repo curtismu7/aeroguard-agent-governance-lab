@@ -13,7 +13,7 @@ import SharedEvidenceColumn from "./agent-run/EvidenceColumn.jsx";
 import useRevealedHops from "./agent-run/useRevealedHops.js";
 import { nowOf } from "./agent-run/nowLine.js";
 import { governanceOf } from "./agent-run/governance.js";
-import AgentColumn, { statusOf } from "./components/AgentColumn";
+import AgentColumn, { Starters, statusOf } from "./components/AgentColumn";
 import EvidenceColumn from "./components/EvidenceColumn";
 import FullPageEvidence from "./components/FullPageEvidence";
 import QuickConfig from "./components/QuickConfig";
@@ -606,7 +606,7 @@ export default function App() {
                   agent={{ initials: "AI", name: cast.castAgent || "agent", actingFor: `${userId || "the customer"} · ${cast.castBrand || verticalLabel}` }}
                   now={nowOf(live)}
                   status={busy ? "running" : statusOf(lastTurn)}
-                  starter={{ title: `${cast.castAgent || "The agent"} at ${cast.castBrand || "the demo company"}`, blurb: `Type what a ${cast.castPerson || "customer"} would say. Each prompt runs one use case and the evidence column draws every hop.` }}
+                  starter={<Starters agent={cast.castAgent} brand={cast.castBrand} prompts={promptsShown} typeAndSend={(text, how) => say(text, how === "llm" ? "llm" : "starter")} stub={!promptsShown.length} person={cast.castPerson} fare={Boolean(cast.castFareRule)} />}
                   turns={shownTurns.map((t) => ({ ...t, working: t.status === "running" }))}
                   renderTurn={(t) => {
                     const chip = t.result?.ok ? narrowedChip(t.result.body.run) : null; // fare: a narrowed booking is never silent

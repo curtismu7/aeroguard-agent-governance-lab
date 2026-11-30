@@ -65,7 +65,7 @@ export function WhatToType({ prompts, vertical, verticalLabel, verticals, stub, 
 }
 
 // First open: the agent's name and four starter cards from the vertical's prompts.
-function Starters({ agent, brand, prompts, typeAndSend, stub, step = null, person = "customer", fare = false }) {
+export function Starters({ agent, brand, prompts, typeAndSend, stub, step = null, person = "customer", fare = false }) {
   const list = step ? promptsOfStep(step.id, prompts, { fare }) : prompts.filter((p) => !opensApp(p));
   return (
     <div className="starters" data-testid="starters">
