@@ -171,6 +171,19 @@ export default function App() {
   // The lab opens in the mode the server derived (Real when it is fully configured). If the server does not answer, the mode stays unknown and the page says so.
   const loadMode = useCallback(() => getJson("/api/mode").then((m) => { setMode(m.mode); setModeFailed(false); }, () => setModeFailed(true)), []);
   useEffect(() => { getJson("/api/info").then(setInfo, (e) => setError(e.message)); loadMode(); }, [loadMode]);
+  // Mock | Real (owner 2026-11-29: "no real mode — wire it"): the shell gains the mode switch the server already
+  // serves (POST /api/mode {source}). Hidden in the hosted build (mock only, owner rule) and while /api/info has not
+  // answered; a refused Real (409) shows the server's words in the status line, never a silent fallback.
+  const hostedBuild = info?.hosted === true;
+  const [modeBusy, setModeBusy] = useState(false);
+  const chooseMode = async (source) => {
+    if (modeBusy || hostedBuild) return;
+    setModeBusy(true);
+    const res = await postJson("/api/mode", { source }).catch(() => ({ ok: false, body: {} }));
+    setModeBusy(false);
+    if (res.ok) { setMode(source === "real" ? "live" : "mock"); setModeMsg(source === "real" ? "Real mode: runs make the real calls." : "Demo mode: the lab's own controls answer."); }
+    else setModeMsg(res.body?.message || res.body?.detail || "The mode switch was refused.");
+  };
   // A resumed vertical id the server no longer has (a removed stub, a deploy in between) falls back to the default; the failed loads of the stale id are cleared.
   useEffect(() => { if (info?.verticals && !info.verticals.some((v) => v.id === vertical)) { setVertical(DEFAULT_VERTICAL); setError(null); } }, [info]); // eslint-disable-line react-hooks/exhaustive-deps
   const realLevel = info?.real?.level ?? null;
@@ -550,7 +563,13 @@ export default function App() {
             onReset={reset}
             showSignIn={mode === "live" && realLevel === "full"}
             signedIn={{ subject: signedIn ? (signin?.user?.name || "demo user") : null, onSignIn: () => setSignOpen(true), onSignOut: signOut }}
-            extra={<><StoryToggle key={toggleKey} prefix={STORY_PREFIX} onChange={setStoryOn} /><button type="button" aria-expanded={qcOpen} aria-controls={qcOpen && current === "agent" && !page ? "quick-config" : undefined} onClick={() => { setQcOpen((v) => !v); if (page || current !== "agent") select("agent"); }} data-testid="qc-open">Quick Config</button></>}
+            extra={<><StoryToggle key={toggleKey} prefix={STORY_PREFIX} onChange={setStoryOn} /><button type="button" aria-expanded={qcOpen} aria-controls={qcOpen && current === "agent" && !page ? "quick-config" : undefined} onClick={() => { setQcOpen((v) => !v); if (page || current !== "agent") select("agent"); }} data-testid="qc-open">Quick Config</button>
+              {!hostedBuild && info && (
+                <span className="seg mode-toggle" role="group" aria-label="Run mode" data-testid="mode-select">
+                  <button type="button" aria-pressed={mode !== "live"} disabled={modeBusy} onClick={() => chooseMode("mock")} data-testid="mode-mock">Demo</button>
+                  <button type="button" aria-pressed={mode === "live"} disabled={modeBusy} onClick={() => chooseMode("real")} data-testid="mode-real-btn">Real</button>
+                </span>
+              )}</>}
           >
             <ShelfLink url={info?.shelfUrl} headers={() => ({ "x-workspace": workspaceId() })} />
             <VerifyMark id="aeroguard-agent-governance-lab" headers={() => ({ "x-workspace": workspaceId() })} />

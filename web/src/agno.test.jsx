@@ -87,7 +87,7 @@ describe("Agno layout: setup sidebar, agent column, evidence column", () => {
     for (const id of ["nav", "top-menu", "qc-open", "reset", "presenter", "theme-select"]) expect(within(bar).getByTestId(id)).toBeTruthy();
     expect(bar.nextElementSibling).toBe(screen.getByTestId("banner"));
     expect(screen.getByTestId("banner").getAttribute("role")).toBe("note");
-    expect(within(bar).queryByTestId("mode-select")).toBeNull();
+    expect(within(bar).getByTestId("mode-select")).toBeTruthy(); // the Mock | Real toggle (owner 2026-11-29)
   });
 
   test("the sidebar has New chat, the gateway line, One agent | Several, agent, brain (llama.cpp off when not configured), vertical, the use cases with route tags, and sessions", async () => {
