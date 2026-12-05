@@ -82,6 +82,8 @@ test('the protected list is not a broad allow-list: each entry is a tenant objec
 test('the default (no config, no vertical) shows the airline from the brand file: pack, title, health name and the story', async () => {
   assert.equal(DEFAULT_VERTICAL, AIR);
   assert.equal(TITLE, `${AIRLINE.shortName} Agent Governance Demo Lab`); assert.equal(DEMO.name, TITLE);
+  const { LAB_TITLE } = await import('../../web/src/labTitle.js');
+  assert.equal(LAB_TITLE, TITLE, 'the page header and <title> (web/src/labTitle.js) read the same title as the server');
   await withServer(async (url) => {
     const s = await (await get(url, '/api/story')).json();
     assert.equal(s.vertical, AIR); assert.equal(s.cast.castBrand, AIRLINE.name); assert.equal(s.cast.castHost, AIRLINE.host); assert.equal(s.title, TITLE);
@@ -128,6 +130,18 @@ test('the airline pack id is the brand file\'s AIRLINE.vertical everywhere, and 
   const dir = new URL('../src/local/', import.meta.url);
   const literal = fs.readdirSync(dir).filter((f) => f.endsWith('.js')).flatMap((f) => (fs.readFileSync(new URL(f, dir), 'utf8').match(/['"`]airlines?['"`]/g) || []).map((m) => `${f}: ${m}`));
   assert.deepEqual(literal, ["registry.js: 'airlines'"], 'the tool server names the pack once, in AIRLINE_PACK');
+});
+
+test('every pack-keyed table has an entry under the brand file\'s AIRLINE.vertical', async () => {
+  const [{ TALK_TRACK_OVERRIDES }, { SITUATION_OVERRIDES }, { VERTICAL_TEXT, OUTCOME_OVERRIDES }, { PACK_EXTRAS }] = await Promise.all(
+    ['data.js', 'situations.js', 'verticalText.js', 'cast.js'].map((f) => import(`../src/${f}`)),
+  );
+  const json = (f) => JSON.parse(fs.readFileSync(new URL(`../../data/${f}`, import.meta.url), 'utf8'));
+  const prompts = json('prompts.json'); const replies = json('replies.json');
+  const tables = { TALK_TRACK_OVERRIDES, SITUATION_OVERRIDES, VERTICAL_TEXT, OUTCOME_OVERRIDES, PACK_EXTRAS, VERTICALS,
+    'prompts.json verticals': prompts.verticals, 'replies.json values': replies.values, 'replies.json replies': replies.replies,
+    'replies.json byUseCase': replies.byUseCase, 'replies.json constrained': replies.constrained, 'replies.json proposals': replies.proposals };
+  for (const [name, t] of Object.entries(tables)) assert.ok(t && Object.hasOwn(t, AIRLINE.vertical), `${name} has no "${AIRLINE.vertical}" entry`);
 });
 
 test('a customer.config.json brand still wins over the brand file (even an older airline name), on the default pack and over HTTP', async () => {

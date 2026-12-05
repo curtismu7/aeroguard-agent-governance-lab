@@ -8,7 +8,8 @@ const api = { target: `http://127.0.0.1:${Number(process.env.PORT) || 7814}` };
 
 export default defineConfig({
   // index.html carries %LAB_TITLE%: the page title comes from the shared brand file like the header (src/labTitle.js).
-  plugins: [react(), { name: "lab-title", transformIndexHtml: (html) => html.replaceAll("%LAB_TITLE%", LAB_TITLE) }],
+  // order "pre": filled before Vite's own %ENV% replacement, which would otherwise warn that LAB_TITLE is not an env variable.
+  plugins: [react(), { name: "lab-title", transformIndexHtml: { order: "pre", handler: (html) => html.replaceAll("%LAB_TITLE%", LAB_TITLE) } }],
   server: { host: "127.0.0.1", port: Number(process.env.VITE_PORT) || 7812, strictPort: true, proxy: { "/api": api } },
   test: { environment: "jsdom", globals: true, setupFiles: "./src/testSetup.js", testTimeout: 30000 },
 });
