@@ -36,10 +36,12 @@
 .work > .agentcol { height: auto; position: sticky; max-height: calc(100dvh - 2 * var(--s-4)); }
 .agentcol__compose { position: static; }
 .lab-evidence-slot > .evcol { height: auto; }
+/* Narrow evidence tables wrap their origin/outcome words instead of crossing the page edge. */
+.lab-evidence .ro-table .ro-chip { white-space: normal; overflow-wrap: anywhere; }
 @media (min-width: 900px) {
   .work { flex-wrap: nowrap; }
-  .work > .agentcol { flex: 1 1 0; }
-  .lab-evidence-slot { flex: 1.4 1 0; }
+  /* The pinned agent column keeps its clamp(380px, 30vw, 470px) flex basis. */
+  .lab-evidence-slot { flex: 999 1 360px; }
 }
 .lab-step-detail__actions { display: flex; justify-content: flex-end; margin-bottom: 4px; }
 /* Sign in shares the normal row; never reserve a second header row for it. */
