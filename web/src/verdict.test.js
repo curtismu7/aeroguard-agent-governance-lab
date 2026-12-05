@@ -2,9 +2,9 @@ import { describe, expect, test } from "vitest";
 import { verdictState, verdictWord } from "./evidence/lanes";
 
 describe("verdict words", () => {
-  test("a hop with no decision says so (a gateway that did not answer is not a denial), in the warning colour", () => {
-    expect(verdictWord("error")).toBe("no decision");
-    expect(verdictState("error")).toBe("warn");
+  test("a hop that failed is named failed; the run's own no-decision card remains distinct", () => {
+    expect(verdictWord("error")).toBe("failed");
+    expect(verdictState("error")).toBe("bad");
     expect(verdictWord("deny")).toBe("denied");
     expect(verdictState("deny")).toBe("bad");
   });

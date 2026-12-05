@@ -1,0 +1,38 @@
+# Final UI conversion: aeroguard-agent-governance-LAB
+
+Date: 2026-12-05. Tier 2; draft conversion, not owner-accepted or merged.
+
+## Canonical and deviations
+
+- Canonical shared source: AI-DEMO-Standalone `da1b968c1eb3b4824cc2a685fb261a6a5669a052`. CI compares `standalone-ui.css` with that commit, not shared `main`. The only permitted TopMenu delta is #913's `A−, smaller text` / `A+, larger text` accessible-label correction from commit `73f992b7d971e52b5e147508ea59f8b65bcfceec`.
+- Shared PRs #865, #868, #874 and #887 are excluded. Shared source, the submodule pin, deployments and Docker images are unchanged.
+- The shared TopMenu, ModeModal, theme/font-size View controls, agent-run layout and evidence are canonical. Sequence is the default; **Flow remains disabled**, never set to the default view. The retained `@xyflow/react ^12.12.0` powers diagram-kit. **`motion 14.14.0` (MIT)** is exact because canonical `diagram-kit/animation/ArrowAnimation.jsx` imports `motion/react`; it is not an alternative to that dependency. The web manifest therefore carries both dependencies, each for its actual importer.
+- The accepted lab-owned `evidence/lanes.js` delta is only the actor definitions `pingone`, `toolserver` and `hive`; `actorOf(id)` stays canonical. The neutral canonical `Authorize` actor is not rewritten as another product: exact **PingOne Authorize (P1AZ)** attribution remains in the applicable hop `shortTitle` and `decision.by`. Lab-owned `components/AgentColumn.jsx`, `EvidenceColumn.jsx`, `StepDetail.jsx`, `StepDetailPanel.jsx` and `PingSpinner.jsx` are retained adapters; the pinned `evidence/StepDetailPanel.jsx` remains vendored but is not the lab detail renderer, and `agent-run/EvidenceColumn.jsx` stays byte-identical to the snapshot.
+- **Disclosed evidence-composition deviation:** the pinned evidence column has no replacement-detail slot. Passing a real selection through its `viewContent` mounted the canonical detail as well as the lab detail, so `App.jsx` uses the canonical `AgentRunLayout` with a lab-owned `components/EvidenceColumn.jsx` composition instead. It composes the pinned Sequence, Movie reel, Topology and Tokens views, `CallLine`, spinner, ledger and fullscreen widgets, and mounts exactly one specialized lab `StepDetail`; it does not claim canonical detail wiring. The vendored `agent-run/EvidenceColumn.jsx` remains byte-identical.
+- Lab-owned `StepDetail.jsx` keeps remembered **Pop out / Dock** geometry. `components/StepDetailPanel.jsx` places the extra control in an app-owned action row above the canonical header, routes HTTP/per-call displays through `LabJsonView`, and leaves canonical navigation, RFC information, token decoding and fullscreen controls in the pinned panel. `components/TokenJson.jsx` is the app boundary for whole-JWT decoding. Canonical packages keep their own decoder boundaries.
+- The React simulation banner is removed. Mock/Real is the shared segmented control, backed by `/api/mode`; the hidden `data-testid="mode"` marker remains. Shared ModeModal says which mode is running and explains HIVE representation and lab-invented values. Real availability and refusal remain server-derived. The hosted server-rendered HTML placeholder is retained until React loads; its required banner-prefix contract is unchanged. No real tenant was used for the conversion.
+
+## Regression tests and failure evidence
+
+- `web/src/final-ui-shell.test.jsx` covers shared-header adoption, no second theme/mode/banner control, honest Mock/Real disclosure, locked Real without a POST, actual switching, and View theme/text-size behaviour.
+- `web/src/lab-evidence.test.jsx` covers one rendered detail across views and detail-fullscreen composition, rather than only scanning the source for a selector. The canonical pin suites must still fail if either pinned evidence production file changes.
+- The updated Authorize tests distinguish the neutral canonical actor from preserved hop-specific P1AZ attribution. They do not revive the removed `actorOf(id, hops)` customization.
+- The no-mode-words scanner exempts only canonical evidence data and final-UI surfaces: `.evcol__canvas`, `.ev-call`, `.ev-root`, `.rl-wrap`, detail stages, recorded actor-disclosure buttons, the mode modal/control and Story's mode marker. General page copy remains scanned. Raw actor names and recorded protocol/server identifiers stay data, not rewritten page labels.
+- `scripts/e2e.mjs` drives the canonical controls through their public ids and the phone Menu sheet. The old `mode-select`, `mode-real-btn`, `theme-select`, `font-select` and `font-stepper` contracts are superseded, not hidden or spoofed. Long workflows pre-dismiss the mode modal; the first-load/Escape/mode-keyboard contexts explicitly do not. The server-rendered hosted HTML prefix remains checked.
+- The e2e launcher reserves six consecutive ports, so `E2E_PORT` is restricted to 7814–7829. Its regression test evaluates the actual boundary helper; `7830` is rejected because it would run a sixth service outside the allocation. Pre-existing fixed-port tests may fail if OrbStack holds test ports; occupied listeners are not killed or spoken of as a product failure.
+- Failing-first evidence and fresh result logs live outside the repo in the `final-ui-nine/aeroguard` scratch directory. A mutation review must reject regression evidence that is merely a scan proving its own expectation; missing red evidence or known failures are recorded rather than claimed green.
+
+## Verification state
+
+Verification is still in progress on the lab-owned evidence composition. Targeted shell/evidence tests and the repository suite have passed during iteration; an earlier 67-file web run had four failures, subsequently repaired, and is not counted as final evidence. Fresh final-head web/server/script results, production build and browser results, gates, independent review, CI and draft-PR links belong in the draft's eventual verification report; this document does not preclaim them. `check-css.sh` separately reports the immutable `run-observability.css:86` italic styling; vendored CSS is not edited to silence it.
+
+Local execution uses Node `v26.8.2`: Air-test was unavailable and local load was high, the disclosed owner-rule fallback. All browser checks use owned isolated loopback servers. Real-path checks in e2e use only its fake PingOne/gateway services; no live tenant or container rebuild is involved.
+
+Requested visual coverage: production Chromium at 1600×950 and 375×812 in light/dark, with additional 900/1280 widths, keyboard/focus, compact/large text, empty state and long labels; Story and the existing rehearsal/video wiring. Screenshots and logs remain outside the repo. No re-record or hosted/service-name verification is claimed. The standalone-lab hostname rule applies to an owner-facing URL; isolated raw-loopback verification is intentionally not an owner-facing deployment.
+
+## Overlapping changes and limits
+
+- Open lab PR **#92** overlaps `scripts/check-ui-standard.sh`. That file is not modified or merged here; conversion keeps the full immutable comparison and pins CI's URL to the canonical commit. Resolve that separate PR in favour of the converted contract, not by weakening it.
+- Open branding PR **#93** also touches this shell. It is not included, modified or treated as owner acceptance.
+- `video/captions.md` and `video/observability-story-final.webm` remain the recording assets; no `video/take.py` exists. Shared Story wiring and the controlled actor interpolation are preserved per the scoped spec.
+- No credentials were created or rotated. No merge, submodule update, deployment, Docker rebuild or shared edit is part of this conversion. Owner visual acceptance precedes any merge.

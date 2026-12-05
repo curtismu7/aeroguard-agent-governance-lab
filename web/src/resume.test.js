@@ -5,7 +5,7 @@ const jwt = ["eyJhbGciOiJFUzI1NiJ9", "eyJzdWIiOiJhbGV4In0", "c2ln"].join(".");
 const runTurn = { id: 3, said: "show my balance", uc: { id: "UC1", title: "t", route: { route: "Here" } }, vertical: "banking", how: "exact", source: "chip", status: "done",
   result: { ok: true, status: 200, body: { run: { outcome: "PERMIT", tokens: [{ label: "agent", raw: jwt, mock: true }], hops: [{ n: 1, request: { headers: { authorization: `Bearer ${jwt}` } } }] } } } };
 
-beforeEach(() => { window.sessionStorage.clear(); window.history.replaceState(null, "", "/"); });
+beforeEach(() => { window.sessionStorage.clear(); window.sessionStorage.setItem("aag-mode-seen-mock", "1"); window.sessionStorage.setItem("aag-mode-seen-real", "1"); window.history.replaceState(null, "", "/"); });
 afterEach(() => { vi.restoreAllMocks(); window.history.replaceState(null, "", "/"); });
 
 describe("what resume stores", () => {

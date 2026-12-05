@@ -7,7 +7,7 @@ import { DIAGRAM, mockApi, runBody } from "./testFixtures";
 import { forgetWorkspace } from "./workspace";
 
 let api;
-beforeEach(() => { window.sessionStorage.clear(); forgetWorkspace(); api = mockApi(); vi.stubGlobal("fetch", api); });
+beforeEach(() => { window.sessionStorage.clear(); window.sessionStorage.setItem("aag-mode-seen-mock", "1"); window.sessionStorage.setItem("aag-mode-seen-real", "1"); forgetWorkspace(); api = mockApi(); vi.stubGlobal("fetch", api); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 describe("the diagram is data loaded by name (rule 17)", () => {

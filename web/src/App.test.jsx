@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import App, { BASE_NAV } from "./App";
+import App, { BASE_NAV, MODE_LINES } from "./App";
 import { forgetWorkspace } from "./workspace";
 import { DEMO_GUIDE } from "./demoGuide";
 import { BANNER_HOSTED_TEXT, BANNER_LOCAL_TEXT, catalog, INSTR, mockApi, RAW, runBody, STORY } from "./testFixtures";
@@ -22,62 +22,50 @@ const pick = async (id) => { const u = userEvent.setup(); await u.click(screen.g
 const search = async (u, text) => { await u.clear(screen.getByTestId("search")); if (text) await u.type(screen.getByTestId("search"), text); };
 const runIt = async (u) => { await u.click(screen.getByTestId("run")); await screen.findByTestId(/^(result|refusal)$/); };
 
-beforeEach(() => { window.location.hash = ""; window.sessionStorage.clear(); window.localStorage.clear(); forgetWorkspace(); document.documentElement.removeAttribute("data-theme"); });
+beforeEach(() => { window.location.hash = ""; window.sessionStorage.clear(); window.sessionStorage.setItem("aag-mode-seen-mock", "1"); window.sessionStorage.setItem("aag-mode-seen-real", "1"); window.localStorage.clear(); forgetWorkspace(); document.documentElement.removeAttribute("data-theme"); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-describe("header, banner and side nav", () => {
-  test("the banner is never blank: before the server answers it already says the one neutral line", async () => {
+describe("header, mode disclosure and side nav", () => {
+  test("an unknown mode shows no mock or real claim and no fabricated banner", async () => {
     api = mockApi(); vi.stubGlobal("fetch", () => new Promise(() => {}));
     render(<App />);
-    expect(screen.getByTestId("banner").textContent).toBe(BANNER_LOCAL_TEXT);
-    expect(screen.getByTestId("banner").getAttribute("data-state")).toBe("info");
+    expect(screen.queryByTestId("mode-modal")).toBeNull();
+    expect(screen.queryByTestId("banner")).toBeNull();
+    expect(screen.getByTestId("mode").getAttribute("data-mode")).toBe("");
   });
 
-  test("the banner is the same neutral line in every mode: it names no mode and says what is represented", async () => {
-    await boot();
-    expect(screen.getByTestId("banner").textContent).toBe(BANNER_LOCAL_TEXT);
-    expect(screen.getByTestId("banner").getAttribute("data-state")).toBe("info");
-    cleanup();
-    await boot({ mode: "live", live: "allowed" });
-    expect(screen.getByTestId("banner").textContent).toBe(BANNER_LOCAL_TEXT);
-    expect(screen.getByTestId("banner").getAttribute("data-state")).toBe("info");
-    expect(BANNER_LOCAL_TEXT).not.toMatch(/mock|simulat|real\b|live\b|mode|offline|engine/i);
-  });
-
-  test("the hosted build shows the server's hosted banner, with data-state hosted", async () => {
-    api = mockApi({ info: { hosted: true, hostedBanner: BANNER_HOSTED_TEXT } });
-    vi.stubGlobal("fetch", api);
-    render(<App />);
-    await screen.findByTestId("uc-UC1");
-    await waitFor(() => expect(screen.getByTestId("banner").textContent).toBe(BANNER_HOSTED_TEXT));
-    expect(screen.getByTestId("banner").getAttribute("data-state")).toBe("hosted");
-    expect(BANNER_HOSTED_TEXT).not.toMatch(/mock|simulat|real\b|mode|offline|engine/i); // "No tenant or live system is reached" is the owner's sentence
-  });
-
-  test("a hosted page that has not heard from the server yet keeps the banner the server put in the HTML", async () => {
+  test("the disclosure is honest in mock, real and hosted; the served placeholder is not duplicated", async () => {
     const served = document.createElement("p");
     served.setAttribute("data-testid", "banner"); served.setAttribute("data-state", "hosted"); served.textContent = BANNER_HOSTED_TEXT;
     document.body.appendChild(served);
     try {
       vi.stubGlobal("fetch", () => new Promise(() => {}));
       render(<App />);
-      expect(screen.getAllByTestId("banner").find((b) => b !== served).textContent).toBe(BANNER_HOSTED_TEXT);
+      expect(screen.getAllByTestId("banner")).toHaveLength(1);
+      expect(screen.queryByTestId("mode-modal")).toBeNull();
     } finally { served.remove(); }
+    expect(MODE_LINES.mock).toMatch(/HIVE.*represented.*never called/);
+    expect(MODE_LINES.mock).toMatch(/lab-invented/);
+    expect(MODE_LINES.real).toMatch(/configured.*hosts/);
+    expect(MODE_LINES.hosted).toMatch(/No tenant or live system is reached/i);
+    expect(BANNER_LOCAL_TEXT).toContain("HIVE");
   });
 
-  test("header: app name, workspace id, theme picker, Reset, Presenter; the Mock | Real control (owner 2026-11-29) and no mode chip text", async () => {
+  test("header: shared shell, workspace id, View menu, Reset, Present and the Mock | Real control", async () => {
     await boot();
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(LAB_TITLE);
-    expect(screen.getByTestId("mode-select")).toBeTruthy();
+    expect(screen.getByTestId("mode-seg")).toBeTruthy();
     expect(screen.queryByTestId("real-hosted-note")).toBeNull();
-    expect(screen.getByTestId("mode").textContent).toBe(""); // the hidden marker holds the mode as data, no words
+    expect(screen.queryByTestId("banner")).toBeNull();
+    expect(screen.getByTestId("mode").textContent).toBe("");
     expect(screen.getByTestId("mode").hasAttribute("hidden")).toBe(true);
-    expect(screen.getByTestId("mode-real")).toBeTruthy(); // rule 19: the conformance gate greps for it
-    expect(document.querySelector("header").textContent).not.toMatch(/Mode:|Mock|Real\b/);
+    expect(screen.getByTestId("mode-real")).toHaveTextContent("Real");
+    expect(screen.getByTestId("mode-mock")).toHaveTextContent("Mock");
     expect(screen.getByTestId("workspace").textContent).toMatch(/^Workspace: w-[0-9a-f]{16}$/);
-    expect(screen.getByTestId("theme-select").value).toBe("auto");
+    expect(screen.getByTestId("view-menu")).toBeTruthy();
+    expect(screen.queryByTestId("theme-select")).toBeNull();
     expect(screen.getByTestId("reset")).toBeTruthy();
-    expect(screen.getByTestId("presenter").textContent).toBe("Presenter (P)");
+    expect(screen.getByTestId("presenter").textContent).toBe("Present");
   });
 
   test("the side nav holds only the agent's own areas by default, and every API call carries the workspace id", async () => {
@@ -242,8 +230,8 @@ describe("run view", () => {
     expect(r.textContent).toMatch(/HTTP 501/);
     expect(r.textContent).toMatch(/data stub/);
     expect(screen.queryByTestId("result")).toBeNull();
-    // the story for a stub is 501 as well: the banner is the same neutral line
-    expect(screen.getByTestId("banner").textContent).toBe(BANNER_LOCAL_TEXT);
+    // a stub 501 does not invent a mock or real claim in the old banner
+    expect(screen.queryByTestId("banner")).toBeNull();
   });
 
   test("a trigger that is a link in the product is shown as a plain label, never as a link", async () => {
@@ -331,7 +319,7 @@ describe("extra pages (opens)", () => {
   });
 });
 
-describe("the opening mode is the server's: no Mock | Real control anywhere", () => {
+describe("the opening mode and Mock | Real control follow the final UI standard", () => {
   const bootHosted = async () => {
     api = mockApi({ info: { hosted: true, hostedBanner: BANNER_HOSTED_TEXT } });
     vi.stubGlobal("fetch", api);
@@ -344,7 +332,7 @@ describe("the opening mode is the server's: no Mock | Real control anywhere", ()
   test("hosted: no mode select, no note about Real, no Quick Config mode, and the page never calls POST /api/mode", async () => {
     await bootHosted();
     const u = userEvent.setup();
-    expect(screen.queryByTestId("mode-select")).toBeNull();
+    expect(screen.queryByTestId("mode-seg")).toBeNull();
     expect(screen.queryByTestId("real-hosted-note")).toBeNull();
     await u.click(screen.getByTestId("qc-open"));
     await screen.findByTestId("quick-config");
@@ -356,26 +344,27 @@ describe("the opening mode is the server's: no Mock | Real control anywhere", ()
     expect(screen.getByTestId("mode").getAttribute("data-mode")).toBe("mock");
   });
 
-  test("local, Real not configured: the toggle shows, picking Real posts and shows the server's refusal in the status line", async () => {
+  test("local, Real not configured: the shared lock keeps the lab in Mock without posting", async () => {
     await boot();
-    expect(screen.getByTestId("mode-select")).toBeTruthy();
+    expect(screen.getByTestId("mode-seg")).toBeTruthy();
     expect(screen.getByTestId("mode-mock").getAttribute("aria-pressed")).toBe("true");
     expect(screen.queryByTestId("qc-mode-real")).toBeNull();
     expect(modePosts()).toHaveLength(0);
     const u = userEvent.setup();
-    await u.click(screen.getByTestId("mode-real-btn"));
-    expect(modePosts().length).toBe(1);
-    await screen.findByTestId("mode-msg");
+    expect(screen.getByTestId("mode-real")).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByTestId("mode-real").getAttribute("title")).toContain("Real is not configured");
+    await u.click(screen.getByTestId("mode-real"));
+    expect(modePosts()).toHaveLength(0);
+    expect(screen.getByTestId("mode").getAttribute("data-mode")).toBe("mock");
   });
 
   test("local, Real configured: the server opens the workspace in Real and the page follows; the toggle shows Real pressed", async () => {
     await boot({ mode: "live", live: "allowed" });
     expect(screen.getByTestId("mode").getAttribute("data-mode")).toBe("live");
     expect(screen.getByTestId("mode").textContent).toBe("");
-    expect(screen.getByTestId("mode-select")).toBeTruthy();
-    expect(screen.getByTestId("mode-real-btn").getAttribute("aria-pressed")).toBe("true");
-    expect(screen.getByTestId("banner").textContent).toBe(BANNER_LOCAL_TEXT);
-    expect(screen.getByTestId("banner").getAttribute("data-state")).toBe("info");
+    expect(screen.getByTestId("mode-seg")).toBeTruthy();
+    expect(screen.getByTestId("mode-real").getAttribute("aria-pressed")).toBe("true");
+    expect(screen.queryByTestId("banner")).toBeNull();
     expect(modePosts()).toHaveLength(0);
   });
 
@@ -433,17 +422,18 @@ describe("the opening mode is the server's: no Mock | Real control anywhere", ()
 });
 
 describe("theme, presenter, reset", () => {
-  test("the theme picker only sets data-theme on the root, and remembers the choice", async () => {
+  test("the View menu only sets data-theme on the root, and remembers the choice", async () => {
     await boot();
     const u = userEvent.setup();
-    await u.selectOptions(screen.getByTestId("theme-select"), "dark");
+    await u.click(screen.getByTestId("view-menu"));
+    await u.click(screen.getByTestId("view-theme-dark"));
     expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
     expect(window.localStorage.getItem("cal.theme")).toBe("dark");
-    await u.selectOptions(screen.getByTestId("theme-select"), "light");
+    await u.click(screen.getByTestId("view-theme-light"));
     expect(document.documentElement.getAttribute("data-theme")).toBe("light");
-    await u.selectOptions(screen.getByTestId("theme-select"), "auto");
+    await u.click(screen.getByTestId("view-theme-auto"));
     expect(document.documentElement.hasAttribute("data-theme")).toBe(false);
-    expect(screen.getByTestId("theme-select").value).toBe("auto");
+    expect(screen.getByTestId("view-theme-auto").getAttribute("aria-pressed")).toBe("true");
   });
 
   test("a saved theme is applied on load", async () => {
@@ -452,13 +442,12 @@ describe("theme, presenter, reset", () => {
     expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
   });
 
-  test("Presenter (P) hides the nav, keeps the banner, shows the talk-track line, and Esc leaves it; P is ignored while typing", async () => {
+  test("Presenter (P) hides the nav, shows the talk-track line, and Esc leaves it; P is ignored while typing", async () => {
     await boot();
     const u = userEvent.setup();
     await u.keyboard("p");
     expect(screen.queryByTestId("nav")).toBeNull();
-    expect(screen.getByTestId("banner").textContent).toBe(BANNER_LOCAL_TEXT);
-    expect(screen.getByTestId("banner")).toBeVisible();
+    expect(screen.queryByTestId("banner")).toBeNull();
     expect(screen.getByTestId("presenter").getAttribute("aria-pressed")).toBe("true");
     expect(screen.getByTestId("presenter-say").textContent).toContain(`${AIRLINE.shortName} today: the split between HIVE and Ping`);
     await u.keyboard("{Escape}");
@@ -469,12 +458,13 @@ describe("theme, presenter, reset", () => {
     expect(screen.getByTestId("search").value).toBe("p");
   });
 
-  test("the banner is on every page", async () => {
+  test("the shared header is on every page, without the old banner", async () => {
     await boot();
     const u = userEvent.setup();
     for (const id of ["runs", "diagram", "talk", "agent"]) {
       await u.click(screen.getByTestId(`nav-${id}`));
-      expect(screen.getByTestId("banner").textContent).toBe(BANNER_LOCAL_TEXT);
+      expect(screen.queryByTestId("banner")).toBeNull();
+      expect(screen.getByTestId("top-menu")).toBeTruthy();
     }
   });
 
@@ -646,7 +636,7 @@ describe("fix pass 2026-11-01", () => {
     expect(screen.getByTestId("result").closest("[aria-live]")).toBeNull();
   });
 
-  test("when the API is unreachable the page says so: no mode claimed, no loading text, the same neutral banner", async () => {
+  test("when the API is unreachable the page says so: no mode claimed, no loading text or disclosure", async () => {
     vi.stubGlobal("fetch", () => Promise.reject(new TypeError("Failed to fetch")));
     render(<App />);
     await screen.findByRole("alert");
@@ -656,7 +646,7 @@ describe("fix pass 2026-11-01", () => {
     expect(screen.getByTestId("search-count").textContent).toBe("Use cases unavailable");
     expect(screen.getByTestId("catalog-failed")).toBeTruthy();
     expect(screen.queryByText(/Loading the use cases/)).toBeNull();
-    expect(screen.getByTestId("banner").textContent).toBe(BANNER_LOCAL_TEXT);
+    expect(screen.queryByTestId("banner")).toBeNull();
   });
 
   test("a dead server on Run says no answer, never 'HTTP 0' or 'Refused'", async () => {
@@ -677,7 +667,6 @@ describe("fix pass 2026-11-01", () => {
     await u.click(screen.getByTestId("reset"));
     await waitFor(() => expect(screen.getByTestId("mode").getAttribute("data-mode")).toBe("live"));
     expect(api.calls.filter((c) => c.path === "/api/mode" && c.method === "GET").length).toBeGreaterThan(1);
-    expect(screen.getByTestId("banner").getAttribute("data-state")).toBe("info");
   });
 
   test("a late catalog for a vertical the visitor has left is dropped (W6)", async () => {

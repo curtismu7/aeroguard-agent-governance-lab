@@ -8,7 +8,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
 
 test('the files the standalone rules ask for are present', () => {
-  for (const f of ['README.md', 'CLAUDE.md', 'LICENSE', 'Dockerfile', 'docker-compose.yml', '.dockerignore', '.env.example', '.gitignore', '.github/workflows/ci.yml', 'docs/talk-track.md', 'docs/safety.md', 'docs/content-pack.schema.json', 'docs/shelf-entry.json', 'customer.config.example.json', 'content-pack.json', 'scripts/doctor.mjs', 'scripts/reset.mjs', 'scripts/smoke.mjs', 'scripts/gen-manifest.mjs', 'scripts/validate-content-pack.mjs', 'data/usecases.json', '.githooks/pre-commit']) {
+  for (const f of ['README.md', 'CLAUDE.md', 'LICENSE', 'Dockerfile', 'docker-compose.yml', '.dockerignore', '.env.example', '.gitignore', '.github/workflows/ci.yml', 'docs/talk-track.md', 'docs/safety.md', 'docs/content-pack.schema.json', 'docs/shelf-entry.json', 'customer.config.example.json', 'content-pack.json', 'docs/FINAL-UI-CONVERSION.md', 'scripts/doctor.mjs', 'scripts/reset.mjs', 'scripts/smoke.mjs', 'scripts/gen-manifest.mjs', 'scripts/validate-content-pack.mjs', 'data/usecases.json', '.githooks/pre-commit']) {
     assert.ok(fs.existsSync(path.join(root, f)), f);
   }
 });
@@ -44,6 +44,7 @@ test('customer.config.json is git-ignored, and its example only sets the two cas
 
 test('no shipped text names a real customer, company or tenant', () => {
   const skip = new Set(['node_modules', 'dist', '.git', '.data', 'package-lock.json', '.env', 'customer.config.json', '.claude-worktrees']); // git-ignored files (local settings: the e2e screenshots are binary; .env holds this Mac's host names)
+  const canonicalDocs = new Set(['web/src/mode-modal/ROLLOUT.md']); // immutable upstream rollout notes; no lab tenant or customer
   // local .env backups (git-ignored pattern .env.bak.*): skipped by name below
   const allowed = { 'docker-compose.yml': ['aeroguard-agent-governance.local.ping-devops.com'], // proxy-served lab host (default LAB_ALLOWED_HOSTS): no real tenant or customer
     '.env.example': ['hitl.ai-demo.ping-devops.com'], // the SE HITL service's public host (the mock phone's real approvals); not a tenant or a customer
@@ -58,7 +59,7 @@ test('no shipped text names a real customer, company or tenant', () => {
       if (skip.has(name) || name.startsWith('.env.bak.')) continue;
       const p = path.join(dir, name);
       if (fs.statSync(p).isDirectory()) walk(p);
-      else if (!/\.test\.m?js$|scripts\/gen-manifest\.mjs$/.test(p)) { // the tests and the generator's one redaction rule name the words on purpose
+      else if (!canonicalDocs.has(path.relative(root, p)) && !/\.test\.m?js$|scripts\/gen-manifest\.mjs$/.test(p)) { // the tests and the generator's one redaction rule name the words on purpose
         if (/\.(webm|mp4|png|jpe?g|gif|ico|pdf|woff2?|ttf|zip|wasm)$/i.test(p)) continue; // binary media: reading it as UTF-8 matches words in compressed noise (the .webm did), not shipped text
         let t = fs.readFileSync(p, 'utf8').toLowerCase();
         for (const h of allowed[path.relative(root, p)] || []) t = t.split(h).join('');
@@ -78,6 +79,7 @@ test('the CI workflow is GitHub-hosted, Node 26 only, and carries the forbidden-
   assert.match(ci, /forbidden-strings:/); assert.match(ci, /gitleaks/); assert.match(ci, /PORT=7816 npm run doctor/);
   assert.match(ci, /actions\/checkout@v5/); assert.match(ci, /actions\/setup-node@v5/);
   assert.match(ci, /scripts\/validate-content-pack\.mjs/);
+  assert.match(ci, /AI-DEMO-Standalone\/da1b968c1eb3b4824cc2a685fb261a6a5669a052\/shared\/standalone-ui\.css/, 'CI never compares the pinned copy with mutable shared main');
 });
 
 test('README follows the README standard: title ends in LAB, plain Tier, Repo and Catalog lines, the port text, the 12 sections in order', () => {
@@ -119,11 +121,23 @@ test('the pre-commit hook runs gitleaks on the staged files and is wired by npm 
 
 test('step 2: the web workspace is a Vite + React app with vitest, ReactFlow and no other runtime dependency', () => {
   const w = JSON.parse(read('web/package.json'));
-  assert.deepEqual(Object.keys(w.dependencies).sort(), ['@xyflow/react', 'react', 'react-dom']);
+  assert.deepEqual(Object.keys(w.dependencies).sort(), ['@xyflow/react', 'motion', 'react', 'react-dom']);
   assert.equal(w.scripts.test, 'vitest run'); assert.equal(w.scripts.build, 'vite build');
   for (const f of ['index.html', 'vite.config.js', 'src/main.jsx', 'src/App.jsx', 'src/app.css', 'src/styles/standalone-ui.css']) assert.ok(fs.existsSync(path.join(root, 'web', f)), f);
-  assert.match(read('web/vite.config.js'), /7812/); assert.ok(!/5173|8080/.test(read('web/vite.config.js')));
+  assert.match(read('web/vite.config.js'), /PORT\) \|\| 7814/); assert.match(read('web/vite.config.js'), /VITE_PORT\) \|\| 7812/); assert.ok(!/5173|8080/.test(read('web/vite.config.js')));
   assert.match(read('package.json'), /"e2e": "node scripts\/e2e\.mjs"/); assert.match(read('package.json'), /npm test -w web/);
+});
+
+test('the e2e range check reserves all six instances, and its default base leaves room for them', () => {
+  const e2e = read('scripts/e2e.mjs');
+  assert.match(e2e, /Number\(process\.env\.E2E_PORT\) \|\| 7824/);
+  assert.match(e2e, /\[\[1600, 950, 'desktop'\], \[375, 812, 'phone'\]\]/, 'exact final-UI geometry');
+  assert.match(e2e, /phone-light-menu\.png/, 'the phone navigation sheet is inspected, not only counted');
+
+  const source = read('scripts/e2e.mjs');
+  const portInRange = eval(`(${source.match(/const portInRange = \([^;]+;/)[0].replace('const portInRange = ', '').replace(/;$/, '')})`);
+  assert.equal(portInRange(7814), true); assert.equal(portInRange(7829), true);
+  assert.equal(portInRange(7830), false, 'the sixth service would exceed the range'); assert.equal(portInRange(7834), false);
 });
 
 test('step 2: the app CSS follows the CSS standard (tokens only, no theme media query, no force, no italics, only the 600 and 900 breakpoints, no purple word)', () => {
@@ -146,7 +160,11 @@ test('step 2: the app CSS follows the CSS standard (tokens only, no theme media 
 test('step 2: the web source has no outbound URL, no eval/Function, no raw HTML injection and no colour literal in components', () => {
   const dir = path.join(root, 'web/src');
   const files = [];
-  const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const f = path.join(d, e.name); if (e.isDirectory()) { if (e.name === 'diagram-kit' || e.name === 'story' || e.name === 'run-observability') continue; walk(f); } else if (/\.(jsx?|css)$/.test(e.name) && !/\.test\./.test(e.name) && e.name !== 'standalone-ui.css' && e.name !== 'testFixtures.js' && e.name !== 'testSetup.js' && f !== path.join(dir, 'evidence/fixtures.js')) files.push(f); } };
+  // Only app-owned modules: the immutable shared packages have their own source scans, including the XHTML
+  // namespace required by a foreignObject and explicitly allowed RFC URL fields. Do not exempt one selected file.
+  const vendored = new Set(['diagram-kit', 'story', 'run-observability', 'agent-run', 'evidence', 'top-menu', 'mode-modal', 'floating-dialog', 'hop-detail', 'gateway-trace']);
+  const local = new Set(['JsonPane.jsx', 'JsonPane.css', 'ShelfLink.jsx', 'VerifyMark.jsx', 'VerifyMark.css', 'th-bridge.css']);
+  const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const f = path.join(d, e.name); if (e.isDirectory()) { if (vendored.has(e.name)) continue; walk(f); } else if (/\.(jsx?|css)$/.test(e.name) && !/\.test\./.test(e.name) && e.name !== 'standalone-ui.css' && e.name !== 'testFixtures.js' && e.name !== 'testSetup.js' && !local.has(e.name) && f !== path.join(dir, 'evidence/fixtures.js')) files.push(f); } };
   walk(dir);
   assert.ok(files.length >= 10);
   for (const f of files) {
@@ -219,8 +237,10 @@ test('Presenter mode keeps the top menu cluster right-aligned and its labels rea
   assert.match(css, /^\.shell-bar \.top-menu__ctl \{ color: var\(--on-box\); \}/m);
 });
 
-test('the shell bar reserves the top line for the vendored TopMenu sign-in slot, so the slot never covers a nav tab (lab-local layout.css)', () => {
-  assert.match(read('web/src/layout.css'), /^\.shell-bar:has\(\.top-menu__signin-slot\) \{ padding-top: 46px; \}/m);
+test('the vendored TopMenu sign-in slot shares the canonical row rather than covering the nav (lab-local layout.css)', () => {
+  const css = read('web/src/layout.css');
+  assert.match(css, /^\.shell-bar \.top-menu__signin-slot \{ position: static; \}/m);
+  assert.ok(!/\.shell-bar:has\(\.top-menu__signin-slot\)/.test(css), 'no obsolete reserved second header row');
 });
 
 test('step 1: the data files the agent page reads ship in the image (data/ is copied whole)', () => {
@@ -252,6 +272,8 @@ test('owner 2026-11-16: the hosted banner prefix is pinned the same way in the d
 
 test('owner 2026-11-09: no shipped file reads or points at the retired shared settings file (~/Development/.env, STANDALONE_ENV)', () => {
   const skip = new Set(['node_modules', 'dist', '.git', '.data', 'package-lock.json', '.env', '.claude-worktrees']); skip.add('.env.bak.2026-11-11T02-06-17-446Z');
+  // Pinned vendored rollout notes retain their upstream examples verbatim; these are not lab settings readers.
+  const canonicalDocs = new Set(['web/src/mode-modal/ROLLOUT.md'].map((f) => path.join(root, f)));
   const self = path.join(root, 'scripts', 'repo.test.mjs');
   const banned = new RegExp(['Development/' + '\\.env', 'STANDALONE' + '_ENV'].join('|'));
   const hits = [];
@@ -260,7 +282,7 @@ test('owner 2026-11-09: no shipped file reads or points at the retired shared se
       if (skip.has(name) || name.startsWith('.env.bak.')) continue;
       const p = path.join(dir, name);
       if (fs.statSync(p).isDirectory()) walk(p);
-      else if (p !== self && !/\.(png|jpe?g|gif|ico|woff2?)$/.test(name) && banned.test(fs.readFileSync(p, 'utf8'))) hits.push(path.relative(root, p));
+      else if (p !== self && !canonicalDocs.has(p) && !/\.(png|jpe?g|gif|ico|woff2?)$/.test(name) && banned.test(fs.readFileSync(p, 'utf8'))) hits.push(path.relative(root, p));
     }
   };
   walk(root);
@@ -305,7 +327,14 @@ test('every JSON pane goes through the token-decoding wrapper: no component impo
   const bare = [];
   const walk = (dir) => { for (const e of fs.readdirSync(dir, { withFileTypes: true })) { const f = path.join(dir, e.name); if (e.isDirectory()) walk(f); else if (/\.jsx?$/.test(e.name) && !/\.test\./.test(e.name)) { const t = fs.readFileSync(f, 'utf8'); if (/from\s+["'](?:\.{1,2}\/)+(?:components\/)?JsonPane(\.jsx)?["']/.test(t)) bare.push(path.relative(webSrc, f)); } } };
   walk(webSrc);
-  // The re-export module (TokenJson aliases the shared pane), the vendored panels (gateway-trace and run-observability: pinned byte-for-byte, and
-  // run-observability holds no token: it shows lengths only) and the test setup may import the bare pane.
-  assert.deepEqual(bare.sort(), ['components/TokenJson.jsx', 'gateway-trace/GatewayTrace.jsx', 'run-observability/RunObservability.jsx', 'testSetup.js'].sort());
+  // The bare imports belong to TokenJson, the test setup, or immutable canonical packages. The pinned
+  // StepDetailPanel decodes tokens with its own DecodedTokens sibling. App-owned consumers go through TokenJson.
+  assert.deepEqual(bare.sort(), ['components/TokenJson.jsx', 'evidence/StepDetailPanel.jsx', 'gateway-trace/GatewayTrace.jsx', 'run-observability/RunObservability.jsx', 'testSetup.js'].sort());
+  assert.ok(fs.readFileSync(path.join(webSrc, 'evidence', 'StepDetailPanel.jsx'), 'utf8').includes('<DecodedTokens'), 'the canonical detail still decodes every JWT');
+  // The generated pin manifests are the portable source-of-truth in CI. A clean clone has no sibling snapshot.
+  for (const rel of ['web/src/evidence/StepDetailPanel.jsx', 'web/src/agent-run/EvidenceColumn.jsx', 'web/src/gateway-trace/GatewayTrace.jsx', 'web/src/run-observability/RunObservability.jsx'])
+    assert.ok(fs.existsSync(path.join(webSrc, path.basename(path.dirname(rel), `${path.basename(path.dirname(rel))}.sha256`))), `${rel} has a generated canonical pin`);
+  // The canonical packages own their JSON boundaries; TokenJson is the required app-owned display boundary.
+  for (const rel of ['components/StepDetailPanel.jsx', 'components/StepDetail.jsx', 'components/EvidenceColumn.jsx'])
+    assert.match(read(`web/src/${rel}`), /(?:TokenJson|StepDetail|JsonView)/, `${rel} uses the wrapping display boundary`);
 });

@@ -3,6 +3,8 @@ import { Json } from "./TokenJson";
 import { visible } from "../safeText";
 import { HOT_CALL } from "../lib";
 
+const RawJson = (props) => <Json {...props} decode={false} />;
+
 // One request or response of a hop, shown in parts (owner, 2026-11-14): the start line (method and address, or HTTP status) in a colour that
 // says what it is, then the headers, query and body as the same Form | JSON panes as everywhere else. A message that is not
 // shaped like HTTP (a list of sign-in steps, a list of gateway calls) is shown whole in one pane.
@@ -11,10 +13,11 @@ export const statusState = (n) => (n >= 500 ? "bad" : n === 401 || n === 403 ? "
 const HTTP_KEYS = ["method", "url", "status", "headers", "body", "query"];
 const present = (v) => v !== undefined && v !== null && !(typeof v === "object" && Object.keys(v).length === 0);
 
-export function HttpMessage({ msg, label }) {
+export function HttpMessage({ msg, label, decode = true }) {
   if (!present(msg)) return null;
-  if (typeof msg !== "object") return <Json value={String(msg)} label={label} hot={HOT_CALL} />;
-  if (!HTTP_KEYS.some((k) => k in msg)) return <Json value={msg} label={label} hot={HOT_CALL} />;
+  const Pane = decode ? Json : RawJson;
+  if (typeof msg !== "object") return <Pane value={String(msg)} label={label} hot={HOT_CALL} />;
+  if (!HTTP_KEYS.some((k) => k in msg)) return <Pane value={msg} label={label} hot={HOT_CALL} />;
   const { method, url, status, headers, body, query, ...rest } = msg;
   return (
     <div className="http" role="group" aria-label={label}>
@@ -25,10 +28,10 @@ export function HttpMessage({ msg, label }) {
           {status != null && <Tag state={statusState(Number(status))}>HTTP {visible(String(status))}</Tag>}
         </p>
       )}
-      {present(query) && <><p className="http__h">Query</p><Json value={query} label={`${label} query`} hot={HOT_CALL} /></>}
-      {present(headers) && <><p className="http__h">Headers</p><Json value={headers} label={`${label} headers`} hot={HOT_CALL} /></>}
-      {present(body) && <><p className="http__h">Body</p><Json value={body} label={`${label} body`} hot={HOT_CALL} /></>}
-      {present(rest) && <Json value={rest} label={`${label} more`} hot={HOT_CALL} />}
+      {present(query) && <><p className="http__h">Query</p><Pane value={query} label={`${label} query`} hot={HOT_CALL} /></>}
+      {present(headers) && <><p className="http__h">Headers</p><Pane value={headers} label={`${label} headers`} hot={HOT_CALL} /></>}
+      {present(body) && <><p className="http__h">Body</p><Pane value={body} label={`${label} body`} hot={HOT_CALL} /></>}
+      {present(rest) && <Pane value={rest} label={`${label} more`} hot={HOT_CALL} />}
     </div>
   );
 }

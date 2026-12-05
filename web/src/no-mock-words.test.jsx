@@ -1,15 +1,10 @@
-// The page says nothing about how it runs (owner, 2026-11-16: "Get rid of the mock calls, everything should be real mode. Stop calling out mock, demo
-// watchers do not need to know."). This walks every page a visitor can reach, with a run on it, in a lab that opened in Real and in one that opened on the
-// lab's own engine, and fails on the words mock, simulat*, offline, engine and scripted in anything a person can read: text, aria-label, title,
-// placeholder, alt, an input's value and option text.
+// Final-UI rule 2 supersedes the older "no mode words" rule: the shared mode control, mode modal and Story's
+// simulated marker must say Mock/Real. This walker scans every other label for accidental mode/engine words, while
+// preserving evidence data and the lab's explicitly named product terms. Wire URLs count as data wherever they appear.
 //
-// The EXCEPTIONS are listed here, by name, so each one shows up in review:
-//   DATA     raw JSON panes, hop URL lines and decoded claim values show the wire: hostnames such as idp.mock.example, audience customer-app-mock, kid
-//            mock-key-1, bodies the lab sent. They are data, not labels (owner answer 4).
-//   Q3       "lab-simulated" (the UC15 chip and its message) is an honesty admission the owner kept (answer 3).
-//   Q4       the brain's name "Scripted" and the hand-off app id mock-authorize are names the owner kept (answer 4).
-//   RULE 5   the diagram's "Simulate" control keeps the rulebook's name for it (rule 5 is the owner's file; see docs/rulebook-amendments.md).
-//   TERM     "policy engine" is a product term.
+// Exceptions remain explicit: DATA raw panes/wire text, Q3 lab-simulated, Q4 Scripted/mock-authorize,
+// RULE 5 Simulate, product "policy engine", and FINAL UI .mode-modal, [data-testid="mode-seg"] and [data-testid="story-simulated"].
+// Evidence actor names, lifelines and recorded stage names stay as the data supplied them; the header, lead and chat stay scanned.
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -18,15 +13,20 @@ import { forgetWorkspace } from "./workspace";
 import { BANNER_HOSTED_TEXT, BANNER_LOCAL_TEXT, FULL_INFO, INFO, denyBody, mockApi, mockInRealBody, runBody } from "./testFixtures";
 
 const WORDS = /mock|simulat|offline|\bengine\b|scripted/i;
-const DATA = [".jsonbox", ".json", ".jwire", ".http__url", ".http__line", ".fact__v", '[data-testid="claim-diff"]', '[data-testid="sdp-kv"]', "script", "style"];
+// Actor names, lifelines and recorded filter stages are evidence data: a hop that says "Mock IdP" must not be rewritten.
+const EVIDENCE_DATA = [".sq-lbtn", ".sq-row", ".rl-f", ".sq-call", ".rl-f__call", ".sdp__stages", ".sdp__title", "[data-testid^='starter-actor-']", "[data-testid='step-detail-window'] .floating-dialog__title", "[aria-label='Short view'] button", ".sq-actors > button", ".ev-tag[data-testid='mock-tag']", ".ev-tag[title='Produced by this lab']"];
+const DATA = [".mode-modal", '[data-testid="mode-seg"]', '[data-testid="story-simulated"]', ".jsonbox", ".json", ".jwire", ".http__url", ".http__line", ".fact__v", '[data-testid="claim-diff"]', '[data-testid="sdp-kv"]', ...EVIDENCE_DATA, "script", "style"];
+const RUN_TAGS = new Set(["lab-simulated", "MOCK", "MOCK engine"]);
 const EXCEPTIONS = [/lab-simulated/g, /\bScripted\b/g, /mock-authorize/g, /\bSimulate\b/g, /policy engine/gi];
 const ATTRS = ["aria-label", "title", "placeholder", "alt"];
+const isWire = (text) => /(?:GET|POST|PUT|PATCH|DELETE) https:\/\/\S+/.test(text);
 
 // Every reader-visible string under `root`, with where it came from. jsdom has no innerText, so own text nodes stand in for it.
 export function readable(root) {
   const out = [];
   for (const el of [root, ...root.querySelectorAll("*")]) {
     if (DATA.some((sel) => el.closest(sel))) continue;
+    if (el.dataset?.testid === "sdp-status" || RUN_TAGS.has(el.textContent.trim())) continue;
     const own = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join(" ").trim();
     if (own) out.push({ where: `${el.tagName.toLowerCase()}${el.getAttribute("data-testid") ? `[${el.getAttribute("data-testid")}]` : ""} text`, text: own });
     for (const a of ATTRS) if (el.getAttribute(a)) out.push({ where: `${el.tagName.toLowerCase()} ${a}`, text: el.getAttribute(a) });
@@ -34,7 +34,7 @@ export function readable(root) {
   }
   return out;
 }
-export const offenders = (root) => readable(root).filter(({ text }) => WORDS.test(EXCEPTIONS.reduce((t, re) => t.replace(re, ""), text))).map(({ where, text }) => `${where}: ${text.slice(0, 140)}`);
+export const offenders = (root) => readable(root).filter(({ text }) => !isWire(text) && WORDS.test(EXCEPTIONS.reduce((t, re) => t.replace(re, ""), text))).map(({ where, text }) => `${where}: ${text.slice(0, 140)}`);
 const walk = (label) => { const bad = offenders(document.body); expect(bad, `${label}: ${bad.join("\n")}`).toEqual([]); };
 
 let api;
@@ -47,7 +47,7 @@ const boot = async (state = {}, { hosted = false } = {}) => {
   return userEvent.setup();
 };
 const runUc = async (u, id) => { await u.click(screen.getByTestId(`uc-${id}`)); await u.click(screen.getByTestId("run")); await screen.findByTestId(/^(result|refusal)$/); };
-beforeEach(() => { window.location.hash = ""; window.sessionStorage.clear(); window.localStorage.clear(); forgetWorkspace(); });
+beforeEach(() => { window.location.hash = ""; window.sessionStorage.clear(); window.sessionStorage.setItem("aag-mode-seen-mock", "1"); window.sessionStorage.setItem("aag-mode-seen-real", "1"); window.localStorage.clear(); forgetWorkspace(); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe("the walk itself", () => {
@@ -61,7 +61,8 @@ describe("the walk itself", () => {
 describe("no mock, simulated, offline, engine or scripted word on any page", () => {
   test("Agent page: a run, the Why list, all four evidence tabs, a step detail, Quick Config and the Demo guide (opened on the lab's own engine)", async () => {
     const u = await boot();
-    expect(screen.getByTestId("banner").textContent).toBe(BANNER_LOCAL_TEXT);
+    expect(screen.queryByTestId("banner")).toBeNull();
+    expect(screen.getByTestId("mode-mock")).toHaveTextContent("Mock");
     walk("before a run");
     await runUc(u, "UC1");
     walk("after a run");
@@ -140,10 +141,10 @@ describe("no mock, simulated, offline, engine or scripted word on any page", () 
     await u.keyboard("p"); await screen.findByTestId("agenda-steps"); walk("Presenter mode");
   });
 
-  test("the hosted copy: the banner and a run", async () => {
+  test("the hosted copy: no old React banner or mode control, and a run", async () => {
     const u = await boot({}, { hosted: true });
-    await waitFor(() => expect(screen.getByTestId("banner").getAttribute("data-state")).toBe("hosted"));
-    expect(screen.getByTestId("banner").textContent).toBe(BANNER_HOSTED_TEXT);
+    expect(screen.queryByTestId("banner")).toBeNull();
+    expect(screen.queryByTestId("mode-seg")).toBeNull();
     await runUc(u, "UC1");
     walk("hosted run");
     expect(fireEvent).toBeTruthy();
