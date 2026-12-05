@@ -690,7 +690,7 @@ try {
   // ---- Today's demo set: the lab opens on All use cases; "Today's demo (8)" narrows the airline pack to its eight cases, and the choice is remembered ----
   {
     const tag = 'demo-set';
-    const ctx = await rawContext({ viewport: { width: 1280, height: 900 } });
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
     await ctx.addInitScript(() => { try { window.localStorage.setItem("aag.setup", "0"); window.sessionStorage.setItem("cal.workspace", "w-eeeeeeeeeeeeeeee"); } catch { /* storage blocked */ } });   // the sidebar opens collapsed: this block drives its picker
     const page = await ctx.newPage();
     const t = (id) => page.getByTestId(id);

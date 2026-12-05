@@ -5,14 +5,15 @@
    sidebar | agent | evidence sit side by side from a ~1090px viewport up (1100, 1280, 1440, 1600 all fit) and stack below that; one column on phones. The gateway-trace .gw-io pane collapses at 900px per the 2200px frame rule. */
 
 /* ===== shell bar (UI patterns 1): dark in both themes, Ping Red gradient rule, pill nav ===== */
-.shell-bar { position: sticky; top: 0; z-index: 40; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 0 -16px; padding: 9px 16px; background: var(--box-dark); color: var(--on-box); border-bottom: 3px solid transparent; border-image: var(--accent-gradient) 1; box-shadow: 0 2px 8px var(--shadow-ink); }
+.shell-bar { position: sticky; top: 0; z-index: 40; display: flex; flex-wrap: nowrap; align-items: center; gap: 8px 10px; margin: 0 -16px; padding: 9px 16px; background: var(--box-dark); color: var(--on-box); border-bottom: 3px solid transparent; border-image: var(--accent-gradient) 1; box-shadow: 0 2px 8px var(--shadow-ink); }
 .shell-brand  { display: inline-flex; align-items: center; gap: 10px; min-width: 0; flex: 0 1 auto; }
 .shell-name { white-space: nowrap; }
 .shell-lab-tools { display: inline-flex; align-items: center; gap: 6px; }
 .shell-logo { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 4px; background: var(--accent-gradient); color: var(--on-accent); font-weight: 800; font-size: 13px; }
 .shell-name { margin: 0; font-size: 16px; color: var(--on-box); }
 .shell-nav { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; overflow-x: auto; }
-.shell-nav__list { display: flex; flex-wrap: wrap; gap: 6px; }
+.shell-nav__list { display: flex; flex-wrap: nowrap; gap: 6px; }
+.shell-nav__list > * { flex-shrink: 0; }
 .shell-nav__list button { border-radius: 999px; min-height: 34px; padding: 4px 9px; }
 .shell-bar button, .shell-bar select { font-size: 13px; }
 /* one menu for the extra pages, as wide as its longest label (at most "Consent and step-up"), so the selected page reads whole */
@@ -20,12 +21,16 @@
 .shell-more select[data-current="true"] { border-style: solid; font-weight: 700; }
 .shell-right { display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; margin-left: auto; }
 .shell-right button { min-height: 34px; padding: 4px 8px; }
-.shell-bar .top-menu { flex: 1 1 auto; min-width: 0; padding-left: 0; }
-.shell-bar .top-menu__row { flex-wrap: nowrap; }
+.shell-bar > .top-menu { flex: 1 1 0; min-width: 0; padding-left: 0; }
+.top-menu .top-menu__row { display: flex; flex-wrap: nowrap; min-width: 0; }
+.top-menu__row > :not(.shell-nav) { flex-shrink: 0; }
 .top-menu__row > .shell-nav { flex: 1 1 auto; }
 .shell-bar .top-menu__extra { flex: none; }
 .shell-bar .top-menu__extra .verify-mark { min-height: 24px; }
 .shell-bar .top-menu__signin-slot { position: static; }
+/* The phone Menu sheet is positioned below the bar; shared boundaries keep the header one row. */
+.shell-bar .shell-brand { flex: 0 1 18rem; overflow: hidden; }
+.shell-bar .shell-name { overflow: hidden; text-overflow: ellipsis; }
 .lab-evidence-slot { flex: 999 1 360px; min-width: 0; max-width: 100%; }
 /* The pinned agent owns its scroll, dock and viewport height. Do not combine it with the old tall sticky column. */
 .work > .agentcol { height: auto; position: sticky; max-height: calc(100dvh - 2 * var(--s-4)); }
