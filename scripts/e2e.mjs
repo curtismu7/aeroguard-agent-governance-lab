@@ -382,7 +382,7 @@ try {
       check((await t('risk-strip').locator('li').count()) === 4, `${tag}: banking draws the four-rung strip, unchanged`);
       // software stays selectable and unchanged too: its own read tool in the evidence, four rungs, no airline wording
       await t('vertical').selectOption('software'); await pick('UC1'); await t('run').click(); await t('result').waitFor();
-      check((await t('outcome').innerText()) === 'PERMIT' && (await page.getByTestId('evidence-column').innerText()).includes('get_my_issues') && (await t('risk-strip').locator('li').count()) === 4 && !new RegExp(`${AIRLINE.name}|CONSTRAINED`).test(await page.getByTestId('evidence-column').innerText()), `${tag}: software is still selectable and runs its own read tool with a four-rung strip`);
+      check((await t('outcome').innerText()) === 'PERMIT' && (await page.getByTestId('evidence-column').innerText()).includes('get_my_issues') && (await t('risk-strip').locator('li').count()) === 4 && !(await page.getByTestId('evidence-column').innerText().then((ev) => ev.includes(AIRLINE.name) || ev.includes('CONSTRAINED'))), `${tag}: software is still selectable and runs its own read tool with a four-rung strip`);
       await t('vertical').selectOption('airlines');
       // With no .env Real is refused by the server contract (rule 19: POST /api/mode answers 409 and says what to fill in), and the page stays on the lab's own steps.
       const refusedReal = await modeCall(page, 'real');

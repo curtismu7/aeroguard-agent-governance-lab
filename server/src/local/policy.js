@@ -1,6 +1,6 @@
 // The lab's own enforcement for tools/call (design B.6): the decision order, the bands, the group gate, the edge rules.
 // A refusal here is the lab's policy, not PingOne Authorize. Every string is fixed text: no token, claim value, secret or request text.
-import { AUTHORIZE_CODES, AUTHORIZE_REASONS, BANDS, BLOCKED_TERMS, DEFAULT_AIRLINE_TIER_GROUP, FARE, SCANNER_REPOS, TOOL_META } from './registry.js';
+import { AUTHORIZE_CODES, AUTHORIZE_REASONS, BANDS, BLOCKED_TERMS, AIRLINE_PACK, DEFAULT_AIRLINE_TIER_GROUP, FARE, SCANNER_REPOS, TOOL_META } from './registry.js';
 import { argsDigest } from './hitl.js';
 import { runTool, validateArgs } from './tools.js';
 import { FLIGHTS, isInternational } from './data.js';
@@ -13,7 +13,7 @@ const body = (error, message, reason, extra = {}) => ({ error, message, reason, 
 const audit = (decision, rule) => ({ decision, rule });
 
 // The tier group a group-gated tool needs: each pack has its own (software: config.tierGroup; airlines: config.tierGroupAirline, default Airline_OrbitTier).
-const groupOf = (config, meta) => (meta.pack === 'airlines' ? (config.tierGroupAirline ?? DEFAULT_AIRLINE_TIER_GROUP) : config.tierGroup);
+const groupOf = (config, meta) => (meta.pack === AIRLINE_PACK ? (config.tierGroupAirline ?? DEFAULT_AIRLINE_TIER_GROUP) : config.tierGroup);
 
 // Is a tool visible to this caller in tools/list? auth is the verifier's success object or null (no token). config is the init config.
 export function listedFor(name, auth, config) {

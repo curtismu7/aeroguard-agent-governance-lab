@@ -9,6 +9,8 @@ import module from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { AIRLINE, findRetiredNames, flightNumber } from '../src/brand/airlineBrand.js';
 import { FLIGHTS, TRIPS } from '../src/local/data.js';
+import { AIRLINE_PACK, TOOL_META } from '../src/local/registry.js';
+import { PACK_OF_TOOL_SERVER, TOOL_PACK } from '../src/provider.js';
 import { DEFAULT_VERTICAL, VERTICALS, canonicalVertical, loadCast, verticalFrom } from '../src/cast.js';
 import { MANIFEST } from '../src/manifest.js';
 import { runUseCase } from '../src/flow.js';
@@ -112,6 +114,20 @@ test('old vertical ids still open the airline pack; an unknown id falls back to 
 
 test('flight ids are the brand file\'s flightNumber() values, also in the tool server that cannot import it (design A.1)', () => {
   for (const id of [...Object.keys(FLIGHTS), ...TRIPS.map((t) => t.flight)]) assert.equal(id, flightNumber(Number(id.slice(AIRLINE.flightPrefix.length))), id);
+});
+
+// Review of #93 (2026-12-05): the airline pack id is compared with the brand file's AIRLINE.vertical wherever the lab may import it. The tool server child
+// (server/src/local) may not, so it keeps one copy, AIRLINE_PACK in registry.js (used by TOOL_META and the group gate in local/policy.js), pinned here.
+test('the airline pack id is the brand file\'s AIRLINE.vertical everywhere, and the tool server\'s one copy of it is pinned', () => {
+  assert.equal(AIRLINE_PACK, AIRLINE.vertical);
+  assert.ok(Object.hasOwn(VERTICALS, AIRLINE.vertical), 'the cast has a pack under the brand file\'s id');
+  const airline = ['get_airline_bookings', 'get_flight_status', 'book_airline_flight', 'sensitive_passenger_record', 'list_airports', 'request_change_fee_waiver'];
+  for (const t of airline) { assert.equal(TOOL_META[t].pack, AIRLINE.vertical, t); assert.equal(TOOL_PACK[t], AIRLINE.vertical, t); }
+  for (const [t, m] of Object.entries(TOOL_META)) assert.ok(['software', AIRLINE.vertical].includes(m.pack), t);
+  assert.equal(PACK_OF_TOOL_SERVER[AIRLINE.host], AIRLINE.vertical);
+  const dir = new URL('../src/local/', import.meta.url);
+  const literal = fs.readdirSync(dir).filter((f) => f.endsWith('.js')).flatMap((f) => (fs.readFileSync(new URL(f, dir), 'utf8').match(/['"`]airlines?['"`]/g) || []).map((m) => `${f}: ${m}`));
+  assert.deepEqual(literal, ["registry.js: 'airlines'"], 'the tool server names the pack once, in AIRLINE_PACK');
 });
 
 test('a customer.config.json brand still wins over the brand file (even an older airline name), on the default pack and over HTTP', async () => {

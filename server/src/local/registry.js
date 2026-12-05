@@ -1,3 +1,6 @@
+// The airline pack's id: the shared brand file's AIRLINE.vertical. local/* may not import the lab (local-isolation.test.js), so this is a copy and
+// brand.test.js pins it equal to the brand file.
+export const AIRLINE_PACK = 'airlines';
 // The tool registry: which tools exist, the scope each needs, who may see them. The provider side keeps a copy of these names and a parity test compares.
 // Read TOOL_META with Object.hasOwn only (a request may name __proto__ or constructor).
 export const TOOL_META = {
@@ -12,12 +15,12 @@ export const TOOL_META = {
   brave_news_search: { scope: 'issues:read', role: 'search', public: false, group: false, pack: 'software' },
   code_search: { scope: 'issues:read', role: 'search', public: false, group: false, pack: 'software' },
   // The airline pack (LAB-INVENTED). The pack decides which tier group a group-gated tool needs.
-  get_airline_bookings: { scope: 'trips:read', role: 'read', public: false, group: false, pack: 'airlines' },
-  get_flight_status: { scope: 'flights:read', role: 'status', public: false, group: false, pack: 'airlines' },
-  book_airline_flight: { scope: 'flights:book', role: 'write', public: false, group: false, pack: 'airlines' },
-  sensitive_passenger_record: { scope: 'travellers:read', role: 'sensitive', public: false, group: true, pack: 'airlines' },
-  list_airports: { scope: null, role: 'public', public: true, group: false, pack: 'airlines' },
-  request_change_fee_waiver: { scope: 'fees:request', role: 'request', public: false, group: false, pack: 'airlines' },
+  get_airline_bookings: { scope: 'trips:read', role: 'read', public: false, group: false, pack: AIRLINE_PACK },
+  get_flight_status: { scope: 'flights:read', role: 'status', public: false, group: false, pack: AIRLINE_PACK },
+  book_airline_flight: { scope: 'flights:book', role: 'write', public: false, group: false, pack: AIRLINE_PACK },
+  sensitive_passenger_record: { scope: 'travellers:read', role: 'sensitive', public: false, group: true, pack: AIRLINE_PACK },
+  list_airports: { scope: null, role: 'public', public: true, group: false, pack: AIRLINE_PACK },
+  request_change_fee_waiver: { scope: 'fees:request', role: 'request', public: false, group: false, pack: AIRLINE_PACK },
 };
 // The eleven scopes of the PingOne resource "Appfire Work Suite Tools": the six software ones, then the five airline ones.
 export const SCOPES = ['issues:read', 'issues:write', 'security:read', 'release:read', 'deploy:read', 'admin:request',

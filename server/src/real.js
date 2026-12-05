@@ -817,7 +817,7 @@ export function createReal({ config = { problem: 'not configured' }, missing = F
         if (uc.id === 'UC21') {
           const g = dClaims?.groups;
           const has = Array.isArray(g) || typeof g === 'string';
-          const tier = toolPackOf(tool) === 'airlines' ? config.toolsTierGroupAirline : config.toolsTierGroup;
+          const tier = toolPackOf(tool) === AIRLINE.vertical ? config.toolsTierGroupAirline : config.toolsTierGroup;
           // The groups claim is UNVERIFIED in a real exchanged token: when it is absent the tool server could not tell the tier at all, which is not the same as "not in the group".
           // The run says which it was (`groupsClaim`), and the decision card words it so.
           const whose = L.lab ? `Lab policy (${L.where}), not PingOne Authorize` : `The tool server's own policy (${L.where})`;
@@ -1197,8 +1197,9 @@ export function bookingOf(sit, payload, hold = null) {
     booked: payload?.status === 'booked' && CABINS.includes(payload.cabin_booked) ? payload.cabin_booked : null,
   };
 }
-// A flight id of the lab's own tool server: the brand file's flightNumber() shape (PGA214); it was LK 214 before 2026-12-05.
-const isFlightId = (f) => typeof f === 'string' && f.startsWith(AIRLINE.flightPrefix) && /^\d{3}$/.test(f.slice(AIRLINE.flightPrefix.length));
+// A flight id of the lab's own tool server: exactly what the brand file's flightNumber() can return, the prefix and 1 to 9999 with no leading zero (PGA214,
+// PGA7, PGA1234); it was LK 214 before 2026-12-05.
+const isFlightId = (f) => typeof f === 'string' && f.startsWith(AIRLINE.flightPrefix) && /^[1-9]\d{0,3}$/.test(f.slice(AIRLINE.flightPrefix.length));
 // The booking reply, from the answer's own checked fields only; null when the answer does not look like a booking (the generic text then speaks). Never a fare or price.
 function bookingReply(result, { approved = false, byAuthorize = false } = {}) {
   const p = toolPayload(result);

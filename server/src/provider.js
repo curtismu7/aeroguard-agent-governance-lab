@@ -41,9 +41,10 @@ export const CALL_UNLISTED = new Set(['UC9']);
 export const TOOL_PACK = {
   get_my_issues: 'software', bulk_update_issues: 'software', get_project_security_settings: 'software', get_release_summary: 'software', list_marketplace_apps: 'software',
   get_deployment_status: 'software', request_admin_access: 'software', scan_repository: 'software', brave_news_search: 'software', code_search: 'software',
-  get_airline_bookings: 'airlines', get_flight_status: 'airlines', book_airline_flight: 'airlines', sensitive_passenger_record: 'airlines', list_airports: 'airlines', request_change_fee_waiver: 'airlines',
+  get_airline_bookings: AIRLINE.vertical, get_flight_status: AIRLINE.vertical, book_airline_flight: AIRLINE.vertical, sensitive_passenger_record: AIRLINE.vertical,
+  list_airports: AIRLINE.vertical, request_change_fee_waiver: AIRLINE.vertical,
 };
-export const PACK_OF_TOOL_SERVER = { 'work-suite': 'software', [AIRLINE.host]: 'airlines' };
+export const PACK_OF_TOOL_SERVER = { 'work-suite': 'software', [AIRLINE.host]: AIRLINE.vertical };
 export const toolPackOf = (tool) => (typeof tool === 'string' && Object.hasOwn(TOOL_PACK, tool) ? TOOL_PACK[tool] : null);
 
 export const toolScopeOf = (tool) => (typeof tool === 'string' && Object.hasOwn(TOOL_SCOPES, tool) ? TOOL_SCOPES[tool] : null);
@@ -125,7 +126,7 @@ export function createProviders({ setting = 'auto', real = null, local = null, t
       if (chosen === 'local') return localReady() ? toolsLocalPick('forced') : null;
       // The airline tools exist on the lab's own tool server only: an SE-hosted copy is not known to carry them and its probe (an initialize) cannot tell, so on auto the airline
       // pack uses the local one whenever it is up. AAG_PROVIDER=se still forces SE (the owner's explicit choice).
-      if (pack === 'airlines' && localReady()) return toolsLocalPick('auto-airline-local');
+      if (pack === AIRLINE.vertical && localReady()) return toolsLocalPick('auto-airline-local');
       if (se && await probe(se)) return toolsSePick('auto-se-ok');
       if (localReady()) return toolsLocalPick(se ? 'auto-se-probe-failed' : 'auto-se-not-configured');
       return null;

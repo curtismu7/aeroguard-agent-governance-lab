@@ -3,7 +3,8 @@
 // caption). Customer-safe by rule: plain words, no tenant or client identifiers, no numbers the lab invented, and HIVE only in the session brief's own words
 // (back-end data policy and which MCP servers may be used; never called here). `agenda` ties a step to one of the seven walkthrough steps in demoGuide.js.
 // `deny` and `held` replace `say` when the step ended that way; a step the run never went through (verdict skip) always gets NOT_IN_PATH.
-// No imports on purpose: the server test loads this file as plain ESM.
+// One import only, the shared brand file beside it (src/brand/airlineBrand.js, plain ESM with a full specifier and no imports of its own), so the server
+// test still loads this file as plain ESM under node --test.
 import { AIRLINE } from "./brand/airlineBrand.js";
 
 export const NOT_IN_PATH = {

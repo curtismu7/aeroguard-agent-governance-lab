@@ -1319,6 +1319,17 @@ test('airline Real, UC8 against a tool server that does not say it was narrowed:
   assert.equal(bookingOf({ trip: { flight: 'PGA704' }, amount: 2400 }, { status: 'booked', cabin_booked: 'business', fare_judged: 2400, international: true }).fare, 2400);
 });
 
+// Review of #93 (2026-12-05): the booking reply accepts exactly the ids the brand file's flightNumber() can make (1 to 9999, no leading zero), not only three digits.
+test('airline Real: the booking reply takes every flight id flightNumber() can make and nothing else', async () => {
+  const { replyText } = await import('../src/real.js');
+  const { flightNumber } = await import('../src/brand/airlineBrand.js');
+  const booked = (flight) => ({ structuredContent: { lab_invented: true, status: 'booked', flight, from: 'ORD', to: 'DEN', confirmation: 'LKR-3F9A21', cabin_booked: 'business' } });
+  for (const n of [1, 7, 42, 214, 1234, 9999]) assert.match(replyText('book_airline_flight', booked(flightNumber(n))), new RegExp(`^Booked: a business seat on ${flightNumber(n)} from ORD`), String(n));
+  for (const bad of [`${BRAND.flightPrefix}0`, `${BRAND.flightPrefix}0214`, `${BRAND.flightPrefix}12345`, BRAND.flightPrefix, `${BRAND.flightPrefix} 214`, 'LK 214', 'XX214', `${BRAND.flightPrefix}21a`, 214]) {
+    assert.doesNotMatch(String(replyText('book_airline_flight', booked(bad))), /^Booked: /, String(bad));
+  }
+});
+
 test('airline Real, UC6 (Paris): held (428), the phone, the retry with the receipt books AS ASKED; a second use of the receipt and a denied approval are refused receipts', async () => {
   await withTools(async (url, { ts }) => {
     await signedIn(url);
