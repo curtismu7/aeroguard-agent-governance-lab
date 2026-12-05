@@ -99,14 +99,14 @@ export const MODE_LINES = {
   hosted: "Mock (hosted copy): HIVE is represented and never called, thresholds, personas and amounts are lab-invented, and no tenant or live system is reached.",
 };
 
-function AgentNav({ current, extraKey, extraNav, onSelect }) {
+export function AgentNav({ current, extraKey, extraNav, onSelect }) {
   const generated = useId().replace(/[^a-zA-Z0-9]/g, "");
   const navRef = useRef(null);
   // Before the sheet parent is detected, each copy has its generated id; afterwards the desktop's public
   // aria-labelledby stays `tab-*` and the phone copy keeps its unique prefix. No duplicate ids on first render.
   const [phone, setPhone] = useState(null);
   useLayoutEffect(() => { setPhone(Boolean(navRef.current?.closest(".sheet"))); }, []);
-  const id = phone ? `phone-tab-${generated}` : "tab";
+  const id = phone === null ? `initial-tab-${generated}` : phone ? `phone-tab-${generated}` : "tab";
   const keyNav = (e, i) => {
     const forward = e.key === "ArrowDown" || e.key === "ArrowRight";
     if (!forward && e.key !== "ArrowUp" && e.key !== "ArrowLeft") return;

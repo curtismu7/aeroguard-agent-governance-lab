@@ -1,7 +1,9 @@
 import { beforeEach, afterEach, expect, test } from "vitest";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import App from "./App.jsx";
+import { useState } from "react";
+import { renderToString } from "react-dom/server";
+import App, { AgentNav } from "./App.jsx";
 import { mockApi } from "./testFixtures.js";
 import { forgetWorkspace } from "./workspace.js";
 
@@ -97,6 +99,20 @@ test("mode controls wait for the server answer, and a failed answer makes no Moc
   expect(screen.queryByTestId("mode-seg")).toBeNull();
   expect(screen.queryByTestId("mode-modal")).toBeNull();
   expect(screen.getByTestId("mode")).toHaveAttribute("data-mode", "");
+});
+
+test("navigation copies have unique ids before a layout effect runs", () => {
+  function InitialCopies() {
+    useState(null); // Match App's preceding hook so React's SSR useId stays stable.
+    return <><AgentNav current="agent" extraKey="" extraNav={[]} onSelect={() => {}} /><AgentNav current="agent" extraKey="" extraNav={[]} onSelect={() => {}} /></>;
+  }
+  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  let html;
+  try { html = renderToString(<InitialCopies />); } finally { error.mockRestore(); }
+  const ids = [...html.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]);
+  expect(new Set(ids).size).toBe(ids.length);
+  const initial = ids.filter((id) => id.startsWith("initial-tab-") && id.endsWith("-agent"));
+  expect(initial).toHaveLength(2);
 });
 
 test("the phone sheet gets distinct tab relationships, closes on navigation, and keeps one Shelf URL", async () => {
