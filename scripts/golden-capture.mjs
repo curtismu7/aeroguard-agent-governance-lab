@@ -77,7 +77,14 @@ const diagramNotes = [];
 
 const imp = (rel) => import(pathToFileURL(path.join(ROOT, rel)).href);
 const JWT = /eyJ[\w-]+\.[\w-]+\.[\w-]+/g;
-const cutSig = (s) => s.replace(JWT, (m) => m.split('.').slice(0, 2).join('.'));
+// The ONE intended text change to the four packs (the shared brand file, 2026-12-05): the customer's name in their display brands and the briefing lines is
+// now the airline's short name (brand/airlineBrand.js) where it was AeroGuard; their hosts (inside the lab-signed tokens) did not change. undoBrand maps EXACTLY
+// those names back before hashing (the golden was captured before the rename), so every other byte of the four packs is still compared. The new names never
+// occurred in the four packs before, so nothing else can hide behind it.
+const { AIRLINE } = await import(pathToFileURL(path.join(ROOT, 'server/src/brand/airlineBrand.js')).href);
+export const BRAND_BACK = [[AIRLINE.name, 'AeroGuard Air'], [AIRLINE.shortName, 'AeroGuard']];
+export const undoBrand = (s) => BRAND_BACK.reduce((t, [now, was]) => t.split(now).join(was), s);
+const cutSig = (s) => undoBrand(s.replace(JWT, (m) => m.split('.').slice(0, 2).join('.')));
 // Canonical form: sorted keys, undefined dropped, token signatures cut.
 function canon(v) {
   if (typeof v === 'string') return cutSig(v);

@@ -69,7 +69,7 @@ test('registry.js exports exactly the names in the design and TOOL_META has the 
   assert.deepEqual(BLOCKED_TERMS, ['bitcoin', 'crypto']);
   for (const [name, meta] of Object.entries(TOOL_META)) {
     assert.deepEqual(Object.keys(meta), ['scope', 'role', 'public', 'group', 'pack'], name);
-    assert.equal(meta.pack, ['get_airline_bookings', 'get_flight_status', 'book_airline_flight', 'sensitive_passenger_record', 'list_airports', 'request_change_fee_waiver'].includes(name) ? 'airline' : 'software', name);
+    assert.equal(meta.pack, ['get_airline_bookings', 'get_flight_status', 'book_airline_flight', 'sensitive_passenger_record', 'list_airports', 'request_change_fee_waiver'].includes(name) ? 'airlines' : 'software', name);
     assert.ok(meta.scope === null || SCOPES.includes(meta.scope), name);
     assert.equal(meta.public, meta.scope === null, `${name}: public means no scope`);
   }

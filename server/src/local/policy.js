@@ -12,8 +12,8 @@ const foldForTerms = (text) => text.normalize('NFKC').replace(/[\u00ad\u200b-\u2
 const body = (error, message, reason, extra = {}) => ({ error, message, reason, by: BY, ...extra });
 const audit = (decision, rule) => ({ decision, rule });
 
-// The tier group a group-gated tool needs: each pack has its own (software: config.tierGroup; airline: config.tierGroupAirline, default Airline_OrbitTier).
-const groupOf = (config, meta) => (meta.pack === 'airline' ? (config.tierGroupAirline ?? DEFAULT_AIRLINE_TIER_GROUP) : config.tierGroup);
+// The tier group a group-gated tool needs: each pack has its own (software: config.tierGroup; airlines: config.tierGroupAirline, default Airline_OrbitTier).
+const groupOf = (config, meta) => (meta.pack === 'airlines' ? (config.tierGroupAirline ?? DEFAULT_AIRLINE_TIER_GROUP) : config.tierGroup);
 
 // Is a tool visible to this caller in tools/list? auth is the verifier's success object or null (no token). config is the init config.
 export function listedFor(name, auth, config) {

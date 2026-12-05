@@ -11,13 +11,13 @@ export const TOOL_META = {
   scan_repository: { scope: 'security:read', role: 'scan', public: false, group: false, pack: 'software' },
   brave_news_search: { scope: 'issues:read', role: 'search', public: false, group: false, pack: 'software' },
   code_search: { scope: 'issues:read', role: 'search', public: false, group: false, pack: 'software' },
-  // The airline pack (AeroGuard Air for display, LAB-INVENTED). The pack decides which tier group a group-gated tool needs.
-  get_airline_bookings: { scope: 'trips:read', role: 'read', public: false, group: false, pack: 'airline' },
-  get_flight_status: { scope: 'flights:read', role: 'status', public: false, group: false, pack: 'airline' },
-  book_airline_flight: { scope: 'flights:book', role: 'write', public: false, group: false, pack: 'airline' },
-  sensitive_passenger_record: { scope: 'travellers:read', role: 'sensitive', public: false, group: true, pack: 'airline' },
-  list_airports: { scope: null, role: 'public', public: true, group: false, pack: 'airline' },
-  request_change_fee_waiver: { scope: 'fees:request', role: 'request', public: false, group: false, pack: 'airline' },
+  // The airline pack (LAB-INVENTED). The pack decides which tier group a group-gated tool needs.
+  get_airline_bookings: { scope: 'trips:read', role: 'read', public: false, group: false, pack: 'airlines' },
+  get_flight_status: { scope: 'flights:read', role: 'status', public: false, group: false, pack: 'airlines' },
+  book_airline_flight: { scope: 'flights:book', role: 'write', public: false, group: false, pack: 'airlines' },
+  sensitive_passenger_record: { scope: 'travellers:read', role: 'sensitive', public: false, group: true, pack: 'airlines' },
+  list_airports: { scope: null, role: 'public', public: true, group: false, pack: 'airlines' },
+  request_change_fee_waiver: { scope: 'fees:request', role: 'request', public: false, group: false, pack: 'airlines' },
 };
 // The eleven scopes of the PingOne resource "Appfire Work Suite Tools": the six software ones, then the five airline ones.
 export const SCOPES = ['issues:read', 'issues:write', 'security:read', 'release:read', 'deploy:read', 'admin:request',
