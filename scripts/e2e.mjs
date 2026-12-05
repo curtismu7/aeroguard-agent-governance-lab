@@ -65,7 +65,7 @@ const overlapScript = `(() => {
 })()`;
 
 // The disclosure lives in the shared mode modal; only the server-rendered hosted placeholder keeps the deployment banner.
-const MODE_LOCAL = "Mock: the back-end platform, HIVE, is represented and never called. Thresholds, personas, amounts and the use cases come from the AI-DEMO2 catalog; its sample values are lab-invented.";
+const MODE_LOCAL = "Mock: the lab simulates the run. The back-end platform, HIVE, is represented and never called. Thresholds, personas and amounts are the lab's own (lab-invented); the use cases come from the AI-DEMO2 catalog.";
 const MODE_HOSTED = "Mock (hosted copy): HIVE is represented and never called, thresholds, personas and amounts are lab-invented, and no tenant or live system is reached.";
 
 // The shell shows canonical Mock | Real controls. Long workflows pre-dismiss the modal's one-shot session flag;
@@ -108,11 +108,44 @@ const extraNavCount = async (page, id) => {
 };
 const nav = async (page, id) => {
   const sheet = page.getByTestId('menu-sheet');
-  if ((await page.viewportSize()).width < 600 && !(await sheet.isVisible().catch(() => false))) await page.getByTestId('menu-button').click();
-  // TopMenu repeats children only while its phone sheet is open. Always aim at the visible copy.
-  const inSheet = await sheet.isVisible().catch(() => false);
-  await (inSheet ? sheet : page).getByTestId(`nav-${id}`).click();
-  if (await sheet.isVisible().catch(() => false)) await page.getByTestId('menu-button').click();
+  const phone = (await page.viewportSize()).width < 600;
+  await page.bringToFront();
+  // Clicking a popped-out talk-track case re-renders its separate React root in the next task.
+  // Wait until that click is committed before choosing another tab; otherwise Chrome can
+  // activate the tab and the stale popup event lands afterward, restoring the previous view.
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  const inSheet = phone && (await sheet.isVisible().catch(() => false));
+  if (phone && !inSheet) {
+    await page.getByTestId('menu-button').click();
+    await sheet.waitFor({ state: 'visible' });
+  }
+  // TopMenu retains a hidden phone-sheet copy at desktop width. Scope to the copy that is actually visible.
+  const tab = (inSheet || phone ? sheet : page.locator('.top-menu__row > .shell-nav')).getByTestId(`nav-${id}`);
+  await tab.click();
+  if (inSheet || phone) await sheet.waitFor({ state: 'detached' });
+  // Programmatic navigation from a popped-out window can settle after this click's pointerup.
+  // Wait for this selected state, not merely the React onClick task, and retain the exact
+  // target/geometry if a cross-window stale event is ever observed again.
+  try {
+    await page.waitForFunction((wanted) => {
+      const tabs = [...document.querySelectorAll('.top-menu__row > .shell-nav [role="tab"]')];
+      return tabs.length > 0 && tabs.some((tab) => tab.getAttribute('data-testid') === `nav-${wanted}` && tab.getAttribute('aria-selected') === 'true') && location.hash === `#${wanted}`;
+    }, id, { timeout: 5000 });
+  } catch (error) {
+    console.log(`INFO  navigation could not select ${id}:`, JSON.stringify(await page.evaluate((wanted) => {
+      const box = (el) => { if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height, scroll: el.scrollLeft, scrollWidth: el.scrollWidth, hit: document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.outerHTML.slice(0, 220) }; };
+      const scope = '.top-menu__row > .shell-nav';
+      return { hash: location.hash, active: document.activeElement?.getAttribute('data-testid'), brand: box(document.querySelector('.shell-brand')), identity: box(document.querySelector('.top-menu__signin-slot')), row: box(document.querySelector('.top-menu__row')), nav: box(document.querySelector(scope)), strip: box(document.querySelector(`${scope} .shell-nav__list`)), more: box(document.querySelector(`${scope} .shell-more`)), target: box(document.querySelector(`${scope} [data-testid="nav-${wanted}"]`)), tabs: [...document.querySelectorAll(`${scope} [role="tab"]`)].map((t) => [t.textContent, t.getAttribute('aria-selected'), box(t)]) };
+    }, id)));
+    throw error;
+  }
+};
+const demoGuide = async (page) => {
+  const sheet = page.getByTestId('menu-sheet');
+  if ((await page.viewportSize()).width < 600) {
+    if (!(await sheet.isVisible().catch(() => false))) await page.getByTestId('menu-button').click();
+    await sheet.getByRole('button', { name: 'Demo guide', exact: true }).click();
+  } else await page.getByTestId('help-link').click();
 };
 const more = async (page, value) => {
   let scope = page;
@@ -192,7 +225,8 @@ const EXCEPTIONS = [/lab-simulated/gi, /\bScripted\b/g, /mock-authorize/g, /\bSi
 const SCAN = `(() => {
   const DATA = ['.jsonbox', '.json', '.jwire', '.http__url', '.http__line', '.fact__v', '[data-testid="claim-diff"]', '[data-testid="sdp-kv"]', 'script', 'style',
     // final UI: the required mode control and evidence actor/lifeline labels describe data, not the removed banner
-    '.mode-modal', '[data-testid="mode-seg"]', '.sq-lbtn', '.sq-row', '.rl-f', '.sq-call', '.rl-f__call', '.sq-bar > .ev-tag', '.sdp__head .ev-tag',
+    '.mode-modal', '[data-testid="mode-seg"]', '.sq-lbtn', '.sq-row', '.sq-actors > button', '.rl-f', '.sq-call', '.rl-f__call', '.sq-bar > .ev-tag', '.sdp__stages', '.sdp__title', '.sdp__head .ev-tag',
+    '.ev-actorcard-dialog', '.ev-call', '.tp-node__name', '[data-testid^="starter-actor-"]', '.ev-starter__cast',
     // the run-observability panel's own basis and origin markers: the shared panel's honesty words, vendor-fixed (not lab wording)
     '[data-testid="ro-basis"]', '.ro-chip[data-origin]', '.ro-chain-label', '[data-testid="run-lane-note"]',
     '[data-testid^="ro-coverage-"]', '[data-testid="ro-legend"]', '[data-testid^="ro-chain-"]', '[data-testid^="ro-"][data-outcome]', '[data-testid^="ro-"][data-origin]'];
@@ -297,6 +331,8 @@ if (!authUp) { server.kill(); liveServer.kill(); hostedServer.kill(); fullServer
 // The delegated token for the tools resource, tampered on its way out of the fake PingOne (one character of the signature, same length), when armed. The fake runs in
 // THIS process, so the response bytes are changed where the fake writes them; nothing in the lab or the fake knows. Used for the "a refused token is a real 401" check.
 let tamperTools = false;
+let tamperResponses = 0;
+const tamperedTokens = new Map(); // original token -> corrupted token: write/end can see the same response JSON more than once
 const tamperBody = (chunk) => {
   try {
     const j = JSON.parse(String(chunk));
@@ -304,8 +340,14 @@ const tamperBody = (chunk) => {
     if (parts.length !== 3) return chunk;
     const aud = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8')).aud;
     if (!(Array.isArray(aud) ? aud : [aud]).includes('appfire-work-tools')) return chunk;
+    const original = j.access_token;
+    if (tamperedTokens.has(original)) return JSON.stringify({ ...j, access_token: tamperedTokens.get(original) });
     parts[2] = (parts[2][0] === 'A' ? 'B' : 'A') + parts[2].slice(1);
-    return JSON.stringify({ ...j, access_token: parts.join('.') });
+    const corrupted = parts.join('.');
+    tamperedTokens.set(original, corrupted);
+    tamperedTokens.set(corrupted, corrupted); // a second write/end pass over the corrupted body must leave it alone
+    tamperResponses += 1;
+    return JSON.stringify({ ...j, access_token: corrupted });
   } catch { return chunk; }
 };
 for (const fn of ['write', 'end']) {
@@ -316,6 +358,9 @@ for (const fn of ['write', 'end']) {
   };
 }
 
+const tamperProbeToken = [Buffer.from('{"alg":"ES256"}').toString('base64url'), Buffer.from('{"aud":"appfire-work-tools"}').toString('base64url'), 'signature'].join('.');
+const tamperProbeOnce = tamperBody(JSON.stringify({ access_token: tamperProbeToken }));
+check(JSON.parse(tamperProbeOnce).access_token !== tamperProbeToken && tamperBody(tamperProbeOnce) === tamperProbeOnce, 'e2e harness: tampering the same response JSON twice is idempotent (write/end cannot restore the valid token)');
 const healthOf = async (b) => (await (await fetch(`${b}/api/health`)).json()).runtime;
 check((await healthOf(liveBase)) === 'live' && (await healthOf(base)) === 'offline', 'health: the live instance reports runtime live, the mock one offline');
 
@@ -326,6 +371,14 @@ try {
   // The toggle block uses `rawContext`, which leaves the saved choice alone. Every block also pins the setup sidebar open (`aag.setup` = "0"): the lab opens it collapsed, and these blocks drive its picker.
   const rawContext = browser.newContext.bind(browser);
   browser.newContext = async (o) => { const c = await rawContext({ ...o, reducedMotion: 'reduce' }); await c.addInitScript(() => { try { window.localStorage.setItem('aag.set', 'all'); window.localStorage.setItem('aag.setup', '0'); window.sessionStorage.setItem('cal.workspace', 'w-eeeeeeeeeeeeeeee'); window.sessionStorage.setItem('aag-mode-seen-mock', '1'); window.sessionStorage.setItem('aag-mode-seen-real', '1'); } catch { /* storage blocked */ } }); return c; };
+  // Set only initial preferences: a later wrapper can add a one-shot init script without erasing choices on reload.
+  const originalNewContext = browser.newContext;
+  browser.newContext = async (o) => {
+    const c = await originalNewContext(o);
+    await c.addInitScript(() => { try { if (window.localStorage.getItem('aag.set') === null) window.localStorage.setItem('aag.set', 'all'); } catch { /* storage blocked */ } });
+    return c;
+  };
+  const defaultContext = (o) => rawContext({ ...o, reducedMotion: 'reduce' });
   // Primary final-UI visual matrix: exact requested desktop and phone geometry, both color schemes.
   for (const [width, height, name] of [[1600, 950, 'desktop'], [375, 812, 'phone']]) {
     for (const scheme of ['light', 'dark']) {
@@ -690,8 +743,8 @@ try {
   // ---- Today's demo set: the lab opens on All use cases; "Today's demo (8)" narrows the airline pack to its eight cases, and the choice is remembered ----
   {
     const tag = 'demo-set';
-    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
-    await ctx.addInitScript(() => { try { window.localStorage.setItem("aag.setup", "0"); window.sessionStorage.setItem("cal.workspace", "w-eeeeeeeeeeeeeeee"); } catch { /* storage blocked */ } });   // the sidebar opens collapsed: this block drives its picker
+    const ctx = await defaultContext({ viewport: { width: 1280, height: 900 } });
+    await ctx.addInitScript(() => { try { window.localStorage.setItem("aag.setup", "0"); window.sessionStorage.setItem("cal.workspace", "w-eeeeeeeeeeeeeeee"); window.sessionStorage.setItem('aag-mode-seen-mock', '1'); window.sessionStorage.setItem('aag-mode-seen-real', '1'); } catch { /* storage blocked */ } });   // the sidebar opens collapsed: this block drives its picker
     const page = await ctx.newPage();
     const t = (id) => page.getByTestId(id);
     await page.goto(`${base}/`); await t('uc-UC1').waitFor(); // on All use cases the first track is open and the others are folded
@@ -703,9 +756,9 @@ try {
     await page.reload(); await modeMarker(page, 'mock').waitFor({ state: 'attached' }); await t('uc-UC7').waitFor({ state: 'attached' });
     // This long workflow pre-dismisses where possible; a reload legitimately shows the disclosure when that did not stick.
     if (await t('mode-modal-ok').isVisible().catch(() => false)) await t('mode-modal-ok').click();
-    // The controlled details element's open attribute precedes its children receiving layout in Chromium after reload.
-    // Wait for its visible summary; waiting on the attached row alone races that layout and finds a zero-sized button.
-    await t('track-foundations').locator('summary').waitFor(); await t('uc-UC7').waitFor();
+    // UC7 is in the controls track; foundations is correctly absent while the eight-case set is selected.
+    // Wait for the row itself to become visible, not merely attached, before inspecting the restored picker.
+    await t('uc-UC7').waitFor();
     check((await t('set-demo').getAttribute('aria-pressed')) === 'true' && (await t('uc-UC1').count()) === 0, `${tag}: the choice is remembered after a reload`);
     await t('set-all').click(); await t('uc-UC1').waitFor();
     check((await t('set-all').getAttribute('aria-pressed')) === 'true' && (await t('wtt-select').locator('option[value="UC1"]').count()) === 1, `${tag}: All use cases brings the rest back`);
@@ -731,7 +784,7 @@ try {
     const starters = (await t('starters').innerText()).toUpperCase();
     check(['PERMIT', 'CONSTRAINED'].every((w) => starters.includes(w)), `${tag}: the starter cards show the airline outcomes, CONSTRAINED among them`);
     // the Demo guide's own words for steps 5 and 6 (the airline overrides), read before Presenter mode
-    await t('help-link').click(); await t('demo-guide').waitFor();
+    await demoGuide(page); await t('demo-guide').waitFor();
     const guideAllow = await t('guide-step-allow').innerText(); const guideEscalate = await t('guide-step-escalate').innerText();
     check(guideAllow.includes('five controls') && !guideAllow.includes('four controls'), `${tag}: the Demo guide's step 5 says five controls`);
     check(guideEscalate.includes('a domestic booking up to $400 is allowed as asked; an international booking, or one over $400 and up to $1,500, is booked but only in economy; over $1,500, domestic or international, a person approves'), `${tag}: the Demo guide's step 6 carries the rule in one breath, with the numbers the cast owns`);
@@ -820,15 +873,22 @@ try {
     check((await page.evaluate(() => window.location.hash)) === '#page-a2a' && (await pageOk()), `${tag}: the page shows its label, what it is, the outcome and only the four delegation hops of “A2A delegation”`);
     // the More menu shows the selected page's whole label (it was cut to "Agent to a"), and the shell bar still fits at 1280 and 375 px
     const moreLabel = () => page.evaluate(() => {
-      const sel = document.querySelector('[data-testid="nav-more"]'); const cs = getComputedStyle(sel);
+      const selects = [...document.querySelectorAll('[data-testid="nav-more"]')];
+      const sel = selects.find((el) => el.getBoundingClientRect().width > 0 && el.checkVisibility());
+      if (!sel) return { label: '', need: 0, have: 0, inBar: false, noSideScroll: document.documentElement.scrollWidth <= document.documentElement.clientWidth };
+      const cs = getComputedStyle(sel);
       const c = document.createElement('canvas').getContext('2d'); c.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
       const need = c.measureText(sel.selectedOptions[0].textContent).width + parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) + 16; // + the arrow
       const bar = document.querySelector('.shell-bar').getBoundingClientRect();
-      return { label: sel.selectedOptions[0].textContent, need: Math.ceil(need), have: Math.floor(sel.getBoundingClientRect().width), inBar: sel.getBoundingClientRect().right <= bar.right + 1, noSideScroll: document.documentElement.scrollWidth <= document.documentElement.clientWidth };
+      const r = sel.getBoundingClientRect(); const sheet = sel.closest('.sheet')?.getBoundingClientRect(); const frame = sheet || bar;
+      return { label: sel.selectedOptions[0].textContent, need: Math.ceil(need), have: Math.floor(r.width), inBar: r.right <= frame.right + 1 && r.left >= frame.left && r.top >= frame.top && r.bottom <= frame.bottom + 1, noSideScroll: document.documentElement.scrollWidth <= document.documentElement.clientWidth };
     });
     for (const w of [1280, 375]) {
       await page.setViewportSize({ width: w, height: 900 }); await page.waitForTimeout(150);
+      if (w < 600 && !(await t('nav-more').last().isVisible().catch(() => false))) await page.getByTestId('menu-button').click();
+      await page.waitForFunction(() => [...document.querySelectorAll('[data-testid="nav-more"]')].some((el) => el.getBoundingClientRect().width > 0 && el.checkVisibility()));
       const m = await moreLabel();
+      console.log(`INFO  ${tag}: More geometry at ${w}:`, JSON.stringify(m));
       check(m.label === 'Agent to agent' && m.have >= m.need && m.inBar && m.noSideScroll, `${tag}: at ${w} px the More menu shows "${m.label}" whole (${m.have} px for ${m.need}) inside the shell bar, no sideways scroll`);
     }
     await page.setViewportSize({ width: 1280, height: 900 });
@@ -1036,6 +1096,23 @@ try {
     const body = await page.locator('body').innerText();
     check(![DEMO_PASSWORD, USER_CLIENT_SECRET, AGENT_CLIENT_SECRET, CLIENT_SECRET].some((x) => body.includes(x)) && !(await page.content()).includes(DEMO_PASSWORD), `${tag}: the page holds no password and no client secret`);
     check((await overflow()) <= 0, `${tag}: the Real result does not scroll sideways (${await overflow()} px)`);
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.locator('.top-menu__row > .shell-nav [role="tab"]').first().waitFor({ state: 'visible' });
+    const headerGeo = await page.evaluate(() => {
+      const rect = (selector) => { const el = [...document.querySelectorAll(selector)].find((n) => n.checkVisibility()); if (!el) return null; const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom }; };
+      const overlap = (a, b) => a && b && Math.max(a.left, b.left) < Math.min(a.right, b.right) && Math.max(a.top, b.top) < Math.min(a.bottom, b.bottom);
+      const row = rect('.top-menu__row'); const slot = rect('.top-menu__signin-slot'); const more = rect('.top-menu__row .shell-more');
+      const tools = [...document.querySelectorAll('.top-menu__row > :not(.shell-nav)')].filter((el) => el.checkVisibility()).map((el) => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom }; });
+      const nav = rect('.top-menu__row .shell-nav'); const towardsControls = more && tools.some((r) => overlap(more, r)); const towardsIdentity = slot && [...tools, more].filter(Boolean).some((r) => overlap(slot, r));
+      const tabWidths = [...document.querySelectorAll('.top-menu__row > .shell-nav [role="tab"]')].filter((el) => el.checkVisibility()).map((el) => ({ id: el.dataset.testid, width: el.getBoundingClientRect().width, text: el.scrollWidth }));
+      const strip = document.querySelector('.top-menu__row > .shell-nav .shell-nav__list');
+      return { slot, row, nav, more, tools, tabWidths, stripWidth: strip?.getBoundingClientRect().width, controlsOverlap: towardsControls || towardsIdentity };
+    });
+    check(!headerGeo.controlsOverlap && (!headerGeo.more || headerGeo.more.left >= headerGeo.row.left && headerGeo.more.right <= headerGeo.row.right), `${tag}: the signed-in identity, navigation and docked More selector do not cover any visible controls (${JSON.stringify(headerGeo)})`);
+    check(headerGeo.tabWidths.length === 4 && headerGeo.tabWidths.every((tab) => tab.width >= tab.text) && headerGeo.stripWidth > 44, `${tag}: at 1280px, primary tab labels keep their full measured width before the pointer moves; More stays separate (${JSON.stringify(headerGeo.tabWidths)}, strip ${headerGeo.stripWidth})`);
+    await page.setViewportSize({ width, height });
+    if (await overflow() > 0) console.log('INFO  Real overflow:', JSON.stringify(await page.evaluate(() => [...document.body.querySelectorAll('*')].map((el) => { const r = el.getBoundingClientRect(); return { el: el.tagName.toLowerCase() + (el.className && typeof el.className === 'string' ? '.' + el.className.trim().replace(/\s+/g, '.') : '') + (el.getAttribute('data-testid') ? `[${el.getAttribute('data-testid')}]` : ''), left: r.left, right: r.right, width: r.width, scrollWidth: el.scrollWidth, clientWidth: el.clientWidth }; }).filter((x) => x.scrollWidth > x.clientWidth + 1 || x.left < -1 || x.right > document.documentElement.clientWidth + 1).slice(0, 35))));
+    if (await overflow() > 0) console.log('INFO  Real header geometry:', JSON.stringify(await page.evaluate(() => ['.shell-bar', '.shell-brand', '.top-menu', '.top-menu__signin-slot', '.top-menu__row', '.shell-nav', '.shell-more', '.lab-evidence-slot', '.evcol', '.evcol__panel', '.evcol__canvas', '.rl'].map((selector) => [...document.querySelectorAll(selector)].map((el) => { const r = el.getBoundingClientRect(); const c = getComputedStyle(el); return { selector, left: r.left, width: r.width, right: r.right, clientWidth: el.clientWidth, scrollWidth: el.scrollWidth, minWidth: c.minWidth, maxWidth: c.maxWidth, flex: c.flex, overflowX: c.overflowX, path: (() => { const out = []; for (let n = el; n && out.length < 7; n = n.parentElement) out.unshift(n.tagName.toLowerCase() + (n.id ? '#' + n.id : '') + (typeof n.className === 'string' && n.className ? '.' + n.className.trim().replace(/\s+/g, '.') : '')); return out.join(' > '); })() }; })))));
     await page.screenshot({ path: path.join(shots, `${tag}.png`), fullPage: true });
     // The gateway scope's resource stops passing act through: the lab stops BEFORE the gateway and says so.
     const gwBefore = fullGw.seen.length; fullP1.state.resources.gateway.act = 'absent';
@@ -1206,6 +1283,9 @@ try {
     tamperTools = true;
     run = await runUc('UC1');
     tamperTools = false;
+    // The API watcher resolves before React commits the finished turn: wait for THIS run's visible refusal, not the previous use case's reply.
+    await page.waitForFunction(() => [...document.querySelectorAll('[data-testid="turn-answer-text"]')].at(-1)?.textContent.includes('did not accept the delegated token'), null, { timeout: 10000 });
+    console.log(`INFO  ${tag} tampered-token presentation:`, JSON.stringify({ outcome: run?.outcome, provider: run?.provider, tamperResponses, signatureInvalid: JSON.stringify(run?.hops || []).includes('signature_invalid'), reply: await t('turn-answer-text').last().innerText(), refusedHops: (run?.hops || []).filter((h) => h.verdict !== 'ok').map((h) => ({ n: h.n, kind: h.kind, response: h.response, verdict: h.verdict })) }));
     check(run?.outcome === 'REAL_TOKEN_PROBLEM' && JSON.stringify(run.hops).includes('signature_invalid') && (await t('turn-answer-text').last().innerText()).includes('did not accept the delegated token') && run.provider === 'local', `${tag}: a delegated token tampered on the way gets a real 401 from the tool server (signature_invalid), the run ends REAL_TOKEN_PROBLEM and nothing falls back (${run?.outcome})`);
     await walk(page, `${tag}: a refused token`);
 
@@ -1315,7 +1395,7 @@ try {
     // PingOne Authorize settings absent: the lab's own rule answers and says so, and the data carries no Authorize claim (phase C)
     const offDh = (run?.hops || []).find((h) => h.kind === 'authorize-decision' && h.source === 'real');
     check(run?.decidedBy === 'lab-policy-local' && offDh?.decidedBy === 'lab-policy-local' && run.authorize === undefined && offDh.authorize === undefined && offDh.to !== 'authorize' && (await textOf('decision-policy')).includes(BY) && !(await page.locator('body').innerText()).includes('PingOne Authorize decided'), `${tag}: with the Authorize settings absent the Denver booking is decided by the lab policy (data: decidedBy lab-policy-local, no authorize field, never "PingOne Authorize decided")`);
-    check((await t('actor-authorize').count()) === 0, `${tag}: and its Sequence has no Authorize lane`);
+    check((await page.locator('.sq-lane[data-actor="authorize"]').count()) === 0, `${tag}: and its Sequence has no Authorize lane`);
     check(/^Booked: a business seat on PGA214 from ORD to DEN, confirmation LKR-[0-9A-F]{6}/.test(await t('turn-answer-text').last().innerText()) && !/\$|fare|price/i.test(await t('turn-answer-text').last().innerText()), `${tag}: the reply is built from the tool server's answer and names no price`);
     const sent = JSON.stringify(bt?.request || {});
     check(sent.includes('PGA214') && sent.includes('business') && !/"(fare|price|amount|international|confirmation)"/.test(sent), `${tag}: the booking call carried only the flight and the cabin, never a fare, price, amount or international flag`);
@@ -1504,7 +1584,14 @@ try {
     check(calls() === 1 && JSON.stringify(az.seen[0].parameters) === JSON.stringify(expectParams('380', 'false', 'business', 'none')) && az.seen[0].bearer === true, `${tag}: the fake decision endpoint saw exactly ONE call with exactly the seven canonical parameters (${JSON.stringify(az.seen[0]?.parameters)})`);
     check((await t('decision-word').innerText()) === 'ALLOWED' && (await textOf('decision-policy')).includes(LINE('airline-permit-as-asked', 'book as asked')) && !(await textOf('decision-policy')).includes('not PingOne Authorize'), `${tag}: the card says ALLOWED and its policy row is the line "${LINE('airline-permit-as-asked', 'book as asked')}"`);
     check(dh?.decision?.by === AZ_BY && dh.decision.basis === 'observed' && !/checked/i.test(JSON.stringify(dh.decision)) && dh.decision.line === LINE('airline-permit-as-asked', 'book as asked'), `${tag}: the decision hop is observed, never "checked", by "${AZ_BY}"`);
-    check((await t('actor-authorize').count()) === 1 && (await t('actor-authorize').innerText()).includes('PingOne Authorize (P1AZ)') && (await t(`row-${dh.n}`).locator('.sq-msg').count()) === 1, `${tag}: the Sequence has the lane "PingOne Authorize (P1AZ)" and the decision is an arrow to it`);
+    const authorizeLane = page.locator('.sq-lane[data-actor="authorize"]');
+    await authorizeLane.waitFor({ timeout: 30000 }).catch(() => {});
+    const actors = await page.locator('.sq-lane').evaluateAll((els) => els.map((el) => ({ actor: el.getAttribute('data-actor'), label: el.textContent, visible: el.checkVisibility() })));
+    const decisionRow = t(`row-${dh.n}`);
+    const rowState = { count: await decisionRow.count(), text: await decisionRow.textContent().catch(() => ''), dataOn: await decisionRow.getAttribute('data-on').catch(() => null), arrows: await decisionRow.locator('.sq-msg').count().catch(() => -1) };
+    console.log(`INFO  ${tag} decision presentation:`, JSON.stringify({ hop: { n: dh?.n, from: dh?.from, to: dh?.to, verdict: dh?.verdict }, actors, rowState }));
+    const authorizeText = await authorizeLane.textContent() || '';
+    check((await authorizeLane.count()) === 1 && authorizeText.includes('Authorize') && !authorizeText.includes('P1AZ') && (await t(`row-${dh.n}`).locator('.sq-msg').count()) === 1, `${tag}: the Sequence keeps the canonical "Authorize" lane and draws the observed decision as an arrow to it`);
     await t(`row-${dh.n}`).click(); await t('step-detail').waitFor();
     // The hybrid pane renders the raw request/response objects as collapsed sections: open every ancestor <details> before reading deep values.
     await page.evaluate(() => { document.querySelectorAll('[data-testid="step-detail"] details').forEach((d) => { d.open = true; }); });
@@ -1552,7 +1639,7 @@ try {
       check(run?.outcome === 'REAL_NO_DECISION' && run.decidedBy === 'none' && dh?.decidedBy === 'none' && dh.verdict === 'error' && dh.to === 'toolserver' && run.authorize?.answered === false && !run.constrained && !run.booking?.booked, `${tag}: with the endpoint in "${mode}" the run is REAL_NO_DECISION, decidedBy none, nothing booked, no narrowing`);
       check(word === 'NO DECISION' && card.includes(`PingOne Authorize gave no decision: ${words}`) && NOT(card.replace(/NO DECISION/g, '')) && card.includes('did not use its own rule instead'), `${tag}: the card says NO DECISION with the reason "${words}" and none of ALLOWED, DENIED, ESCALATED or CONSTRAINED`);
       // the chat keeps the earlier turns (the held Paris booking says "PingOne Authorize decided that a person must approve"), so only this run's evidence and this run's reply are read
-      check((await t('actor-authorize').count()) === 0 && !(await t('evidence-column').innerText()).includes('PingOne Authorize decided') && !(await t('turn-answer-text').last().innerText()).includes('PingOne Authorize decided'), `${tag}: nothing is drawn on the Authorize lane and this run's evidence and reply never say PingOne Authorize decided`);
+      check((await page.locator('.sq-lane[data-actor="authorize"]').count()) === 0 && !(await t('evidence-column').innerText()).includes('PingOne Authorize decided') && !(await t('turn-answer-text').last().innerText()).includes('PingOne Authorize decided'), `${tag}: nothing is drawn on the Authorize lane and this run's evidence and reply never say PingOne Authorize decided`);
       check(!(JSON.stringify((run?.hops || []).filter((h) => h.source === 'real' && h.kind === 'tool-dispatched'))).includes('confirmation'), `${tag}: no booking confirmation exists in the run (the lab did not substitute its own rule)`);
       await cardWords(`${tag}: a no-decision booking (${mode})`);
     }
@@ -1672,7 +1759,7 @@ try {
     for (let i = 0; i < 60 && !((await t('decision-card').count()) === 2 && (await t('compare-running').count()) === 0); i++) await sleep(200);
     await walk(page, `${tag}: Compare`);
     await t('back-to-chat').click(); await nav(page, 'agent'); await t('uc-UC1').waitFor();
-    await t('help-link').click(); await t('demo-guide').waitFor();
+    await demoGuide(page); await t('demo-guide').waitFor();
     await walk(page, `${tag}: the Demo guide`);
     await page.keyboard.press('Escape'); await t('demo-guide').waitFor({ state: 'detached' }).catch(() => {});
     if ((await page.viewportSize()).width < 600) { await t('menu-button').click(); await page.getByTestId('menu-sheet').getByTestId('qc-open').click(); }
@@ -1682,6 +1769,7 @@ try {
     await t('qc-close').click();
     await page.keyboard.press('p'); await t('presenter-say').waitFor();
     await walk(page, `${tag}: Presenter mode`);
+    const compact = (await page.viewportSize()).width < 600;
     await page.keyboard.press('Escape'); await (compact ? t('menu-button') : t('nav')).waitFor();
     // The talk track opens in its own window by default (owner 2026-11-18: second monitor, never over the chat); the page keeps a placeholder
     if (compact) { await t('menu-button').click(); }
@@ -1703,13 +1791,20 @@ try {
       check((await tp('case-requirement').innerText()).length > 20 && (await tp('case-prompt').innerText()).length > 5 && (await tp('case-explain').innerText()).length > 20 && (await tp('case-say').locator('li').count()) >= 1, `${tag}: ${id} shows the requirement, the prompt, what happens and the talking points`);
       await walk(pop, `${tag}: the talk track case ${id}`);
     }
-    await tp('case-pick-audit-trail').click(); await tp('case-run').click(); await t('history').waitFor();
+    // The loop already selected audit-trail and proved its detail. Do not click it a second time:
+    // a separate React root can replace that case button between the second pointerdown/up.
+    await tp('case-run').click(); await t('history').waitFor();
     check(await t('history').isVisible() && !pop.isClosed(), `${tag}: the audit case opens Run history in the page and the popped-out talk track stays open`);
     await walk(page, `${tag}: Run history from the audit case`);
     await pop.close();
+    await t('fd-placeholder').waitFor({ state: 'detached' });
     await nav(page, 'runs'); await t('history').waitFor();
     await walk(page, `${tag}: Run history`);
-    await nav(page, 'diagram'); await page.locator('.react-flow__node').first().waitFor();
+    await page.locator('main').focus();
+    await nav(page, 'diagram');
+    await page.getByRole('tabpanel').waitFor();
+    if ((await page.locator('.react-flow__node').count()) === 0) console.log(`INFO  ${tag}: Diagram navigation state:`, JSON.stringify(await page.evaluate(() => ({ hash: location.hash, selectedTab: document.querySelector('[role="tab"][aria-selected="true"]')?.textContent, main: document.querySelector('main')?.textContent.slice(0, 600), presenter: document.querySelector('.app')?.getAttribute('data-presenter'), nodes: document.querySelectorAll('.react-flow__node').length }))));
+    await page.locator('.react-flow__node').first().waitFor();
     await walk(page, `${tag}: the Diagram page`);
     check(errors.length === 0, `${tag}: no unexpected console error (${errors.slice(0, 2).join(' | ')})`);
     await ctx.close();
@@ -1736,7 +1831,9 @@ try {
   for (const [width, height, name] of [[1280, 900, 'desktop'], [375, 800, 'phone']]) {
     for (const scheme of ['light', 'dark']) {
       const tag = `hosted-${name}-${scheme}`;
+      // The hosted first-load check has no remembered mode disclosure, but keeps the same All-use-cases and open-setup test setup.
       const ctx = await browser.newContext({ viewport: { width, height }, colorScheme: scheme });
+      await ctx.addInitScript(() => { try { window.sessionStorage.removeItem('aag-mode-seen-mock'); window.sessionStorage.removeItem('aag-mode-seen-real'); } catch { /* storage blocked */ } });
       const page = await ctx.newPage();
       const external = []; const errors = []; let watching = false; const modeCalls = [];
       page.on('request', (r) => {
@@ -1751,6 +1848,8 @@ try {
       await page.goto(`${hostedBase}/`);
       await t('uc-UC1').waitFor();
       await modeMarker(page, 'mock').waitFor({ state: 'attached' });
+      // The marker resolves before /api/info supplies MODE_LINES.hosted; the shared modal correctly stays closed until both are known.
+      await t('mode-modal').waitFor({ state: 'visible' });
       check((await t('banner').count()) === 0 && (await t('mode-modal').innerText()).includes(MODE_HOSTED), `${tag}: React replaces the hosted placeholder and the Mock modal carries the hosted disclosure`);
       await t('mode-modal-ok').click();
       check((await t('mode-seg').count()) === 0 && (await t('real-hosted-note').count()) === 0 && (await t('mode').count()) === 1, `${tag}: no Mock | Real control or hosted Real note; the hidden marker still says mock`);

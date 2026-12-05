@@ -28,6 +28,15 @@ test("the lab adapter mounts one step detail across views and detail fullscreen"
   expect(screen.getAllByTestId("step-detail")).toHaveLength(1);
 });
 
+test("a terminal served hold enables completion without waiting for another hop", () => {
+  const hops = UC1_RUN.map((hop, index) => index === 2 ? { ...hop, verdict: "held" } : hop);
+  render(<EvidenceColumn hops={hops} shown={hops} selected={null} started holds="terminal" JsonView={Json}
+    views={["sequence"]} view="sequence" onSelect={() => {}} onCloseDetail={() => {}}
+    decision={{ outcome: "HOLD", text: "A person must approve." }} working={false} />);
+  expect(screen.getByTestId("verdict-banner")).toHaveTextContent("WAITING FOR APPROVAL");
+  expect(screen.getByTestId("save-run").getAttribute("aria-disabled")).toBeNull();
+});
+
 test("detail keeps recorded HTTP values raw and decodes a token at exactly one boundary", () => {
   const token = jwt({ access_token: ["eyJhbGciOiJSUzI1NiIsImtpZCI6ImthZ2UifQ", "eyJzdWIiOiJhbGljZSJ9", "c2ln"].join(".") });
   const hop = { n: 1, title: "Token request", verdict: "ok", from: "agent", to: "gateway", request: { method: "POST", url: "https://p1.example/token", headers: { authorization: `Bearer ${token}`, code_verifier: "a-verifier-that-must-remain-visible" }, body: { authorization_code: "the-code" } }, response: { status: 200 } };

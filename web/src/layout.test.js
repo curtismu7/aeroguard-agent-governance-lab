@@ -23,6 +23,23 @@ describe("the Agent column's height", () => {
   });
 });
 
+describe("the shell bar under a signed-in, crowded header", () => {
+  test("the sign-in block and the flex row cannot push their siblings or paint through each other", () => {
+    expect(css).toMatch(/\.shell-bar \.top-menu__signin-slot \{[^}]*flex: 0 1 auto;[^}]*min-width: 0;/);
+    expect(css).toMatch(/\.shell-bar > \.top-menu \{[^}]*min-width: 0;/);
+    // The sign-in slot is a static sibling: it sizes itself, instead of reserving a second slot.
+    expect(css).not.toMatch(/--signin-w/);
+    expect(css).toMatch(/\.top-menu \.top-menu__row/);
+    expect(css).toMatch(/\.top-menu__row > \.shell-nav \{[^}]*width: 0;/);
+    expect(css).toMatch(/\.shell-nav__list \{[^}]*flex: 1 1 0;/);
+    expect(css).toMatch(/\.shell-bar \.shell-brand \{ flex: 0 1 14rem;/);
+    expect(css).toMatch(/@media \(min-width: 900px\) \{\s*\.shell-bar \{ container-type: inline-size; \}\s*@container shell \(max-width: 1280px\)/);
+    expect(css).toMatch(/\.shell-nav \{[^}]*contain: paint;/);
+    expect(css).toMatch(/\.shell-nav__list \{[^}]*overflow-x: auto;/);
+    expect(css).toMatch(/\.shell-more select \{ width: auto;/);
+  });
+});
+
 describe("the risk strip: four rungs everywhere, five on the airline pack", () => {
   test("the grid reads its column count from --risk-n and defaults to four, so a four-pack strip is exactly as it was", () => {
     expect(css).toMatch(/\.risk \{ display: grid; grid-template-columns: repeat\(var\(--risk-n, 4\), minmax\(0, 1fr\)\);/);

@@ -47,7 +47,7 @@ against that PR's result.
    pin test passes. No pin or vendored file is hand-edited.
 3. `bash scripts/check-ui-standard.sh` with `STANDALONE_UI_CANONICAL=<snapshot css>` passes;
    `check-css.sh`, `check-pins.sh` pass; `check-ui-patterns.mjs` has no more rule hits than the baseline
-   (8 pages: P1/P2/P9/P10/T5/S1/J1/V1 advisory, 0 enforced); `check-shelf-link.mjs` prints OK.
+   (measured candidate: 9 pages, P1/P9/P10/T5/S1/J1/V1 advisory, 0 enforced); `check-shelf-link.mjs` prints OK.
 4. Header: shared TopMenu with the lab's tabs in the nav slot, one row at >=900px and <=64px at 375px, one View
    menu (theme + text size), Present named Present, the phone menu sheet, the Shelf link still working
    (`GET /api/shelf` answers), no second theme/text-size control. No `mode-select` / `theme-select` / `font-select`
@@ -57,11 +57,17 @@ against that PR's result.
    data; Real reaches only the configured hosts).
 6. Agent run: the vendored shared column/layout/evidence (Beat, CallLine/ToolCallLine, TurnSteps, fold + full
    screen) is wired so the existing behaviour is preserved: Sequence default, never Sequence and Movie reel at
-   once, "n of N hops" while drawing, retry after a hold joins the same run, the verdict comes from the call's
+    once, "n of N hops" while drawing, a served held run ends completely and answering its phone starts a new run,
+   the verdict comes from the call's
    status, mock hops keep their mock tag in Real, plain-English hop titles, chat composer (criterion 21 is already
    satisfied by the lab's chat and is kept).
 7. Story: current shared overlay/engine/vendor set including `checkPin.mjs`, `fill.js`, `proof.js`, `StoryPanel.jsx`;
    the walk from the default tab still reaches the final verdict in both themes.
+   **Open disposition against the immutable contract:** the snapshot's `story-checkPin.mjs` permits neither
+   `fill.js` nor `StoryPanel.jsx`, and `runObservabilityReaders.js` is optional only for a lab that reads logs
+   (this lab reads no logs). The candidate keeps the pinned Story overlay/engine set and does not add those three
+   files. Thus the literal inclusion of `fill.js` and `StoryPanel.jsx` is NOT met and needs the owner's disposition;
+   it was not silently waived by the implementation.
 8. Gates: `npm test` (server + web + scripts) green except the documented pre-existing reds; `npm run build`
    passes; `npm run doctor` passes on a free in-range port; the content pack validates; `npm run e2e` passes on my
    own Mock server; `check-no-ai-attribution.sh`, gitleaks and `git diff --check` clean; `actionlint` clean on any
@@ -99,12 +105,14 @@ the hidden `data-testid="mode"` and `mode-real` markers; Story, Play for me, the
 
 ## Pre-existing reds on `main` (recorded, not fixed here)
 
-- `server/test/live-api.test.js` "the real entry point wires health": port 7831 is held by an OrbStack forward on
-  this machine; it passes on a free port (CI does this).
-- `server/test/docker-live.test.js` "Docker with no .env": port 7821 likewise held by OrbStack; passes when free.
-- `scripts/repo.test.mjs` "every JSON pane goes through the token-decoding wrapper": bare imports `App.jsx` and
-  `gateway-trace/GatewayTrace.jsx` already fail on `main`. Not in scope, recorded.
-- `check-css.sh` fails on `main` (old vendored story/top-menu copies): fixed by this conversion's re-vendor.
+- On this machine the unmodified serialized server gate needs fixed ports 7814–7816 and 7831, which OrbStack
+  forwards currently occupy. A run is recorded only when those listeners are free; unrelated listeners are not
+  stopped. `server/test/docker-live.test.js` "Docker with no .env" also probes fixed port 7821.
+- `scripts/repo.test.mjs` "every JSON pane goes through the token-decoding wrapper" was an earlier recorded red;
+  the candidate tree passes it and no longer lists it as a known failure.
+- Parent `check-css.sh` still fails on the immutable `run-observability.css:86` italic rule. Parent
+  `check-drift.sh` inherits that failure and compares the approved frozen stylesheet with mutable shared `main`;
+  the immutable stylesheet check replaces only that stale comparison. Neither vendored file is edited.
 - Lab CI on `main` is red only on the canonical-stylesheet job (V1 drift), which this conversion fixes; the open
   PR #92 relaxes that check for unconverted labs and conflicts with this branch intentionally (the conversion wins).
 

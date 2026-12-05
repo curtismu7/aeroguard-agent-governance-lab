@@ -94,7 +94,7 @@ const viewFromHash = () => window.location.hash.replace("#", "");
 const askedAPerson = (run) => (run.hops || []).some((h) => ["step-up", "tool-held", "ciba-authorize"].includes(h.kind) && h.verdict !== "skip");
 const resultKey = (id, vertical, persona, mode) => `${id}|${vertical}|${persona}|${mode}`;
 export const MODE_LINES = {
-  mock: "Mock: the back-end platform, HIVE, is represented and never called. Thresholds, personas, amounts and the use cases come from the AI-DEMO2 catalog; its sample values are lab-invented.",
+  mock: "Mock: the lab simulates the run. The back-end platform, HIVE, is represented and never called. Thresholds, personas and amounts are the lab's own (lab-invented); the use cases come from the AI-DEMO2 catalog.",
   real: "Real: the configured PingOne and other configured hosts may answer. HIVE is represented and never called; many use cases still run lab-invented steps, thresholds, personas and amounts in the lab.",
   hosted: "Mock (hosted copy): HIVE is represented and never called, thresholds, personas and amounts are lab-invented, and no tenant or live system is reached.",
 };
@@ -292,14 +292,14 @@ export default function App() {
   const evRun = liveRun || (result?.ok ? result.body.run : null);
   // The shared evidence column's paced reveal (docs/AGENT-RUN-ADOPTION-GUIDE.md §7): a fresh run plays hop by hop; the
   // streamed hops are already in liveRun, the hook reveals them; an old result re-shown (a persona or use-case switch)
-  // appears at once. A held hop pauses the reveal and the phone answers it; the same run key then carries on.
+  // appears at once. A served held hop is terminal: answering the phone starts a new run with its own key.
   // The run key: one per run, and a streamed run's finished answer gets its own (a NEW key), so the hook shows the
   // finished hops at once instead of leaving the partial reveal of the streamed slice in place.
   const runKey = `${resultKey(uc?.id || "", vertical, persona, mode)}${liveRun ? "" : `:${runCount}`}`;
   // A streamed run's hops already arrive in real time (owner 2026-11-28): show each the moment it lands (animate false).
   // A run delivered whole (the mock engine's one JSON answer) plays paced by the hook; a run only re-shown shows at once.
   const animate = liveRun ? false : Boolean(result?.ok && last?.run === result.body.run);
-  const live = useRevealedHops({ hops: evRun?.hops || [], runKey: evRun ? runKey : "none", animate });
+  const live = useRevealedHops({ hops: evRun?.hops || [], runKey: evRun ? runKey : "none", animate, holds: "terminal" });
   useEffect(() => { if (live.last) setSelHop(live.last.n); }, [live.revealed, runKey]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (live.done) setSelHop(focusHop(evRun)); }, [live.done]); // eslint-disable-line react-hooks/exhaustive-deps
   // The Why line above the evidence tabs: how the turn that made this run chose its use case, then what the run did (the chat shows the reply only).
@@ -567,7 +567,7 @@ export default function App() {
             signedIn={{ subject: signedIn ? (signin?.user?.name || "demo user") : null, onSignIn: () => setSignOpen(true), onSignOut: signOut }}
             extra={<VerifyMark id="aeroguard-agent-governance-lab" headers={() => ({ "x-workspace": workspaceId() })} />}
           >
-            {!presenter && <><AgentNav current={current} extraKey={extraKey} extraNav={extraNav} onSelect={select} /><span className="shell-lab-tools"><StoryToggle key={`sheet-${toggleKey}`} prefix={STORY_PREFIX} onChange={setStoryOn} /><button type="button" className="tbtn" aria-expanded={qcOpen} onClick={() => { setQcOpen((v) => !v); if (page || current !== "agent") select("agent"); }} data-testid="qc-open">Quick Config</button></span></>}
+            {!presenter && <><AgentNav current={current} extraKey={extraKey} extraNav={extraNav} onSelect={select} /><span className="shell-lab-tools"><StoryToggle key={`sheet-${toggleKey}`} prefix={STORY_PREFIX} onChange={setStoryOn} /><button type="button" className="tbtn tbtn--icon" title="Quick Config" aria-label="Quick Config" aria-expanded={qcOpen} onClick={() => { setQcOpen((v) => !v); if (page || current !== "agent") select("agent"); }} data-testid="qc-open"><svg className="ic" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" width="1.25em" height="1.25em"><path d="M4 7h16M4 17h16M8 4v6m8 4v6" /></svg></button></span></>}
           </TopMenu>
           {storyOn ? (
             <StoryBoundary onExit={leaveStory}>
@@ -618,15 +618,15 @@ export default function App() {
                   agent={{ initials: "AI", name: cast.castAgent || "agent", actingFor: `${userId || "the customer"} · ${cast.castBrand || verticalLabel}` }}
                   now={nowOf(live)}
                   status={busy ? "running" : statusOf(lastTurn)}
-                  starter={<Starters agent={cast.castAgent} brand={cast.castBrand} prompts={promptsShown} typeAndSend={(text, how) => say(text, how === "llm" ? "llm" : "starter")} stub={!promptsShown.length} person={cast.castPerson} fare={Boolean(cast.castFareRule)} />}
+                  starter={<Starters agent={cast.castAgent} brand={cast.castBrand} prompts={promptsShown} typeAndSend={(text, how) => say(text, how === "llm" ? "llm" : "starter")} stub={!promptsShown.length} step={wtStep} person={cast.castPerson} fare={Boolean(cast.castFareRule)} />}
                   turns={shownTurns.map((t) => ({ ...t, working: t.status === "running" }))}
                   renderTurn={(t) => {
                     const chip = t.result?.ok ? narrowedChip(t.result.body.run) : null; // fare: a narrowed booking is never silent
                     return (
-                      <>
-                        <Turn key={t.id} turn={t} onHop={onHop} onPreview={preview} userId={userId} running={busy} />
+                      <React.Fragment key={t.id}>
+                        <Turn turn={t} onHop={onHop} onPreview={preview} userId={userId} running={busy} />
                         {chip ? <li className="narrowed" data-testid="turn-narrowed"><Tag state="info">{chip}</Tag></li> : null}
-                      </>
+                      </React.Fragment>
                     );
                   }}
                   scrollKey={shownTurns.map((t) => `${t.id}${t.status || ""}${t.result ? (t.result.ok ? "ok" : "err") : ""}`).join("|")}
@@ -646,6 +646,7 @@ export default function App() {
                   <EvidenceColumn
                     hops={evRun?.hops || []}
                     shown={live.shown}
+                    holds="terminal"
                     started={live.revealed > 0}
                     selected={selHop}
                     onSelect={setSelHop}
@@ -655,7 +656,7 @@ export default function App() {
                     JsonView={Json}
                     onReplay={live.replay}
                     saveTurns={shownTurns.filter((t) => t.result?.ok && t.result.body?.run === evRun).slice(-1)}
-                    decision={complete && d ? { outcome: bannerOutcome(d), text: d.reason } : null}
+                    decision={complete && d && bannerOutcome(d) ? { outcome: bannerOutcome(d), text: d.reason } : null}
                     count={live.revealed > 0 && live.revealed < (evRun?.hops || []).length ? undefined : evRun ? `${evRun.useCase?.title} · ${ranCount(evRun.hops || [])} hops${notRunText(evRun.hops || [])}` : undefined}
                     hint="Click a step, an actor or a tool-call pill for its full detail."
                     views={VIEWS.filter((v) => DIAGRAMS.includes(v) || cfg.views.tokens === "embedded")}

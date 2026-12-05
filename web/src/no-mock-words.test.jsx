@@ -14,7 +14,7 @@ import { BANNER_HOSTED_TEXT, BANNER_LOCAL_TEXT, FULL_INFO, INFO, denyBody, mockA
 
 const WORDS = /mock|simulat|offline|\bengine\b|scripted/i;
 // Actor names, lifelines and recorded filter stages are evidence data: a hop that says "Mock IdP" must not be rewritten.
-const EVIDENCE_DATA = [".sq-lbtn", ".sq-row", ".rl-f", ".sq-call", ".rl-f__call", ".sdp__stages", ".sdp__title", "[data-testid^='starter-actor-']", "[data-testid='step-detail-window'] .floating-dialog__title", "[aria-label='Short view'] button", ".sq-actors > button", ".ev-tag[data-testid='mock-tag']", ".ev-tag[title='Produced by this lab']"];
+const EVIDENCE_DATA = [".sq-lbtn", ".sq-row", ".rl-f", ".sq-call", ".rl-f__call", ".sdp__stages", ".sdp__title", "[data-testid^='starter-actor-']", "[data-testid='step-detail-window'] .floating-dialog__title", "[aria-label='Short view'] button", ".sq-actors > button", ".ev-actorcard-dialog", ".ev-call", ".tp-node__name", ".ev-starter__cast", ".ev-tag[data-testid='mock-tag']", ".ev-tag[title='Produced by this lab']"];
 const DATA = [".mode-modal", '[data-testid="mode-seg"]', '[data-testid="story-simulated"]', ".jsonbox", ".json", ".jwire", ".http__url", ".http__line", ".fact__v", '[data-testid="claim-diff"]', '[data-testid="sdp-kv"]', ...EVIDENCE_DATA, "script", "style"];
 const RUN_TAGS = new Set(["lab-simulated", "MOCK", "MOCK engine"]);
 const EXCEPTIONS = [/lab-simulated/g, /\bScripted\b/g, /mock-authorize/g, /\bSimulate\b/g, /policy engine/gi];
@@ -55,6 +55,9 @@ describe("the walk itself", () => {
     const host = document.createElement("div");
     host.innerHTML = '<p>a mock label</p><button aria-label="Run in mock">x</button><span title="the engine">y</span><input placeholder="offline" value="scripted"><img alt="simulated"><p>lab-simulated, Scripted, mock-authorize, Simulate, policy engine</p><pre class="json">idp.mock.example</pre>';
     expect(offenders(host).map((x) => x.split(":")[0])).toEqual(["p text", "button aria-label", "span title", "input placeholder", "input value", "img alt"]);
+    host.insertAdjacentHTML("beforeend", '<div class="sq-actors"><button>Mock IdP<span>done</span></button></div><div class="ev-actorcard-dialog">Mock IdP history</div><button class="tp-node__name">Mock IdP topology</button><div class="ev-call">Mock IdP request</div><button>Mock IdP outside the actor strip</button>');
+    expect(offenders(host).some((x) => x.includes("button text: Mock IdP outside the actor strip"))).toBe(true);
+    for (const recorded of ["Mock IdPdone", "Mock IdP history", "Mock IdP topology", "Mock IdP request"]) expect(offenders(host).some((x) => x.includes(recorded))).toBe(false);
   });
 });
 

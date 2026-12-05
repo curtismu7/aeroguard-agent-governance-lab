@@ -222,7 +222,9 @@ test('step 1 (Agno layout): layout.css follows the CSS standard like app.css (to
   const css = read('web/src/layout.css');
   assert.ok(!/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/.test(css), 'no colour literal');
   assert.ok(!/prefers-color-scheme/.test(css)); assert.ok(!/!important/.test(css)); assert.ok(!/font-style:\s*italic/.test(css)); assert.ok(!/purple|violet/i.test(css));
-  const widths = [...css.matchAll(/\((?:max|min)-width:\s*(\d+)px\)/g)].map((m) => Number(m[1]));
+  // The final header adds a documented 1280px CONTAINER squeeze, not a third viewport breakpoint.
+  const viewportCss = css.replace(/@container\b[^{]*\{(?:[^{}]|\{[^{}]*\})*\}/g, '');
+  const widths = [...viewportCss.matchAll(/\((?:max|min)-width:\s*(\d+)px\)/g)].map((m) => Number(m[1]));
   assert.ok(widths.length > 0 && widths.every((n) => n === 600 || n === 900), widths.join());
   for (const sel of css.split('{').map((b) => b.split('}').pop().trim()).filter((x) => x && !x.startsWith('@') && !x.startsWith('/*'))) {
     assert.ok(!/(^|[ ,])(div|span|p|button|input|select)\./.test(sel), `element-qualified class: ${sel.slice(0, 50)}`);

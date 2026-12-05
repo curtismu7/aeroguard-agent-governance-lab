@@ -45,9 +45,14 @@ describe("header, mode disclosure and side nav", () => {
       expect(screen.queryByTestId("mode-modal")).toBeNull();
     } finally { served.remove(); }
     expect(MODE_LINES.mock).toMatch(/HIVE.*represented.*never called/);
-    expect(MODE_LINES.mock).toMatch(/lab-invented/);
+    expect(MODE_LINES.mock).toMatch(/^Mock: the lab simulates the run\./);
+    expect(MODE_LINES.mock).toContain("Thresholds, personas and amounts are the lab's own (lab-invented); the use cases come from the AI-DEMO2 catalog.");
+    cleanup(); vi.unstubAllGlobals();
+    window.sessionStorage.removeItem("aag-mode-seen-mock");
+    await boot();
+    expect((await screen.findByTestId("mode-modal")).textContent).toContain(MODE_LINES.mock);
     expect(MODE_LINES.real).toMatch(/configured.*hosts/);
-    expect(MODE_LINES.hosted).toMatch(/No tenant or live system is reached/i);
+    expect(MODE_LINES.hosted).toMatch(/no tenant or live system is reached/i);
     expect(BANNER_LOCAL_TEXT).toContain("HIVE");
   });
 
@@ -65,6 +70,7 @@ describe("header, mode disclosure and side nav", () => {
     expect(screen.getByTestId("view-menu")).toBeTruthy();
     expect(screen.queryByTestId("theme-select")).toBeNull();
     expect(screen.getByTestId("reset")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Quick Config" }).querySelector("svg")).toBeTruthy();
     expect(screen.getByTestId("presenter").textContent).toBe("Present");
   });
 
@@ -440,6 +446,22 @@ describe("theme, presenter, reset", () => {
     window.localStorage.setItem("cal.theme", "dark");
     await boot();
     expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
+  });
+
+  test("Presenter starters narrow to the current walkthrough step", async () => {
+    const prompts = [
+      { uc: "UC1", text: "Read my balance", title: "A low-risk read", expectedOutcome: "PERMIT" },
+      { uc: "UC7", text: "Make a transfer", title: "A higher-risk write", expectedOutcome: "ESCALATED" },
+    ];
+    await boot({ prompts });
+    expect(screen.getByTestId("starter-UC7")).toBeTruthy();
+    await userEvent.setup().keyboard("p");
+    await userEvent.setup().click(screen.getByTestId("agenda-pill-escalate"));
+    expect(screen.getByTestId("starter-UC7")).toBeTruthy();
+    expect(screen.queryByTestId("starter-UC1")).toBeNull();
+    await userEvent.setup().click(screen.getByTestId("agenda-pill-start"));
+    expect(screen.getByTestId("starter-UC1")).toBeTruthy();
+    expect(screen.queryByTestId("starter-UC7")).toBeNull();
   });
 
   test("Presenter (P) hides the nav, shows the talk-track line, and Esc leaves it; P is ignored while typing", async () => {
@@ -895,6 +917,24 @@ describe("risk strip and compare page", () => {
     expect(screen.getByTestId("turn-narrowed").textContent).toBe("Narrowed: business to economy");
     expect(screen.queryByTestId("mp-deny")).toBeNull(); // a narrowing is not a hold: the phone stays closed
     expect(document.body.textContent).not.toMatch(/\bUC\d/);
+  });
+
+  test("an outcome without a shared equivalent has no contradictory RESULT banner", async () => {
+    await boot({ runAnswer: answer({ outcome: "CONSTRAINED", fareRule: FARE, hops: airlineHops("CONSTRAINED", { constraint: { field: "cabin", asked: "business", granted: "economy", because: ["international"], limit: 400 } }) }) });
+    await runIt(await pick("UC1"));
+    expect(await screen.findByTestId("decision-card")).toBeTruthy();
+    expect(screen.queryByTestId("verdict-banner")).toBeNull();
+    expect(screen.queryByText("RESULT")).toBeNull();
+  });
+
+  test("a held run completes its evidence and shows its decision; an unmapped decision stays in its own card", async () => {
+    const hops = airlineHops("HITL_REQUIRED");
+    hops[2] = { ...hops[2], kind: "tool-held", verdict: "held" };
+    await boot({ runAnswer: answer({ outcome: "HITL_REQUIRED", fareRule: FARE, hops, booking: { flight: "LK 704", from: "ORD", to: "CDG", fare: 2400, international: true, asked: "business", booked: null } }) });
+    await runIt(await pick("UC1"));
+    expect(await screen.findByTestId("decision-card")).toBeTruthy();
+    expect(screen.getByTestId("verdict-banner")).toHaveTextContent("WAITING FOR APPROVAL");
+    expect(screen.queryByTestId("verdict-banner")).not.toHaveTextContent("RESULT");
   });
 
   test("an airline hold draws five rungs with rung 4 lit and no chip; a four-pack run keeps four rungs", async () => {
