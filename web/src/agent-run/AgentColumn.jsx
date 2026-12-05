@@ -1,4 +1,7 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import ToolCallLine from "./ToolCallLine";
+import { useAgentFold } from "./AgentRunLayout";
+import { readPref, writePref } from "../evidence/lanes";
 import { Tag } from "../evidence/Tag";
 import PingSpinner from "./PingSpinner";
 import CopyButton from "./CopyButton";
@@ -11,9 +14,11 @@ import { norm, tryNext } from "./tryNext";
 //   agent      { initials, name, actingFor }        header line "<name> acting for <actingFor>"
 //   status     "idle"|"ready"|"running"|"waiting"|"held"|"handoff"|"done"|"refused"   the tag in the header (a word, never colour alone)
 //   now        nowOf(live) from ./nowLine.js, or null  the Now line: one sentence of what the run is doing, read from the hops
+//   beat       node, usually <Beat>                  docked above Now and the composer; Send/Run wait until this approval closes
 //   starter    node, or { title, blurb }            shown until the first turn
 //   turns      array, and renderTurn(turn) => <li>  the lab's own turn (its replies, hand-off cards, notes); default: one You / AI exchange
-//              default turn fields: { id, you, who, text, outcome, working, workingNode, extra, governance }   governance = governanceOf(hops)
+//              default turn fields: { id, you, who, text, outcome, working, workingNode, extra, governance, call }   governance = governanceOf(hops)
+//              call { hop, hops } is the turn's own tool dispatch + same run (never the selected inspector's record)
 //   scrollKey  anything that changes when the newest turn changes (smart scroll)
 //   chips      { label, items: [{ id, text, onPick, pressed, stops?, outcome? }], tryNext?: false, nextLabel?, stopsLabel? }   "What to type" chips, or use cases
 //   picker     { heading, label, groups: [{ label, items: [{ id, text, title?, testId?, onPick }] }] }   "What to type" as a drop-down (owner amendment 2) above
@@ -49,7 +54,7 @@ const OUTCOME = { PERMIT: "ok", DENY: "bad", HOLD: "warn" };
 export const historyOf = (composer, turns) =>
   ((composer && composer.history) || turns.map((t) => t.you ?? t.said)).filter((x) => typeof x === "string" && x.trim()).filter((x, i, a) => x !== a[i - 1]);
 
-function DefaultTurn({ t }) {
+function DefaultTurn({ t, newest = false }) {
   return (
     <li className="turn" data-testid="turn">
       <div className="turn__you">
@@ -67,6 +72,7 @@ function DefaultTurn({ t }) {
                 {t.outcome && <Tag state={OUTCOME[t.outcome] || "info"}>{t.outcome}</Tag>}
                 {t.text && <CopyButton text={t.text} label="Copy reply" />}
               </div>
+              <ToolCallLine call={t.call} newest={newest} />
               {t.governance && <p className="turn__gov" data-testid="turn-governance"><span className="turn__gov-k">Governance</span> {t.governance.text}</p>}
             </div>
           )}
@@ -81,9 +87,9 @@ function DefaultTurn({ t }) {
 // same breath is blocked by the next render and cannot start a second run on top of the first.
 const busyOf = (composer, turns) => Boolean((composer && composer.running) || turns.some((t) => t && t.working));
 
-function Composer({ composer, turns, inputRef }) {
+function Composer({ composer, turns, inputRef, beatOpen = false }) {
   const hintId = useId();
-  const busy = busyOf(composer, turns);
+  const busy = busyOf(composer, turns) || beatOpen;
   const [own, setOwn] = useState("");
   const [pos, setPos] = useState(null); // null: a fresh draft; a number: the prompt from history being shown
   const draft = useRef("");
@@ -92,12 +98,12 @@ function Composer({ composer, turns, inputRef }) {
   const inputId = composer.inputId || "composer-input"; // two agent columns on one page pass different ids
   if (composer.kind === "run") {
     const off = Boolean(busy || composer.disabled);
-    const why = busy ? "A run is in progress." : composer.disabledReason || "Not available right now.";
+    const why = beatOpen ? "Respond to the approval request first." : busy ? "A run is in progress." : composer.disabledReason || "Not available right now.";
     return (
       <>
         <button type="button" className="primary agentcol__run" aria-disabled={off ? "true" : undefined} aria-describedby={off ? hintId : undefined}
           onClick={() => { if (!off) composer.onSubmit(); }} data-testid="composer-run">
-          {busy ? "Running…" : composer.label || "Run"}
+          {busyOf(composer, turns) ? "Running…" : beatOpen ? "Approval required" : composer.label || "Run"}
         </button>
         <span id={hintId} className="sr-only">{off ? why : ""}</span>
       </>
@@ -108,7 +114,7 @@ function Composer({ composer, turns, inputRef }) {
   const setText = (v) => (controlled ? composer.onChange(v) : setOwn(v));
   const empty = !String(text).trim();
   const blocked = busy || empty;
-  const why = busy ? "The agent is working. Wait for its answer." : empty ? "Type a message to send." : "";
+  const why = beatOpen ? "Respond to the approval request first." : busy ? "The agent is working. Wait for its answer." : empty ? "Type a message to send." : "";
   const history = historyOf(composer, turns);
   const submit = (e) => {
     e.preventDefault();
@@ -143,7 +149,7 @@ function Composer({ composer, turns, inputRef }) {
         <input id={inputId} ref={input} type="text" value={text} maxLength={composer.maxLength} autoComplete="off" data-testid="composer-input"
           onChange={(e) => { setPos(null); setText(e.target.value); }} onKeyDown={keys} placeholder={composer.placeholder} />
         <button type="submit" className="primary" aria-disabled={blocked ? "true" : undefined} aria-describedby={blocked ? hintId : undefined} data-testid="composer-send">
-          {busy ? "Running…" : "Send"}
+          {busyOf(composer, turns) ? "Running…" : beatOpen ? "Approval required" : "Send"}
         </button>
         <span id={hintId} className="sr-only">{blocked ? why : ""}</span>
       </form>
@@ -233,7 +239,67 @@ function Chips({ chips, used, busy, focusInput }) {
   );
 }
 
-export default function AgentColumn({ agent, status = "ready", now, starter, turns = [], renderTurn, scrollKey, chips, picker, foot, composer }) {
+export default function AgentColumn({ agent, status = "ready", now, beat, starter, turns = [], renderTurn, scrollKey, chips, picker, foot, composer,
+  folded: controlledFold, onFold, onAnswer, answerRequest: answerProp = 0 }) {
+  const foldContext = useAgentFold();
+  // Inside AgentRunLayout the layout's fold props win over the column's own, as they did when the layout cloned the column.
+  if (foldContext.onFold !== undefined) onFold = foldContext.onFold;
+  if (onAnswer === undefined) onAnswer = foldContext.onAnswer;
+  // Inside AgentRunLayout the Answer request arrives through context, so a lab's own wrapper around this column still gets it.
+  const answerRequest = answerProp || foldContext.answerRequest || 0;
+  const foldKey = `agent-run.folded:${typeof window === "undefined" ? "page" : window.location.pathname}`;
+  // The column starts OPEN (standard §1 criterion 20 and the approved mock). Only the visitor's own fold or unfold is remembered
+  // per lab: a hold, Answer or Story opens the column for now and leaves that choice as it was.
+  const [ownFold, setOwnFold] = useState(() => readPref(foldKey, (v) => v === "true" || v === "false", "false") === "true");
+  const folded = foldContext.folded ?? controlledFold ?? ownFold;
+  const focusFold = useRef(false);
+  const setFolded = (next, remember = true) => {
+    const value = typeof next === "function" ? next(folded) : next;
+    if (remember) { focusFold.current = true; writePref(foldKey, String(value)); }
+    setOwnFold(value); onFold?.(value);
+  };
+  const setFoldedRef = useRef(setFolded);
+  setFoldedRef.current = setFolded;
+  const root = useRef(null);
+  const unfoldButton = useRef(null);
+  const pending = Boolean(beat || now?.state === "held" || turns.some((turn) => turn?.extra));
+  const held = status === "held" || status === "waiting" || pending;
+  const pendingFocus = useRef(false);
+  useEffect(() => { if (held && folded) { pendingFocus.current = true; setFolded(false, false); } }, [held]);
+  useLayoutEffect(() => {
+    if (folded) {
+      if (root.current?.contains(document.activeElement) || document.activeElement === document.body) unfoldButton.current?.focus({ preventScroll: true });
+    } else if (pending && pendingFocus.current) { focusBeat(); pendingFocus.current = false; }
+    else if (focusFold.current) root.current?.querySelector(".agentcol__fold")?.focus({ preventScroll: true });
+    focusFold.current = false;
+  }, [folded, pending]);
+  // A person's decision gets focus as a whole CARD, never its Approve button: one Enter must not approve (review of #856).
+  // The card is read first; Tab then reaches Approve and Deny.
+  // The live card: the docked Beat first, then an approval in the newest turn, then the last one on the page (never an older,
+  // already answered card higher up the conversation).
+  const focusBeat = () => {
+    const box = root.current;
+    const cards = box ? [...box.querySelectorAll('.approval:not([hidden]), [data-testid="approval"]:not([hidden])')] : [];
+    const target = box?.querySelector(".agentcol__beat .beat:not([hidden])") || box?.querySelector('.turn:last-child :is(.approval, [data-testid="approval"]):not([hidden])') || cards[cards.length - 1] || box?.querySelector(".beat:not([hidden])");
+    if (!target) return;
+    if (!target.hasAttribute("tabindex")) target.setAttribute("tabindex", "-1");
+    target.focus();
+  };
+  // Act on an Answer pressed after this column mounted, never on an earlier one (a remounted column must not grab focus).
+  const answered = useRef(answerRequest);
+  useEffect(() => {
+    if (!answerRequest || answerRequest === answered.current) return;
+    answered.current = answerRequest;
+    setFolded(false, false);
+    requestAnimationFrame(focusBeat);
+  }, [answerRequest]);
+  // Story opens the agent (with or without a full-screen view); it does not move focus.
+  useEffect(() => {
+    const story = (event) => { if (event.detail?.on) setFoldedRef.current(false, false); };
+    window.addEventListener("story:view", story);
+    return () => window.removeEventListener("story:view", story);
+  }, []);
+  const openHeld = () => { if (foldContext.onAnswer) foldContext.onAnswer(); else { setFolded(false, false); onAnswer?.(); requestAnimationFrame(focusBeat); } };
   const [state, label] = STATUS[status] || STATUS.ready;
   const box = useRef(null);
   const follow = useRef(true);       // the visitor is parked at the newest end
@@ -315,20 +381,31 @@ export default function AgentColumn({ agent, status = "ready", now, starter, tur
     return () => ro.disconnect();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const inputRef = useRef(null);
+  const beatDock = useRef(null);
+  const hadBeat = useRef(false);
+  useEffect(() => {
+    const open = Boolean(beat);
+    if (open && !hadBeat.current && !beatDock.current?.contains(document.activeElement)) beatDock.current?.querySelector(".beat")?.focus({ preventScroll: true });
+    else if (!open && hadBeat.current) inputRef.current?.focus({ preventScroll: true });
+    hadBeat.current = open;
+  }, [Boolean(beat)]);
   const focusInput = () => { if (inputRef.current) inputRef.current.focus(); };
 
   const start = starter && !turns.length;
   const used = historyOf(composer, turns);
   return (
-    <section className="agentcol" aria-label="Agent" data-testid="agent-column" data-talking={turns.length ? "true" : undefined}>
+    <>
+    {folded && <div className="agentcol-fold" data-testid="agent-fold"><button ref={unfoldButton} type="button" aria-expanded="false" aria-label={`Show the agent — ${agent?.name || "agent"}`} onClick={() => held ? openHeld() : setFolded(false)}><span aria-hidden="true">›</span> <span className="agentcol-fold__word">Show the agent</span> <span>{agent?.name || "Agent"}</span><Tag state={state}>{label}</Tag>{held && <span>Answer needed</span>}</button></div>}
+    <section className={`agentcol ${folded ? "agentcol--folded" : ""}`} aria-label="Agent" ref={root} hidden={folded} data-testid="agent-column" data-talking={turns.length ? "true" : undefined}>
       <header className="agentcol__head">
         <span className="avatar avatar--agent" aria-hidden="true">{agent.initials || "AI"}</span>
         <p className="agentcol__who"><b>{agent.name || "agent"}</b>{agent.actingFor ? <> acting for {agent.actingFor}</> : null}</p>
         <Tag state={state} testId="agent-status">{label}</Tag>
+        <button type="button" className="agentcol__fold" aria-label="Fold the agent" aria-expanded="true" onClick={() => setFolded(true)}>‹</button>
       </header>
       {/* the status region is always mounted, so the first announcement (the text appearing in an existing region) is spoken */}
       <span className="sr-only" role="status" data-testid="now-announce">{now ? now.announce : ""}</span>
-      {now && <p className="agentcol__now" data-state={now.state} data-testid="now-line"><span className="agentcol__now-k">{now.word}</span> <span>{now.text}</span></p>}
+      {/* The Now line shares the dock with the approval, prompts and composer, so the chat never ends under them. */}
       <div className="agentcol__body">
         <div className="agentcol__scroll" ref={box} role="region" aria-label="Conversation, scrollable" tabIndex={0} onScroll={onScroll} data-testid="conversation">
           {start ? (
@@ -341,22 +418,25 @@ export default function AgentColumn({ agent, status = "ready", now, starter, tur
             ) : starter
           ) : (
             <ol className="turns" aria-label="Conversation" aria-live="polite" aria-relevant="additions" data-testid="turns">
-              {turns.map((t) => (renderTurn ? renderTurn(t) : <DefaultTurn key={t.id} t={t} />))}
+              {turns.map((t, index) => (renderTurn ? renderTurn(t) : <DefaultTurn key={t.id} t={t} newest={index === turns.length - 1} />))}
             </ol>
           )}
         </div>
       </div>
       {/* the foot (chips or the lab's note), the picker and the composer sit in one dock, pinned to the window's bottom edge on the tall column, so none can cover another */}
       <div className="agentcol__dock">
+        {beat && <div className="agentcol__beat" ref={beatDock}>{beat}</div>}
+        {now && <p className="agentcol__now now" data-state={now.state} data-testid="now-line"><span className="agentcol__now-k">{now.word}</span> <span>{now.text}</span></p>}
         <span className="sr-only" role="status" data-testid="jump-announce">{missed > 0 || behind ? `New reply${arrivals > 1 ? ` (${arrivals})` : ""}. Jump to latest is available.` : ""}</span>
         {(missed > 0 || behind) && (
           <button type="button" className="agentcol__jump" onClick={jump} data-testid="jump-latest">{missed > 0 ? `${missed} new` : "New reply"} · Jump to latest</button>
         )}
-        {foot ? <div className="agentcol__foot">{foot}</div> : chips && chips.items.length > 0 && <Chips chips={chips} used={used} busy={composer && composer.kind !== "run" ? busyOf(composer, turns) : false} focusInput={composer && composer.kind !== "run" ? focusInput : null} />}
-        {picker && <Picker picker={picker} used={used} busy={composer && composer.kind !== "run" ? busyOf(composer, turns) : false} focusInput={composer && composer.kind !== "run" ? focusInput : null} />}
-        {composer && <div className="agentcol__compose"><Composer composer={composer} turns={turns} inputRef={inputRef} /></div>}
+        {foot ? <div className="agentcol__foot">{foot}</div> : chips && chips.items.length > 0 && <Chips chips={chips} used={used} busy={composer && composer.kind !== "run" ? busyOf(composer, turns) || Boolean(beat) : Boolean(beat)} focusInput={composer && composer.kind !== "run" ? focusInput : null} />}
+        {picker && <Picker picker={picker} used={used} busy={composer && composer.kind !== "run" ? busyOf(composer, turns) || Boolean(beat) : Boolean(beat)} focusInput={composer && composer.kind !== "run" ? focusInput : null} />}
+        {composer && <div className="agentcol__compose"><Composer composer={composer} turns={turns} inputRef={inputRef} beatOpen={Boolean(beat)} /></div>}
       </div>
     </section>
+    </>
   );
 }
 

@@ -1,10 +1,11 @@
 import { useCallback, useMemo, useState } from "react";
-import { Background, BackgroundVariant, Controls, Handle, MarkerType, Position, ReactFlow, ReactFlowProvider } from "@xyflow/react";
+import { Background, BackgroundVariant, Controls, Handle, MarkerType, Position, ReactFlow, ReactFlowProvider, useNodesState, useReactFlow } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { ArrowNoLabel, EdgeLabels, FitOpen, Passport, PassportActions } from "../diagram-kit/DiagramKit.jsx";
 import { boxPassport, sidePoint } from "../diagram-kit/diagramKit.js";
 import "../diagram-kit/diagram-kit.css";
 import { actorOf, actorsIn, laneVar } from "../evidence/lanes";
+import { useContainerFit } from "./FlowView";
 
 // The Topology view of the evidence column: who talks to whom, drawn with the shared diagram-kit (arrow labels that never overlap,
 // click a box to expand it in place). It is drawn from the run's own hops, so it can never show a box or an arrow the run did not
@@ -15,10 +16,10 @@ const nodeTypes = { box: Box };
 const edgeTypes = { arrow: ArrowNoLabel };
 const FIT = { padding: 0.12 };
 
-function Box({ data }) {
+export function Box({ data, type: nodeType = "topology" }) {
   // The box's NAME is a real button (Tab, then Enter or Space opens its details); the details are its sibling, not its child.
   return (
-    <div className={`tp-node${data.passport ? " dk-open" : ""}`} data-on={data.on ? "true" : "false"} style={{ "--lane": data.lane }} data-testid={`tp-node-${data.id}`}>
+    <div className={`${nodeType === "flow" ? "fnode" : "tp-node"}${data.passport ? " dk-open" : ""}`} data-on={data.on ? "true" : "false"} data-state={data.state} style={{ "--lane": data.lane }} data-testid={`tp-node-${data.id}`}>
       {HANDLES.map(([k, pos]) => (
         <span key={k}>
           <Handle id={`s-${k}`} type="source" position={pos} className="tp-handle" />
@@ -26,12 +27,13 @@ function Box({ data }) {
         </span>
       ))}
       <button type="button" className="tp-node__name" aria-expanded={!!data.passport} aria-label={`${data.label}: show details`} onClick={(e) => { e.stopPropagation(); data.toggle?.(); }}>{data.label}</button>
-      {data.passport && <Passport p={data.passport} />}
+      {nodeType === "flow" && <span className="fnode__sub">{data.sub}</span>}
+      {data.passport && <Passport p={data.passport} JsonView={data.JsonView} />}
     </div>
   );
 }
 
-const sides = (a, b) => {
+export const sides = (a, b) => {
   const dx = b.x - a.x, dy = b.y - a.y;
   return Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? ["r", "l"] : ["l", "r"]) : (dy > 0 ? ["b", "t"] : ["t", "b"]);
 };
@@ -46,23 +48,54 @@ function layout(cast) {
   return Object.fromEntries(cast.map((id, i) => { const row = Math.floor(i / cols), c = i % cols; return [id, { x: (row % 2 ? cols - 1 - c : c) * 240, y: row * 150 }]; }));
 }
 
-function Canvas({ hops, shown, selected, onSelect, graph }) {
+// A supplied diagram has its own edge ids, but its passport still needs the actual run's request/response records.
+export function graphWithRunHops(graph, hops) {
+  if (!graph) return graph;
+  const steps = hops.filter((h) => h.from !== h.to && h.verdict !== "skip");
+  const available = new Set(steps);
+  // h<n> wins; the remaining edges take the next unused hop on their route in run order, even when the graph is drawn in another order.
+  const joined = graph.edges.map((edge) => {
+    const byId = steps.find((h) => edge.id && `h${h.n}` === edge.id);
+    const byRoute = steps.find((h) => available.has(h) && h.from === edge.source && h.to === edge.target);
+    const hop = byId || byRoute || edge.hop;
+    available.delete(hop);
+    return { ...edge, hop };
+  });
+  return { ...graph, edges: joined };
+}
+
+function Canvas({ hops, shown, selected, onSelect, graph, JsonView }) {
   const [open, setOpen] = useState(null);
+  const canvas = useContainerFit(useReactFlow().fitView);
   const cast = useMemo(() => actorsIn(hops), [hops]);
-  const g = useMemo(() => graph || {
+  const g = useMemo(() => graphWithRunHops(graph, hops) || {
     nodes: cast.map((id) => ({ id, label: actorOf(id).label, group: actorOf(id).lane })),
-    edges: hops.filter((h) => h.from !== h.to && h.verdict !== "skip").map((h) => ({ source: h.from, target: h.to, label: `${h.n}. ${h.title}` })),
+    edges: hops.filter((h) => h.from !== h.to && h.verdict !== "skip").map((h) => ({ source: h.from, target: h.to, label: `${h.n}. ${h.title}`, hop: h })),
   }, [graph, cast, hops]);
   const steps = useMemo(() => hops.filter((h) => h.from !== h.to && h.verdict !== "skip"), [hops]);
   const positions = useMemo(() => { const auto = layout(g.nodes.map((n) => n.id)); return Object.fromEntries(g.nodes.map((n) => [n.id, n.x != null && n.y != null ? { x: n.x, y: n.y } : auto[n.id]])); }, [g]);
+  const initialNodes = useMemo(() => g.nodes.map((n) => ({
+    id: n.id, type: "box", position: positions[n.id], draggable: true,
+    data: { id: n.id, label: n.label },
+  })), [g, positions]);
+  const [flowNodes, setFlowNodes, onNodesChange] = useNodesState(initialNodes);
+  const layoutKey = initialNodes.map((node) => node.id).join("\0");
+  // Selection/passports and same-cast replay keep the controlled positions. A new identity/cast
+  // recomputes layout; TopologyView remounts this canvas when EvidenceColumn's runKey changes.
+  const [previousLayout, setPreviousLayout] = useState(layoutKey);
+  if (previousLayout !== layoutKey) {
+    setPreviousLayout(layoutKey);
+    setFlowNodes(initialNodes);
+  }
+  const livePositions = Object.fromEntries(flowNodes.map((node) => [node.id, node.position]));
   const sel = hops.find((h) => h.n === selected);
 
-  const nodes = g.nodes.map((n) => ({
-    id: n.id, type: "box", position: positions[n.id], draggable: true, zIndex: n.id === open ? 10 : undefined,
-    data: { id: n.id, label: n.label, lane: laneVar(n.id), on: !!sel && (sel.from === n.id || sel.to === n.id), toggle: () => setOpen((o) => (o === n.id ? null : n.id)), passport: n.id === open ? boxPassport(g, n.id) : null },
+  const nodes = flowNodes.map((node) => ({
+    ...node, zIndex: node.id === open ? 10 : undefined,
+    data: { ...node.data, lane: laneVar(node.id), on: !!sel && (sel.from === node.id || sel.to === node.id), toggle: () => setOpen((o) => (o === node.id ? null : node.id)), passport: node.id === open ? boxPassport(g, node.id) : null, JsonView },
   }));
   const edges = steps.map((h, i) => {
-    let [a, b] = sides(positions[h.from], positions[h.to]);
+    let [a, b] = sides(livePositions[h.from], livePositions[h.to]);
     if (isReply(steps, i)) [a, b] = a === "l" || a === "r" ? ["b", "b"] : ["r", "r"];
     const seen = shown.some((s) => s.n === h.n), now = selected === h.n;
     return {
@@ -82,9 +115,9 @@ function Canvas({ hops, shown, selected, onSelect, graph }) {
   const pick = useCallback((item) => onSelect(Number(String(item.id).slice(1))), [onSelect]);
 
   return (
-    <div className="tp-canvas" data-testid="topology-canvas">
+    <div ref={canvas} className="tp-canvas" data-testid="topology-canvas">
       <PassportActions.Provider value={actions}>
-        <ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} fitView fitViewOptions={FIT} nodesConnectable={false} nodesFocusable={false} minZoom={0.3}
+        <ReactFlow nodes={nodes} edges={edges} onNodesChange={onNodesChange} nodeTypes={nodeTypes} edgeTypes={edgeTypes} fitView fitViewOptions={FIT} nodesConnectable={false} nodesFocusable={false} minZoom={0.3}
           onNodeClick={(_, n) => setOpen((o) => (o === n.id ? null : n.id))} onPaneClick={() => setOpen(null)} proOptions={{ hideAttribution: true }}>
           <Background variant={BackgroundVariant.Dots} gap={18} />
           <Controls showInteractive={false} fitViewOptions={FIT} />
@@ -96,7 +129,7 @@ function Canvas({ hops, shown, selected, onSelect, graph }) {
   );
 }
 
-export default function TopologyView(props) {
+export default function TopologyView({ runKey = 0, ...props }) {
   if (!props.hops.length) return <p className="empty-state" data-testid="topology-empty">Run a use case to draw who talks to whom.</p>;
-  return <ReactFlowProvider><Canvas {...props} /></ReactFlowProvider>;
+  return <ReactFlowProvider key={runKey}><Canvas {...props} /></ReactFlowProvider>;
 }

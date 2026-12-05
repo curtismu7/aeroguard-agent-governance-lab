@@ -7,11 +7,11 @@ export const ACTORS = {
   page: { label: "Page", initials: "PG", lane: "page", role: "The web page the agent is embedded in.", sees: "what the customer types and the agent's replies", never: "tokens or secrets" },
   agent: { label: "Agent", initials: "AG", lane: "agent", role: "The AI agent. It plans the call and asks the back end to run a tool for the customer.", sees: "the customer's request and the tool result", never: "the customer's password or token" },
   bff: { label: "BFF", initials: "BF", lane: "bff", role: "The back end for the front end. A confidential client that keeps the tokens on the server and asks for the exchange.", sees: "the user token, the agent token and the exchanged token", never: "the customer's password" },
-  idp: { label: "Identity provider", initials: "ID", lane: "idp", role: "The identity provider. It signs the customer in, records consent and issues and exchanges tokens.", sees: "credentials at sign-in and every token it issues", never: "what the tool returns" },
-  pingone: { label: "PingOne", initials: "P1", lane: "idp", role: "PingOne, the identity provider. It signs the user in (pi.flow), then issues the agent's token and runs both RFC 8693 token exchanges (the first stamps act = the agent).", sees: "credentials at sign-in (the password goes to it once) and every token it issues", never: "what the tool returns" },
+  idp: { label: "Mock IdP", initials: "ID", lane: "idp", role: "The identity provider (mock). It signs the customer in, records consent and issues and exchanges tokens.", sees: "credentials at sign-in and every token it issues", never: "what the tool returns" },
   "mcp-as": { label: "MCP auth server", initials: "MA", lane: "mcp-as", role: "The authorization server in front of the MCP server.", sees: "the grant it redeems", never: "the user's password" },
   gateway: { label: "Gateway", initials: "GW", lane: "gateway", role: "Checks every call before a tool sees it: signature, audience, expiry, act, scope and edge policy.", sees: "the delegated token and the tool call", never: "the user password or the agent secret" },
-  authorize: { label: "Authorize", initials: "AZ", lane: "authorize", role: "The policy decision point. It answers PERMIT, DENY or a step-up for each call. In this run the decision drawn here is the lab's own rule, not a PingOne Authorize answer.", sees: "subject, actor, action and context", never: "the token itself" },
+  authorize: { label: "Authorize", initials: "AZ", lane: "authorize", role: "The policy decision point. It answers PERMIT, DENY or a step-up for each call.", sees: "subject, actor, action and context", never: "the token itself" },
+  pingone: { label: "PingOne", initials: "P1", lane: "idp", role: "PingOne, the identity provider. It signs the user in (pi.flow), then issues the agent's token and runs both RFC 8693 token exchanges (the first stamps act = the agent).", sees: "credentials at sign-in (the password goes to it once) and every token it issues", never: "what the tool returns" },
   toolserver: { label: "Tool server", initials: "TS", lane: "mcp", role: "The tool server this lab ships (or an SE-hosted copy of it). It checks the delegated token itself, applies its own rules and runs the tool; no gateway sits in front of it in this path.", sees: "the delegated token and the tool call", never: "the user token, the user password or the agent secret" },
   mcp: { label: "MCP tool", initials: "MC", lane: "mcp", role: "The MCP server that runs the tool. It checks the bearer again instead of trusting the gateway.", sees: "the tool call and the delegated token", never: "the user token or the agent secret" },
   a2a: { label: "A2A agent", initials: "A2", lane: "a2a", role: "A second agent reached over the agent-to-agent protocol.", sees: "the nested-act token and the message", never: "the first agent's own key" },
@@ -19,20 +19,19 @@ export const ACTORS = {
   privilege: { label: "Privilege gateway", initials: "PV", lane: "privilege", role: "The agent gateway leg that checks the agent key and its grants.", sees: "the agent key and the call", never: "the user's password" },
   registry: { label: "Agent registry", initials: "RG", lane: "registry", role: "The list of registered agents and their owners.", sees: "agent ids and owners", never: "tokens" },
   credentials: { label: "Credential store", initials: "CS", lane: "credentials", role: "Holds the downstream credential that is swapped in for the call.", sees: "the stored credential", never: "the user token" },
-  llm: { label: "Agent model", initials: "LM", lane: "llm", role: "The agent's model. It reads the request and proposes a tool call; the policy decides whether it runs.", sees: "the customer's words and the tools it may call", never: "any token or secret" },
+  lab: { label: "Lab server", initials: "LB", lane: "lab", role: "The lab's own server. It looks a command key up in a fixed allow-list and starts the tool with fixed arguments.", sees: "the command key and the tool's output (scrubbed of secrets)", never: "a free-form command or the client secret in any reply" },
+  pingcli: { label: "Ping CLI", initials: "PC", lane: "agent", role: "The pingcli binary, acting for the admin with a worker profile.", sees: "its private profile, the worker token and the API responses", never: "anything outside its private folder" },
+  "pingone-auth": { label: "PingOne token endpoint", initials: "PA", lane: "idp", role: "Issues the worker access token for client credentials.", sees: "the worker client id and secret", never: "what the API returns" },
+  "pingone-api": { label: "PingOne management API", initials: "PM", lane: "mcp", role: "The management API that pingcli pingone api calls with the worker token.", sees: "the bearer token and the request", never: "the client secret" },
+  llm: { label: "Agent model", initials: "LM", lane: "llm", role: "The agent's model (here: Scripted intent match, mock). It reads the request and proposes a tool call; the policy decides whether it runs.", sees: "the customer's words and the tools it may call", never: "any token or secret" },
   api: { label: "Resource server", initials: "RS", lane: "api", role: "The back-end API behind the tool. It checks the delegated token itself and returns the data.", sees: "the delegated token and the request", never: "the user's password or the agent secret" },
   hive: { label: "HIVE (not called)", initials: "HV", lane: "neutral", represented: true, role: "The back-end platform. It manages back-end data policy and which MCP servers may be used. This lab never calls it: its side is represented, not run, so no step in any run touches this lane.", sees: "nothing: the lab never calls it", never: "any call from this lab" },
   database: { label: "Database", initials: "DB", lane: "database", role: "The back end's own data store. Only the API talks to it.", sees: "the API's queries", never: "any token" },
 };
 
-// The Authorize lane is called PingOne Authorize (P1AZ) only in a run where PingOne Authorize was really in the path: a hop the lab's own tool server credits to it
-// (`decidedBy`), or a hop the SE gateway answered (`provider` "se": the gateway asks PingOne Authorize). A run whose Authorize decision is the lab's own rule keeps the neutral name.
-const P1AZ_ACTOR = { label: "PingOne Authorize (P1AZ)", role: "PingOne Authorize, the policy decision point. It answers PERMIT, DENY or a step-up for each call. On the SE gateway runs the gateway asks it; on an airline booking the lab's tool server asks it directly, when the lab's Authorize settings are set, and applies the answer.", sees: "the attributes the caller sends (for an airline booking: the user id, the fare, whether the trip is international, the cabin asked and the approval state)" };
-export const askedP1az = (hops) => (hops || []).some((h) => h && (h.from === "authorize" || h.to === "authorize") && (h.decidedBy === "pingone-authorize" || (h.provider === "se" && h.verdict !== "skip")));
-
-export function actorOf(id, hops) {
+export function actorOf(id) {
   const a = Object.hasOwn(ACTORS, id) ? ACTORS[id] : null;
-  if (a) return { id, ...a, ...(id === "authorize" && askedP1az(hops) ? P1AZ_ACTOR : {}) };
+  if (a) return { id, ...a };
   const label = String(id || "?");
   return { id: label, label, initials: label.replace(/[^A-Za-z0-9]/g, "").slice(0, 2).toUpperCase() || "?", lane: "neutral", role: "An actor this lab does not describe.", sees: "not described", never: "not described" };
 }
@@ -57,14 +56,14 @@ export const touches = (hop, id) => Boolean(hop) && (hop.from === id || hop.to =
 export const isNote = (hop) => hop.from === hop.to;
 
 // Verdict words: every status carries a word, never colour alone. State maps onto the app's .tag[data-state].
-export const VERDICT_WORD = { ok: "done", deny: "denied", held: "held", obligation: "needs approval", error: "no decision", skip: "not in this path" };
-export const VERDICT_STATE = { ok: "ok", deny: "bad", held: "warn", obligation: "warn", error: "warn", skip: "info" };
+export const VERDICT_WORD = { ok: "done", deny: "denied", held: "held", obligation: "needs approval", skip: "not in this path", error: "failed" };
+export const VERDICT_STATE = { ok: "ok", deny: "bad", held: "warn", obligation: "warn", skip: "info", error: "bad" };
 export const verdictWord = (v) => VERDICT_WORD[v || "ok"] || String(v);
 export const verdictState = (v) => VERDICT_STATE[v || "ok"] || "info";
 export const STAGE_STATE = { pass: "ok", fail: "bad", skip: "info" };
 
-// The screens show what the server sent. Redaction is the server's job (shared hop-detail): Tokens are kept raw for
-// teaching (rule 4), secrets are always write-only. Control characters become visible escapes (safeText).
+// The screens show what the server sent. Redaction is the server's job (shared hop-detail): Mock keeps MOCK tokens raw for
+// teaching (rule 4), Real redacts, secrets are always write-only. Control characters become visible escapes (safeText).
 export const txt = (v) => visible(v == null ? "" : typeof v === "string" ? v : JSON.stringify(v));
 
 // Preferences outlive a reload; storage can be missing or throw (private mode), so every access is guarded.

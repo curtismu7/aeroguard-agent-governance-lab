@@ -11,9 +11,9 @@ export const TOKENS = {
 
 const tp = (span) => `00-4bf92f3577b34da6a3ce929d0e0e4736-${span}-01`;
 const IDP = "https://idp.mock.example/as";
-const BFF = "https://bff.appfire-platform.example";
-const GW = "https://gateway.appfire-platform.example";
-const MCP = "https://mcp.appfire-platform.example";
+const BFF = "https://bff.fabrikam.example";
+const GW = "https://gateway.fabrikam.example";
+const MCP = "https://mcp.fabrikam.example";
 
 const SPEC = {
   signIn: { refs: [{ label: "RFC 6749 §4.1", title: "Authorization code grant", url: "https://www.rfc-editor.org/rfc/rfc6749#section-4.1" }, { label: "RFC 7636 §4", title: "PKCE", url: "https://www.rfc-editor.org/rfc/rfc7636#section-4" }], mandate: "The browser gets a one-time code on the front channel and the back end redeems it for tokens on the back channel. PKCE ties the two legs together so a stolen code is useless to anyone else.", why: "The back end is a confidential client and keeps the user token on the server. The browser only holds a session cookie, so no access token ever shows up in devtools.", failure: "Letting the user token reach the browser. Any script that runs on the page can then lift the subject token, and every delegation check later in the chain proves nothing." },
@@ -28,7 +28,7 @@ const SPEC = {
 };
 
 const USER = { iss: IDP, sub: "alex.morgan", aud: "customer-app-mock", scope: "openid accounts:read transfers:write accounts:sensitive portfolio:read", azp: "customer-app-mock", iat: 1, exp: 301 };
-const DELEGATED = { iss: IDP, sub: "alex.morgan", aud: MCP, scope: "accounts:read", client_id: "triage-agent", act: { sub: "triage-agent" }, iat: 4, exp: 304 };
+const DELEGATED = { iss: IDP, sub: "alex.morgan", aud: MCP, scope: "accounts:read", client_id: "concierge-agent", act: { sub: "concierge-agent" }, iat: 4, exp: 304 };
 
 const head = [
   {
@@ -38,24 +38,24 @@ const head = [
     title: "Sign-in", narrative: "The customer signs in with the mock persona picker. The back end keeps the user token; the browser only gets a session.", fact: "user token issued", spec: SPEC.signIn,
   },
   {
-    n: 2, kind: "consent", label: "alex.morgan lets triage-agent act for them", from: "browser", to: "idp", verdict: "ok", mock: true, traceparent: tp("00f067aa0ba902b2"),
-    request: { method: "POST", url: `${IDP}/consents`, headers: { traceparent: tp("00f067aa0ba902b2") }, body: { sub: "alex.morgan", actor: "triage-agent", scopes: ["accounts:read"], may_act: { sub: "triage-agent" } } },
-    response: { status: 200, headers: {}, body: { granted: true, may_act: { sub: "triage-agent" }, scopes: ["accounts:read"] } },
+    n: 2, kind: "consent", label: "alex.morgan lets concierge-agent act for them", from: "browser", to: "idp", verdict: "ok", mock: true, traceparent: tp("00f067aa0ba902b2"),
+    request: { method: "POST", url: `${IDP}/consents`, headers: { traceparent: tp("00f067aa0ba902b2") }, body: { sub: "alex.morgan", actor: "concierge-agent", scopes: ["accounts:read"], may_act: { sub: "concierge-agent" } } },
+    response: { status: 200, headers: {}, body: { granted: true, may_act: { sub: "concierge-agent" }, scopes: ["accounts:read"] } },
     title: "Consent", narrative: "The customer consents, and the identity provider records may_act naming the agent.", fact: "may_act names the agent", spec: SPEC.consent,
-    kv: [["may_act.sub", "triage-agent"]],
+    kv: [["may_act.sub", "concierge-agent"]],
   },
   {
-    n: 3, kind: "actor-token", label: "triage-agent gets its own token", from: "bff", to: "idp", verdict: "ok", mock: true, traceparent: tp("00f067aa0ba902b3"),
-    request: { method: "POST", url: `${IDP}/token`, headers: { traceparent: tp("00f067aa0ba902b3") }, body: { grant_type: "client_credentials", client_id: "triage-agent", client_secret: "[write-only]" } },
+    n: 3, kind: "actor-token", label: "concierge-agent gets its own token", from: "bff", to: "idp", verdict: "ok", mock: true, traceparent: tp("00f067aa0ba902b3"),
+    request: { method: "POST", url: `${IDP}/token`, headers: { traceparent: tp("00f067aa0ba902b3") }, body: { grant_type: "client_credentials", client_id: "concierge-agent", client_secret: "[write-only]" } },
     response: { status: 200, headers: {}, body: { access_token: "[redacted]", token_type: "Bearer", expires_in: 300 } },
     title: "Agent token", narrative: "The agent gets a token of its own with client credentials, so the exchange has a real actor token.", fact: "agent has its own identity", spec: SPEC.actor,
   },
   {
     n: 4, kind: "token-exchange", label: "Token exchange (RFC 8693): user token + agent token", from: "bff", to: "idp", verdict: "ok", mock: true, traceparent: tp("00f067aa0ba902b4"),
-    note: 'act claim names the agent: {"sub":"triage-agent"}',
+    note: 'act claim names the agent: {"sub":"concierge-agent"}',
     request: { method: "POST", url: `${IDP}/token`, headers: { traceparent: tp("00f067aa0ba902b4") }, body: { grant_type: "urn:ietf:params:oauth:grant-type:token-exchange", subject_token: "[redacted]", actor_token: "[redacted]", audience: MCP, scope: "accounts:read" } },
     response: { status: 200, headers: {}, body: { access_token: "[redacted]", issued_token_type: "urn:ietf:params:oauth:token-type:access_token", token_type: "Bearer", expires_in: 300, scope: "accounts:read" } },
-    title: "Exchange", narrative: "The back end swaps the customer token for one that names triage-agent in act. The scope is cut to the one thing this request needs.", fact: "scope narrowed 4 → 1", spec: SPEC.exchange,
+    title: "Exchange", narrative: "The back end swaps the customer token for one that names concierge-agent in act. The scope is cut to the one thing this request needs.", fact: "scope narrowed 4 → 1", spec: SPEC.exchange,
     claimDiff: { before: USER, after: DELEGATED, changed: ["aud", "scope", "client_id", "act", "azp"] },
     kv: [["grant_type", "token-exchange"], ["subject_token_type", "access_token"], ["actor_token_type", "access_token"]],
   },
@@ -68,8 +68,8 @@ const gatewayOk = {
   title: "Gateway", narrative: "The back end sends the tool call to the gateway with the delegated token. The gateway runs its filter chain before the call goes further.", fact: "filter chain passed", spec: SPEC.gateway,
   stages: [
     { name: "Signature", result: "pass", note: "ES256, key from the mock JWKS" },
-    { name: "Audience", result: "pass", note: "mcp.appfire-platform.example" },
-    { name: "act present", result: "pass", note: "triage-agent" },
+    { name: "Audience", result: "pass", note: "mcp.fabrikam.example" },
+    { name: "act present", result: "pass", note: "concierge-agent" },
     { name: "Scope", result: "pass", note: "accounts:read covers the balance read" },
   ],
 };
@@ -79,10 +79,10 @@ export const UC1_RUN = [
   gatewayOk,
   {
     n: 6, kind: "authorize-decision", label: "Authorize decides on the call", from: "gateway", to: "authorize", verdict: "ok", mock: true, traceparent: tp("00f067aa0ba902b6"),
-    request: { method: "POST", url: "https://authorize.mock.example/decision", headers: { traceparent: tp("00f067aa0ba902b6") }, body: { subject: "alex.morgan", action: "get_account_balance", context: { act: { sub: "triage-agent" } } } },
+    request: { method: "POST", url: "https://authorize.mock.example/decision", headers: { traceparent: tp("00f067aa0ba902b6") }, body: { subject: "alex.morgan", action: "get_account_balance", context: { act: { sub: "concierge-agent" } } } },
     response: { status: 200, headers: {}, body: { decision: "PERMIT", reason: "owner reads own account" } },
     title: "Authorize", narrative: "The gateway asks the policy decision point. It permits: the customer reads their own account through a registered agent.", fact: "policy decided", spec: SPEC.authorize,
-    decision: { outcome: "PERMIT", by: "authorize policy", reasons: ["subject owns the account", "actor triage-agent is registered"] },
+    decision: { outcome: "PERMIT", by: "authorize policy", reasons: ["subject owns the account", "actor concierge-agent is registered"] },
   },
   {
     n: 7, kind: "tool-dispatched", label: "The MCP tool runs", from: "gateway", to: "mcp", verdict: "ok", mock: true, traceparent: tp("00f067aa0ba902b7"),
@@ -102,13 +102,13 @@ export const UC1_RUN = [
 // server failed to redact, to prove the screens mask it anyway.
 export const UC1_DENY_RUN = [
   ...head.slice(0, 3),
-  { ...head[3], fact: "act +triage-agent", claimDiff: { before: USER, after: { ...DELEGATED, scope: "openid" }, changed: ["aud", "scope", "client_id", "act", "azp"] }, kv: [["grant_type", "token-exchange"]] },
+  { ...head[3], fact: "act +concierge-agent", claimDiff: { before: USER, after: { ...DELEGATED, scope: "openid" }, changed: ["aud", "scope", "client_id", "act", "azp"] }, kv: [["grant_type", "token-exchange"]] },
   {
     ...gatewayOk, verdict: "deny", fact: "denied", narrative: "The gateway refuses the call: the token does not carry accounts:read.",
     response: { status: 403, headers: { "www-authenticate": 'Bearer error="insufficient_scope"' }, body: { error: "insufficient_scope" } },
     stages: [
       { name: "Signature", result: "pass", note: "ES256, key from the mock JWKS" },
-      { name: "Audience", result: "pass", note: "mcp.appfire-platform.example" },
+      { name: "Audience", result: "pass", note: "mcp.fabrikam.example" },
       { name: "Scope", result: "fail", note: "the token does not carry accounts:read" },
       { name: "Edge policy", result: "skip", note: "not reached" },
     ],

@@ -1,27 +1,26 @@
 import { useState } from "react";
+import CallLine from "./CallLine";
+import { callOf, recordedDetail } from "./calls";
 import { Tag } from "./Tag";
 import { actorOf, readPref, STAGE_STATE, txt, verdictState, verdictWord, withSkipped, writePref } from "./lanes";
-import { HttpMessage, KeyFacts, answeredByOf } from "../components/HttpMessage";
-import { Json } from "../components/TokenJson";
-import { ExchangeList } from "../components/ExchangeList";
-import { pairedCalls } from "../exchanges";
+import { Json, DecodedTokens } from "../components/JsonPane.jsx";
 import "./evidence.css";
 
 // One hop's full detail, ported from AI-DEMO2's StepDetailPanel and ordered claim before evidence: what happened, the
-// gateway filter chain, the decision, what changed, then the request and response. The RFC
+// gateway filter chain, the decision, what changed, then the raw (already redacted) request and response. The RFC
 // column (why, what the specification requires, the common failure) is behind the "RFC info" toggle, remembered.
-// LAB-LOCAL (owner, 2026-11-14), differs from shared/evidence: a coloured "key facts" row under the title, and the request and response are shown in
-// parts (start line, headers, body) through the shared Form | JSON pane (JsonPane, Rule 24) instead of one plain text block. Tokens are shown whole.
 const RFC_KEY = "cal.ev.rfcInfo";
 const ZOOM_KEY = "cal.ev.sdp.zoom";
 const Z_MIN = 80, Z_MAX = 160, Z_STEP = 10, Z_DEFAULT = 120;
 const NOISE = new Set(["iat", "nbf", "exp", "jti"]);
 
-const hasMsg = (m) => m !== undefined && m !== null && m !== "" && !(typeof m === "object" && Object.keys(m).length === 0);
+// What matters in a hop's request and response besides the defaults: the tool called, its arguments (the amount sits inside them) and the HTTP status.
+const HOP_HOT = ["tool", "arguments", "status"];
+// A hop that did not run records {}: nothing to show. Anything else goes through the shared JSON pane.
+const recorded = (r) => (r && typeof r === "object" ? Object.keys(r).length > 0 : Boolean(r));
 const isObj = (v) => v !== null && typeof v === "object";
-const cell = (v) => (v === undefined ? null : isObj(v) ? v : String(v));
-// A claim that is an object (act, cnf) goes through the JSON pane; anything else is text.
-const showCell = (v, label) => (v == null ? <span className="ev-muted">none</span> : isObj(v) ? <Json value={v} label={label} /> : txt(v));
+// A claim value in the diff: an object or array goes through the JSON pane (no toggle of its own: the page's Form | JSON choice applies), anything else is text.
+const shown = (v, label) => (v === undefined ? <span className="ev-muted">none</span> : isObj(v) ? <Json value={v} label={label} toggle={false} /> : txt(v === null ? "null" : String(v)));
 const decisionState = (o) => (/^permit/i.test(o) ? "ok" : /^deny/i.test(o) ? "bad" : "warn");
 
 function ClaimDiff({ diff }) {
@@ -36,12 +35,11 @@ function ClaimDiff({ diff }) {
         <tbody>
           {keys.map((k) => {
             const c = changed.has(k);
-            const b = cell(before[k]), a = cell(after[k]);
             return (
               <tr key={k} data-changed={c ? "true" : undefined}>
                 <td className="ev-mono">{txt(k)}{c && <span className="sdp__chg"> changed</span>}</td>
-                <td className="ev-mono">{showCell(b, `${k} before`)}</td>
-                <td className="ev-mono">{showCell(a, `${k} after`)}</td>
+                <td className="ev-mono">{shown(before[k], `${k} before`)}</td>
+                <td className="ev-mono">{shown(after[k], `${k} after`)}</td>
               </tr>
             );
           })}
@@ -73,7 +71,7 @@ function RfcColumn({ spec }) {
   );
 }
 
-export default function StepDetailPanel({ hops = [], selected = null, onSelect, onClose, headExtra = null }) {
+export default function StepDetailPanel({ hops = [], selected = null, onSelect, onClose, hot = HOP_HOT, JsonView = Json, onFullScreen, fullScreen = false, fullScreenRef }) {
   const [rfc, setRfc] = useState(() => readPref(RFC_KEY, (v) => v === "1" || v === "0", "1") === "1");
   const [zoom, setZoom] = useState(() => Number(readPref(ZOOM_KEY, (v) => { const n = Number(v); return n >= Z_MIN && n <= Z_MAX; }, Z_DEFAULT)));
   const toggleRfc = () => setRfc((on) => { writePref(RFC_KEY, on ? "0" : "1"); return !on; });
@@ -85,14 +83,13 @@ export default function StepDetailPanel({ hops = [], selected = null, onSelect, 
   const order = withSkipped(hops, h.verdict === "skip");
   const at = order.indexOf(h);
   const prev = order[at - 1], next = order[at + 1];
-  const from = actorOf(h.from, hops), to = actorOf(h.to, hops);
+  const from = actorOf(h.from), to = actorOf(h.to);
   const stages = Array.isArray(h.stages) ? h.stages : [];
   const stopAt = stages.findIndex((s) => s.result === "fail");
   const kv = Array.isArray(h.kv) ? h.kv : [];
   const diff = h.claimDiff && (h.claimDiff.before || h.claimDiff.after) ? h.claimDiff : null;
   const changed = Boolean(diff) || kv.length > 0;
   const d = h.decision;
-  const calls = pairedCalls(h);
 
   return (
     <section className="ev-root sdp" aria-label={`Step ${h.n} detail`} data-testid="step-detail" style={{ "--ev-scale": zoom / 100 }}
@@ -103,6 +100,7 @@ export default function StepDetailPanel({ hops = [], selected = null, onSelect, 
           <h3>{txt(h.title)}</h3>
           <span className="ev-muted">{from.label} → {to.label}</span>{" "}
           <Tag state={verdictState(h.verdict)} testId="sdp-status">{verdictWord(h.verdict)}</Tag>
+          {h.mock && <> <Tag state="info" title="Produced by this lab's mock engine">MOCK</Tag></>}
         </div>
         <span className="ev-spacer" />
         <span className="sq-grp" role="group" aria-label="Detail text size">
@@ -113,12 +111,11 @@ export default function StepDetailPanel({ hops = [], selected = null, onSelect, 
         <button type="button" aria-pressed={rfc} onClick={toggleRfc} data-testid="rfc-toggle">RFC info</button>
         <button type="button" aria-label="Previous step" disabled={!prev} onClick={() => prev && onSelect?.(prev.n)}>‹ Prev</button>
         <button type="button" aria-label="Next step" disabled={!next} onClick={() => next && onSelect?.(next.n)}>Next ›</button>
-        {headExtra}
+        {onFullScreen && <button ref={fullScreenRef} type="button" data-testid="detail-fullscreen" aria-label={fullScreen ? "Exit full screen details" : "Full screen details"} onClick={onFullScreen}>{fullScreen ? "Exit full screen" : "Full screen"}</button>}
         {onClose && <button type="button" aria-label="Close step detail" onClick={onClose}>×</button>}
       </div>
 
-      <KeyFacts hop={h} />
-
+      <CallLine hop={h} hops={hops} testId="step-call" />
       <div className="sdp__cols" data-rfc={rfc ? "on" : "off"}>
         <div className="sdp__col">
           <h4>What happened</h4>
@@ -158,19 +155,11 @@ export default function StepDetailPanel({ hops = [], selected = null, onSelect, 
         </div>
 
         <div className="sdp__col">
-          {calls ? (
-            <>
-              <h4>Calls ({calls.request.length})</h4>
-              <ExchangeList request={calls.request} response={calls.response} answeredBy={answeredByOf(h)} />
-            </>
-          ) : (
-            <>
-              <h4>Request</h4>
-              {hasMsg(h.request) ? <HttpMessage msg={h.request} label={`Step ${h.n} request`} /> : <p className="ev-muted">No request recorded.</p>}
-              <h4>Response</h4>
-              {hasMsg(h.response) ? <HttpMessage msg={h.response} label={`Step ${h.n} response`} /> : <p className="ev-muted">No response recorded.</p>}
-            </>
-          )}
+          <h4>Request</h4>
+          {recorded(h.request) ? <JsonView value={recordedDetail(h.request)} label={`Step ${h.n} request`} hot={hot} /> : callOf(h, hops).answer ? <JsonView value={recordedDetail(callOf(h, hops).hop.request)} label={`Step ${h.n} answered request`} hot={hot} /> : <p className="ev-muted">{h.request && typeof h.request === "object" && !Array.isArray(h.request) && !Object.keys(h.request).length ? "No recorded request." : "No request recorded."}</p>}
+          <h4>Response</h4>
+          {recorded(h.response) ? <JsonView value={recordedDetail(h.response)} label={`Step ${h.n} response`} hot={hot} decode={false} /> : <p className="ev-muted">No response recorded.</p>}
+          <DecodedTokens value={recordedDetail([h.request, h.response])} label={`Step ${h.n}`} />
           {h.traceparent && <p className="ev-muted">traceparent <span className="ev-mono">{txt(h.traceparent)}</span></p>}
         </div>
 
