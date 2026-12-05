@@ -47,7 +47,7 @@ const boot = async (rb) => {
   await waitFor(() => expect(screen.getByTestId("mode").getAttribute("data-mode")).toBe("live"));
   return u;
 };
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); forgetWorkspace(); try { window.localStorage.clear(); window.sessionStorage.clear(); } catch { /* ignore */ } });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); forgetWorkspace(); try { window.localStorage.clear(); window.sessionStorage.clear(); window.sessionStorage.setItem("aag-mode-seen-mock", "1"); window.sessionStorage.setItem("aag-mode-seen-real", "1"); } catch { /* ignore */ } });
 
 describe("the sequence updates in real time while a run streams", () => {
   test("hops land one at a time and the finished run replaces them once, with no duplicates", async () => {

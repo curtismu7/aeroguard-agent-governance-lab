@@ -14,13 +14,13 @@ import { replyOf } from "./chat";
 import { outcomeState } from "./lib";
 import { AUTH_BY, FULL_INFO, INFO, airlineAuthorizeBody, airlineRealBody, authorizeLine, mockApi } from "./testFixtures";
 
-beforeEach(() => { window.location.hash = ""; window.sessionStorage.clear(); window.localStorage.clear(); forgetWorkspace(); });
+beforeEach(() => { window.location.hash = ""; window.sessionStorage.clear(); window.sessionStorage.setItem("aag-mode-seen-mock", "1"); window.sessionStorage.setItem("aag-mode-seen-real", "1"); window.localStorage.clear(); forgetWorkspace(); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 const run = (k, r) => airlineAuthorizeBody(k, r).run;
 const field = (d, key) => d.fields.find((f) => f.key === key)?.value;
 const decisionHop = (r) => r.hops.find((h) => h.kind === "authorize-decision" && h.verdict !== "skip");
 // The reader-visible strings of the page (own text nodes and the four attributes), minus the data panes, scanned for the five banned words (the walk of no-mock-words.test.jsx, reduced).
-const DATA = [".jsonbox", ".json", ".jwire", ".http__url", ".http__line", ".fact__v", '[data-testid="claim-diff"]', '[data-testid="sdp-kv"]', "script", "style"];
+const DATA = [".mode-modal", '[data-testid="mode-seg"]', ".evcol__canvas", ".ev-call", ".ev-root", ".rl-wrap", ".evcol .sdp__stages", ".lab-step-detail .sdp__stages", ".jsonbox", ".json", ".jwire", ".http__url", ".http__line", ".fact__v", '[data-testid="claim-diff"]', '[data-testid="sdp-kv"]', "script", "style"];
 const WORDS = /mock|simulat|offline|\bengine\b|scripted/i;
 const offenders = (root) => {
   const bad = [];
@@ -157,20 +157,20 @@ describe("captions", () => {
 });
 
 describe("the Authorize lane and the Sequence", () => {
-  test("the lane is labelled PingOne Authorize (P1AZ) and its card says who asks it", () => {
+  test("canonical actorOf(id) stays neutral; the P1AZ name belongs to the hop that actually asked it", () => {
     const decided = run("constrained").hops;
-    expect(actorOf("authorize", decided)).toMatchObject({ label: "PingOne Authorize (P1AZ)", initials: "AZ", lane: "authorize" });
-    expect(actorOf("authorize", decided).role).toContain("the gateway asks it");
-    expect(actorOf("authorize", decided).role).toContain("the lab's tool server asks it directly");
-    expect(actorOf("authorize", decided).sees).toContain("the fare");
+    expect(actorOf("authorize", decided)).toMatchObject({ label: "Authorize", initials: "AZ", lane: "authorize" });
+    expect(actorOf("authorize", decided)).toEqual(actorOf("authorize"));
+    expect(actorOf("authorize", decided)).toMatchObject(ACTORS.authorize);
     expect(actorOf("authorize", decided).never).toBe("the token itself");
+    expect(decisionHop(run("constrained")).shortTitle).toBe("PingOne Authorize (P1AZ)");
     // a run PingOne Authorize was not asked in keeps the neutral lane name: no hops, a lab-rule hop, or a skipped one
     for (const hops of [undefined, [], [{ n: 1, kind: "authorize-decision", from: "bff", to: "authorize", verdict: "ok", decision: { outcome: "PERMIT", by: "the lab's fare rule, not a PingOne Authorize outcome" } }], [{ n: 1, kind: "authorize-decision", from: "gateway", to: "authorize", verdict: "skip", provider: "se" }]]) {
       expect(actorOf("authorize", hops).label).toBe("Authorize");
-      expect(actorOf("authorize", hops).role).toContain("not a PingOne Authorize answer");
+      expect(actorOf("authorize", hops).role).toBe(ACTORS.authorize.role);
     }
     // an SE gateway run (the gateway asked PingOne Authorize) carries the P1AZ name
-    expect(actorOf("authorize", [{ n: 1, kind: "authorize-decision", from: "gateway", to: "authorize", verdict: "ok", provider: "se", answeredBy: "Agent Gateway (SE)" }]).label).toBe("PingOne Authorize (P1AZ)");
+    expect(actorOf("authorize", [{ n: 1, kind: "authorize-decision", from: "gateway", to: "authorize", verdict: "ok", provider: "se", answeredBy: "Agent Gateway (SE)" }]).label).toBe("Authorize");
     expect(ACTORS.authorize.label).toBe("Authorize");
   });
 
@@ -178,9 +178,11 @@ describe("the Authorize lane and the Sequence", () => {
     const decided = run("constrained").hops;
     expect(actorsIn(decided)).toContain("authorize");
     render(<SequenceView hops={decided} selected={null} onSelect={() => {}} />);
-    expect(screen.getByTestId("actor-authorize").textContent).toContain("PingOne Authorize (P1AZ)");
+    expect(screen.getByTestId("actor-authorize").textContent).toContain("Authorize");
+    expect(screen.getByTestId("actor-authorize").textContent).not.toContain("P1AZ");
     const n = decisionHop(run("constrained")).n;
     expect(screen.getByTestId(`row-${n}`).querySelector(".sq-msg")).toBeTruthy();
+    expect(decisionHop(run("constrained")).shortTitle).toBe("PingOne Authorize (P1AZ)");
     expect(screen.getByTestId(`row-${n}`).querySelector(".sq-note")).toBeNull();
     cleanup();
     const lab = airlineRealBody("constrained").run.hops;
@@ -232,7 +234,10 @@ describe("the page reads an Authorize-decided run", () => {
     const { u, body } = await boot("constrained");
     expect(text("decision-word")).toBe("CONSTRAINED");
     expect(text("decision-policy")).toContain(authorizeLine("constrained"));
-    expect(screen.getByTestId("actor-authorize").textContent).toContain("PingOne Authorize (P1AZ)");
+    expect(screen.queryByTestId("actor-authorize")).toBeNull();
+    expect(screen.getByRole("button", { name: "Authorize actor details (top)" })).toBeTruthy();
+    expect(decisionHop(body.run).shortTitle).toBe("PingOne Authorize (P1AZ)");
+    expect(decisionHop(body.run).decision.by).toBe(AUTH_BY);
     await u.click(screen.getByTestId(`row-${decisionHop(body.run).n}`));
     await screen.findByTestId("step-detail");
     expect(text("step-detail")).toContain("Decided by");

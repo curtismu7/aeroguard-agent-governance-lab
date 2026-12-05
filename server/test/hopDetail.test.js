@@ -139,3 +139,6 @@ test('a skip hop (listed, did not run) validates with no request or response and
   assert.deepEqual(validateHop(bare, catalog), []);
   assert.deepEqual(bare.request, {}); assert.deepEqual(bare.response, {});
 });
+
+// The canonical evidence suite covers its new verdict words. Keep the other lab's
+// privilege-gateway-client catalog checks out of this lab's subset of the package.

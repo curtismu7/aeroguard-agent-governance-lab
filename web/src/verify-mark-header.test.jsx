@@ -4,8 +4,9 @@ import App from "./App";
 import { forgetWorkspace } from "./workspace";
 import { mockApi } from "./testFixtures";
 
-// The header shows this lab's own Verified / In progress mark, read from the same /api/shelf call the Shelf link makes (through the lab-proxy that
-// call reaches the shelf, whose payload lists every demo with its mark). The lab's own /api/shelf has only { shelfUrl }, so there is no mark then.
+// The header shows this lab's own Verified / In progress mark from /api/shelf (through the lab-proxy that
+// call reaches the shelf, whose payload lists every demo with its mark). The canonical Shelf link instead uses
+// the URL already returned by /api/info, so it neither duplicates that fetch nor mounts a second link component.
 const mark = (status, label, extra = {}) => ({ status, label, note: "", updatedAt: "2026-11-15", source: "shipped", ...extra });
 const boot = async (shelf) => {
   const api = mockApi();
@@ -15,7 +16,7 @@ const boot = async (shelf) => {
   return within(await screen.findByTestId("top-menu"));
 };
 
-beforeEach(() => { window.location.hash = ""; window.sessionStorage.clear(); window.localStorage.clear(); forgetWorkspace(); });
+beforeEach(() => { window.location.hash = ""; window.sessionStorage.clear(); window.sessionStorage.setItem("aag-mode-seen-mock", "1"); window.sessionStorage.setItem("aag-mode-seen-real", "1"); window.localStorage.clear(); forgetWorkspace(); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe("verification mark in the header", () => {
@@ -37,13 +38,14 @@ describe("verification mark in the header", () => {
     }
   });
 
-  test("sends the workspace header on its shelf call, as the Shelf link does (two calls: the link's and the badge's)", async () => {
+  test("sends the workspace header on the badge's one shelf call; the canonical Shelf link uses /api/info", async () => {
     const seen = [];
-    const api = mockApi();
-    vi.stubGlobal("fetch", (url, opts) => { if (String(url) === "/api/shelf") { seen.push(opts?.headers || {}); return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ shelfUrl: null }) }); } return api(url, opts); });
+    const api = mockApi({ info: { shelfUrl: "http://shelf.example" } });
+    vi.stubGlobal("fetch", (url, opts) => { if (String(url) === "/api/shelf") { seen.push(opts?.headers || {}); return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ shelfUrl: "http://shelf.example" }) }); } return api(url, opts); });
     render(<App />);
-    await screen.findByRole("tablist");
-    await vi.waitFor(() => expect(seen.length).toBe(2));
+    expect(await screen.findByTestId("shelf-link")).toHaveAttribute("href", "http://shelf.example");
+    await vi.waitFor(() => expect(seen.length).toBe(1));
     for (const h of seen) expect(h["x-workspace"]).toMatch(/^w-[0-9a-f]{16}$/);
+    expect(document.querySelectorAll('a[href="http://shelf.example"]')).toHaveLength(1);
   });
 });

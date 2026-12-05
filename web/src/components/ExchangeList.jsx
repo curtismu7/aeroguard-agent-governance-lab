@@ -64,7 +64,7 @@ function Detail({ e, tokOpen, onTok }) {
         {e.items.length > 0 && <div className="xch__kv"><span className="xch__muted">{e.items.length > 3 ? "Listed" : "Items"}</span><span className="xch__items">{e.items.map((i) => <span key={i} className="xch__chip xch__mono">{visible(i)}</span>)}</span></div>}
         <details className="xch__more" open>
           <summary>Raw JSON</summary>
-          <Json value={e.raw} label={`Call ${e.n} raw`} hot={HOT_CALL} />
+          <Json value={e.raw} label={`Call ${e.n} raw`} hot={HOT_CALL} decode={false} />
         </details>
       </div>
     </div>

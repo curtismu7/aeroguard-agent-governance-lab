@@ -5,12 +5,15 @@
    sidebar | agent | evidence sit side by side from a ~1090px viewport up (1100, 1280, 1440, 1600 all fit) and stack below that; one column on phones. The gateway-trace .gw-io pane collapses at 900px per the 2200px frame rule. */
 
 /* ===== shell bar (UI patterns 1): dark in both themes, Ping Red gradient rule, pill nav ===== */
-.shell-bar { position: sticky; top: 0; z-index: 40; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 0 -16px; padding: 10px 16px; background: var(--box-dark); color: var(--on-box); border-bottom: 3px solid transparent; border-image: var(--accent-gradient) 1; box-shadow: 0 2px 8px var(--shadow-ink); }
-.shell-brand  { display: inline-flex; align-items: center; gap: 10px; min-width: 0; max-width: 44%; }
+.shell-bar { position: sticky; top: 0; z-index: 40; display: flex; flex-wrap: nowrap; align-items: center; gap: 8px 10px; margin: 0 -16px; padding: 9px 16px; background: var(--box-dark); color: var(--on-box); border-bottom: 3px solid transparent; border-image: var(--accent-gradient) 1; box-shadow: 0 2px 8px var(--shadow-ink); }
+.shell-brand  { display: inline-flex; align-items: center; gap: 10px; min-width: 0; flex: 0 1 auto; }
+.shell-name { white-space: nowrap; }
+.shell-lab-tools { display: inline-flex; align-items: center; gap: 6px; }
 .shell-logo { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 4px; background: var(--accent-gradient); color: var(--on-accent); font-weight: 800; font-size: 13px; }
 .shell-name { margin: 0; font-size: 16px; color: var(--on-box); }
-.shell-nav { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; overflow-x: auto; }
-.shell-nav__list { display: flex; flex-wrap: wrap; gap: 6px; }
+.shell-nav { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; }
+.shell-nav__list { display: flex; flex: 1 1 0; flex-wrap: nowrap; min-width: 0; gap: 6px; overflow-x: auto; contain: paint; }
+.shell-nav__list > *, .shell-more { flex-shrink: 0; }
 .shell-nav__list button { border-radius: 999px; min-height: 34px; padding: 4px 9px; }
 .shell-bar button, .shell-bar select { font-size: 13px; }
 /* one menu for the extra pages, as wide as its longest label (at most "Consent and step-up"), so the selected page reads whole */
@@ -18,20 +21,74 @@
 .shell-more select[data-current="true"] { border-style: solid; font-weight: 700; }
 .shell-right { display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; margin-left: auto; }
 .shell-right button { min-height: 34px; padding: 4px 8px; }
-/* The vendored TopMenu centers its Sign in / Signed in slot on the bar's top line (position: absolute). When it shows, the bar reserves that line so the slot never covers the nav tabs. */
-.shell-bar:has(.top-menu__signin-slot) { padding-top: 46px; }
+.shell-bar .top-menu__signin { white-space: nowrap; }
+.shell-bar > .top-menu { flex: 1 1 0; min-width: 0; padding-left: 0; }
+.top-menu .top-menu__row { display: flex; flex: 1 1 0; flex-wrap: nowrap; min-width: 0; gap: 6px; overflow: hidden; }
+.top-menu__row > :not(.shell-nav) { flex-shrink: 0; }
+.top-menu__row > .shell-nav { flex: 1 1 0; width: 0; contain: paint; }
+/* Use the standard's squeeze contract through 1280px; all labels remain accessible. */
+@media (min-width: 900px) {
+  .shell-bar { container-type: inline-size; }
+  @container shell (max-width: 1280px) {
+    .shell-bar .tbtn--squeeze { padding-inline: 9px; }
+    .shell-bar .tbtn--squeeze .tbtn__label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  }
+}
+.shell-bar .top-menu__extra { flex: none; }
+.shell-bar .top-menu__extra .verify-mark { min-height: 24px; }
+.shell-bar .top-menu__signin-slot { position: static; }
+.shell-bar .top-menu__signin-slot { flex: 0 1 auto; min-width: 0; max-width: 12rem; flex-wrap: wrap; }
+.shell-bar .top-menu__signin-slot strong { min-width: 0; overflow-wrap: anywhere; }
+/* The phone Menu sheet is positioned below the bar; shared boundaries keep the header one row. */
+.shell-bar .shell-brand { flex: 0 1 14rem; overflow: hidden; }
+.shell-bar .shell-name { overflow: hidden; text-overflow: ellipsis; }
+.lab-evidence-slot { flex: 999 1 360px; min-width: 0; max-width: 100%; }
+/* The pinned agent owns its scroll, dock and viewport height. Do not combine it with the old tall sticky column. */
+.work > .agentcol { height: auto; position: sticky; max-height: calc(100dvh - 2 * var(--s-4)); }
+.agentcol__compose { position: static; }
+.lab-evidence-slot > .evcol { height: auto; }
+/* Narrow evidence tables wrap their origin/outcome words instead of crossing the page edge. */
+.lab-evidence .ro-table .ro-chip { white-space: normal; overflow-wrap: anywhere; }
+/* The evidence itself scrolls in its own canvas and scrollable widgets, never the document. */
+.lab-evidence-slot { overflow-x: hidden; }
+.lab-evidence .evcol__canvas, .lab-evidence .reel-vertical, .lab-evidence .reel-main { min-width: 0; overflow-x: auto; }
+.evcol__canvas > .sq-scroll { min-width: 0; overflow-x: auto; }
+@media (min-width: 900px) {
+  .work { flex-wrap: nowrap; }
+  /* The pinned agent column keeps its clamp(380px, 30vw, 470px) flex basis. */
+  .lab-evidence-slot { flex: 999 1 360px; }
+}
+.lab-step-detail__actions { display: flex; justify-content: flex-end; margin-bottom: 4px; }
+/* Sign in shares the normal row; never reserve a second header row for it. */
 .shell-bar .shell-theme { color: var(--on-box); }
 .shell-bar .top-menu__ctl { color: var(--on-box); }
 .statusline { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0; }
 .statusline .notice { flex-basis: 100%; margin: 0; }
 .spacer { flex: 1 1 auto; }
 .kicker { margin: 10px 0 4px; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+/* TopMenu repeats its children in the phone sheet. Keep only the sheet's copy visible below
+   600px; the lab's post-shared flex rule must not put the second tab bar back in the header. */
+@container shell (max-width: 600px) {
+  .top-menu__row > .shell-nav { display: none; }
+  .shell-bar .sheet .shell-nav { display: flex; flex: 1 1 100%; flex-wrap: wrap; overflow: visible; }
+  .shell-bar .sheet .shell-nav__list { flex-wrap: wrap; }
+  .shell-bar .sheet .shell-lab-tools { flex: 1 1 100%; justify-content: space-between; }
+  .shell-bar > .shell-brand { max-width: calc(100% - 52px); }
+  .shell-bar > .top-menu { flex: 0 0 auto; }
+  .top-menu__row > .hide-sm,
+  .top-menu__row > .top-menu__extra,
+  .top-menu__row > .shell-lab-tools { display: none; }
+  .shell-bar .sheet .shell-lab-tools { display: flex; }
+  .shell-bar > .top-menu { max-width: calc(100% - 46px); }
+  .shell-bar { flex-wrap: nowrap; min-height: 64px; }
+  .shell-brand { overflow: hidden; }
+  .shell-name { text-overflow: ellipsis; overflow: hidden; }
+}
 @media (max-width: 600px) {
-  .shell-nav { order: 3; flex-basis: 100%; }
   .shell-right { gap: 4px; }
   .shell-right button, .shell-nav__list button { padding: 4px 8px; font-size: 13px; }
   .shell-bar { gap: 6px 12px; padding: 8px 16px; }
-  .statusline .chip { display: none; } /* the shell badge already names the mode on a phone */
+  .statusline .chip { display: none; }
 }
 
 /* ===== segmented control ===== */

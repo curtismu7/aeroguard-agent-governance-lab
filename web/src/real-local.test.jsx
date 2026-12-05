@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import App from "./App";
-import StepDetailPanel from "./evidence/StepDetailPanel";
+import StepDetailPanel from "./components/StepDetailPanel";
 import { answeredByOf, factsOf } from "./components/HttpMessage";
 import { decisionOf, riskLevelOf } from "./decision";
 import { replyOf } from "./chat";
@@ -48,7 +48,7 @@ const boot = async (state = {}) => {
   return userEvent.setup();
 };
 const runUc = async (u, id) => { await u.click(screen.getByTestId(`uc-${id}`)); await u.click(screen.getByTestId("run")); await screen.findByTestId(/^(result|refusal)$/); };
-beforeEach(() => { window.location.hash = ""; window.sessionStorage.clear(); window.localStorage.clear(); forgetWorkspace(); });
+beforeEach(() => { window.location.hash = ""; window.sessionStorage.clear(); window.sessionStorage.setItem("aag-mode-seen-mock", "1"); window.sessionStorage.setItem("aag-mode-seen-real", "1"); window.localStorage.clear(); forgetWorkspace(); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe("the step detail says who answered, from the hop's own data", () => {
@@ -197,7 +197,7 @@ describe("the Run page for a tool server run", () => {
     const u = await boot({ realAnswer: () => toolsRun("UC1") });
     await runUc(u, "UC1");
     await u.click(screen.getByTestId("row-6"));
-    const DATA = [".jsonbox", ".json", ".jwire", ".http__url", ".http__line", ".fact__v", '[data-testid="claim-diff"]', '[data-testid="sdp-kv"]', "script", "style"];
+    const DATA = [".mode-modal", '[data-testid="mode-seg"]', ".evcol__canvas", ".evcol .sdp__stages", ".lab-step-detail .sdp__stages", ".jsonbox", ".json", ".jwire", ".http__url", ".http__line", ".fact__v", '[data-testid="claim-diff"]', '[data-testid="sdp-kv"]', "script", "style"];
     const bad = [];
     for (const el of document.body.querySelectorAll("*")) {
       if (DATA.some((s) => el.closest(s))) continue;

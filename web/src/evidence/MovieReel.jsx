@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import CallLine from "./CallLine";
 import { actorOf, laneVar, readPref, stepKey, txt, verdictWord, withSkipped, writePref } from "./lanes";
 import "./evidence.css";
 
@@ -72,7 +73,7 @@ export default function MovieReel({ hops = [], selected = null, onSelect }) {
       <ol className="rl" data-density={density} aria-label="Movie reel, click a frame">
         {shown.map((h) => {
           const on = h.n === selected;
-          const lane = actorOf(h.to, hops);
+          const lane = actorOf(h.to);
           return (
             <li key={h.n}>
               <button type="button" className="rl-f" ref={(el) => { frames.current[h.n] = el; }} style={{ "--lane": laneVar(h.to) }}
@@ -82,9 +83,11 @@ export default function MovieReel({ hops = [], selected = null, onSelect }) {
                 <span className="rl-f__n">{h.n}</span>
                 <span className="rl-f__l">{lane.label}</span>
                 <b className="rl-f__t">{txt(h.title)}</b>
+                {h.narrative && <span className="rl-f__narrative">{txt(h.narrative)}</span>}
                 {density === "detailed" && h.fact && <span className="rl-f__fact">{txt(h.fact)}</span>}
                 <span className="rl-f__st">{verdictWord(h.verdict)}</span>
               </button>
+              <div className="rl-f__call"><CallLine hop={h} hops={hops} compact testId={`reel-call-${h.n}`} /></div>
             </li>
           );
         })}

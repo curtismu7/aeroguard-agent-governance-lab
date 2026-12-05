@@ -230,7 +230,7 @@ describe("the phone after an approval on an airline hold", () => {
 });
 
 describe("a resumed vertical the server no longer has falls back to the default", () => {
-  beforeEach(() => { window.location.hash = ""; window.sessionStorage.clear(); window.localStorage.clear(); forgetWorkspace(); });
+  beforeEach(() => { window.location.hash = ""; window.sessionStorage.clear(); window.sessionStorage.setItem("aag-mode-seen-mock", "1"); window.sessionStorage.setItem("aag-mode-seen-real", "1"); window.localStorage.clear(); forgetWorkspace(); });
   afterEach(() => { cleanup(); vi.unstubAllGlobals(); window.history.replaceState(null, "", "/"); });
   // 'airline' is the airline pack's own id before 2026-12-05 (now "airlines"): a tab saved then opens the airline pack again, with no error.
   test("a stale id ('airline') loads the default pack and shows no error", async () => {
@@ -259,7 +259,7 @@ describe("a resumed vertical the server no longer has falls back to the default"
 });
 
 describe("the Human approval page opens only for an airline run that held", () => {
-  beforeEach(() => { window.location.hash = ""; window.sessionStorage.clear(); window.localStorage.clear(); forgetWorkspace(); });
+  beforeEach(() => { window.location.hash = ""; window.sessionStorage.clear(); window.sessionStorage.setItem("aag-mode-seen-mock", "1"); window.sessionStorage.setItem("aag-mode-seen-real", "1"); window.localStorage.clear(); forgetWorkspace(); });
   afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
   const answer = (over) => () => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(runBody("UC7", over)) });
   const open = async (over) => {

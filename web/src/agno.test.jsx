@@ -78,18 +78,18 @@ const onlyReply = (turn) => {
   expect(within(turn).getAllByTestId("turn-reply")).toHaveLength(1);
 };
 
-beforeEach(() => { window.location.hash = ""; window.sessionStorage.clear(); window.localStorage.clear(); forgetWorkspace(); document.documentElement.removeAttribute("data-theme"); });
+beforeEach(() => { window.location.hash = ""; window.sessionStorage.clear(); window.sessionStorage.setItem("aag-mode-seen-mock", "1"); window.sessionStorage.setItem("aag-mode-seen-real", "1"); window.localStorage.clear(); forgetWorkspace(); document.documentElement.removeAttribute("data-theme"); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); window.history.replaceState(null, "", "/"); });
 
 describe("Agno layout: setup sidebar, agent column, evidence column", () => {
-  test("the shell bar holds the app name, the pill nav, Quick Config, Reset, Presenter and the theme (no Mock | Real control); the banner comes right after it", async () => {
+  test("the shell bar holds the app name, shared nav, Quick Config, Reset, Present, View and Mock | Real; no old banner", async () => {
     await boot();
     const bar = document.querySelector(".shell-bar");
     expect(within(bar).getByRole("heading", { level: 1 }).textContent).toBe(LAB_TITLE);
-    for (const id of ["nav", "top-menu", "qc-open", "reset", "presenter", "theme-select"]) expect(within(bar).getByTestId(id)).toBeTruthy();
-    expect(bar.nextElementSibling).toBe(screen.getByTestId("banner"));
-    expect(screen.getByTestId("banner").getAttribute("role")).toBe("note");
-    expect(within(bar).getByTestId("mode-select")).toBeTruthy(); // the Mock | Real toggle (owner 2026-11-29)
+    for (const id of ["nav", "top-menu", "qc-open", "reset", "presenter", "view-menu", "mode-seg"]) expect(within(bar).getByTestId(id)).toBeTruthy();
+    expect(bar.nextElementSibling).toHaveClass("statusline");
+    expect(screen.queryByTestId("banner")).toBeNull();
+    expect(bar.querySelector(".top-menu__row > .shell-nav")).not.toBeNull();
   });
 
   test("the sidebar has New chat, the gateway line, One agent | Several, agent, brain (llama.cpp off when not configured), vertical, the use cases with route tags, and sessions", async () => {

@@ -35,7 +35,7 @@ const boot = async (state) => {
 };
 const runIt = async (u) => { await u.click(screen.getByTestId("uc-UC1")); await u.click(await screen.findByTestId("run")); await screen.findByTestId(/^(result|refusal)$/); };
 
-beforeEach(() => { window.location.hash = ""; window.sessionStorage.clear(); window.localStorage.clear(); forgetWorkspace(); });
+beforeEach(() => { window.location.hash = ""; window.sessionStorage.clear(); window.sessionStorage.setItem("aag-mode-seen-mock", "1"); window.sessionStorage.setItem("aag-mode-seen-real", "1"); window.localStorage.clear(); forgetWorkspace(); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe("What Privilege did on the Run page", () => {
@@ -45,7 +45,7 @@ describe("What Privilege did on the Run page", () => {
     expect(screen.queryByTestId("gateway-trace")).toBeNull();
     await runIt(u);
     const panel = await screen.findByTestId("gateway-trace");
-    expect(within(panel).getByRole("heading", { name: "What Privilege did" })).toBeTruthy();
+    expect(within(panel).getByRole("heading", { name: "What the agent gateway did" })).toBeTruthy();
     expect(screen.getByTestId("gateway-trace-basis").textContent).toBe("These decisions were computed by the lab's own gateway steps, in the order a gateway runs them.");
     const ex = within(panel).getByTestId("trace-4");
     expect(ex.textContent).toMatch(/Gateway check: tools\/call get_account_balance/);

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState, lazy, Suspense} from "react";
+import React, { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, lazy, Suspense } from "react";
 import UseCasePicker from "./components/UseCasePicker";
 import RunPanel from "./components/RunPanel";
 import RunObs, { headOf } from "./components/RunObs.jsx";
@@ -9,7 +9,6 @@ import TalkTrack from "./components/TalkTrack";
 import { casesFor } from "./demoCases";
 import AgentRunLayout from "./agent-run/AgentRunLayout.jsx";
 import SharedAgentColumn from "./agent-run/AgentColumn.jsx";
-import SharedEvidenceColumn from "./agent-run/EvidenceColumn.jsx";
 import useRevealedHops from "./agent-run/useRevealedHops.js";
 import { nowOf } from "./agent-run/nowLine.js";
 import { governanceOf } from "./agent-run/governance.js";
@@ -21,7 +20,7 @@ import { SET_KEY, activeSet, promptsInSet, savedSet } from "./demoSet";
 import SetupSidebar, { VerticalSelect } from "./components/SetupSidebar";
 import Rail from "./rail/Rail";
 import { getJson, postJson, postJsonStream, resetWorkspace } from "./api";
-import { BANNER_HOSTED, BANNER_LOCAL, DEFAULT_VERTICAL, EXTRAS, LAB_TITLE, OWN_TOOL_VERTICALS, focusHop, holdWords, newTraceparent, notRunText, pickFullPack, ranCount, setUseCaseTitles, titleOfUc } from "./lib";
+import { DEFAULT_VERTICAL, EXTRAS, LAB_TITLE, OWN_TOOL_VERTICALS, focusHop, holdWords, newTraceparent, notRunText, pickFullPack, ranCount, setUseCaseTitles, titleOfUc } from "./lib";
 import { matchPrompt, pickStands, reasoningOf } from "./chat";
 import { isHandoff } from "./handoff";
 const opensApp = (p) => p.route === "Hand off";
@@ -33,7 +32,7 @@ import { FARE_PHONE_APPROVED } from "./fare";
 import { chooseTab, cleanConfig, DIAGRAMS, loadConfig, saveConfig, setView, VIEWS } from "./quickConfig";
 import { workspaceId } from "./workspace";
 import { loadResume, saveResume, takeReturn } from "./resume";
-import ShelfLink from "./components/ShelfLink.jsx";
+import "./top-menu/top-menu.css";
 import VerifyMark from "./components/VerifyMark.jsx";
 import DemoGuide from "./components/DemoGuide";
 import AgendaSteps from "./components/AgendaSteps";
@@ -43,7 +42,7 @@ import Turn from "./components/Turn";
 import DecisionCard from "./components/DecisionCard";
 import PrivilegePanel from "./components/PrivilegePanel";
 import TokenView from "./components/TokenView";
-import Json from "./components/JsonPane";
+import Json from "./components/TokenJson.jsx";
 import HopCaption from "./components/HopCaption";
 import Working from "./components/Working";
 import { GoDeeper } from "./components/HandoffCard";
@@ -53,6 +52,7 @@ import MockPhone from "./components/MockPhone";
 import SignInDialog from "./components/SignInDialog";
 import TopMenu, { applyFontSize } from "./top-menu/TopMenu.jsx";
 import StoryToggle, { storyKey } from "./story/StoryToggle.jsx";
+import ModeModal from "./mode-modal/ModeModal.jsx";
 // Story mode is loaded only when the viewer switches it on, so the page in Demo mode does not pay for it.
 const StoryRoot = lazy(() => import("./StoryRoot.jsx"));
 // If the Story chunk cannot load (a stale file name, the network) the shell bar must survive: Demo mode is never taken down by Story.
@@ -93,6 +93,35 @@ const viewFromHash = () => window.location.hash.replace("#", "");
 // allowed or narrowed has nothing held to show).
 const askedAPerson = (run) => (run.hops || []).some((h) => ["step-up", "tool-held", "ciba-authorize"].includes(h.kind) && h.verdict !== "skip");
 const resultKey = (id, vertical, persona, mode) => `${id}|${vertical}|${persona}|${mode}`;
+export const MODE_LINES = {
+  mock: "Mock: the lab simulates the run. The back-end platform, HIVE, is represented and never called. Thresholds, personas and amounts are the lab's own (lab-invented); the use cases come from the AI-DEMO2 catalog.",
+  real: "Real: the configured PingOne and other configured hosts may answer. HIVE is represented and never called; many use cases still run lab-invented steps, thresholds, personas and amounts in the lab.",
+  hosted: "Mock (hosted copy): HIVE is represented and never called, thresholds, personas and amounts are lab-invented, and no tenant or live system is reached.",
+};
+
+export function AgentNav({ current, extraKey, extraNav, onSelect }) {
+  const generated = useId().replace(/[^a-zA-Z0-9]/g, "");
+  const navRef = useRef(null);
+  // Before the sheet parent is detected, each copy has its generated id; afterwards the desktop's public
+  // aria-labelledby stays `tab-*` and the phone copy keeps its unique prefix. No duplicate ids on first render.
+  const [phone, setPhone] = useState(null);
+  useLayoutEffect(() => { setPhone(Boolean(navRef.current?.closest(".sheet"))); }, []);
+  const id = phone === null ? `initial-tab-${generated}` : phone ? `phone-tab-${generated}` : "tab";
+  const keyNav = (e, i) => {
+    const forward = e.key === "ArrowDown" || e.key === "ArrowRight";
+    if (!forward && e.key !== "ArrowUp" && e.key !== "ArrowLeft") return;
+    e.preventDefault();
+    const next = BASE_NAV[(i + (forward ? 1 : BASE_NAV.length - 1)) % BASE_NAV.length];
+    onSelect(next.id);
+    e.currentTarget.closest(".shell-nav__list")?.querySelector(`[data-nav="${next.id}"]`)?.focus();
+  };
+  return <nav ref={navRef} className="shell-nav" aria-label="Agent areas">
+    <div role="tablist" aria-orientation="horizontal" className="shell-nav__list" data-testid="nav">
+      {BASE_NAV.map((n, i) => <button key={n.id} id={`${id}-${n.id}`} data-nav={n.id} role="tab" type="button" aria-selected={current === n.id} aria-controls={current === n.id ? "agent-tabpanel" : undefined} tabIndex={current === n.id || (extraKey && i === 0) ? 0 : -1} onClick={() => onSelect(n.id)} onKeyDown={(e) => keyNav(e, i)} data-testid={`nav-${n.id}`}>{n.label}</button>)}
+    </div>
+    {extraNav.length > 0 && <label className="shell-more"><span className="sr-only">More pages</span><select id={`${id}-more`} value={extraKey ? current : ""} aria-controls={extraKey ? "agent-tabpanel" : undefined} onChange={(e) => { if (e.target.value) onSelect(e.target.value); }} data-testid="nav-more"><option value="">More ({extraNav.length})</option>{extraNav.map((n) => <option key={n.id} value={n.id} data-testid={`nav-${n.id}`}>{n.label}</option>)}</select></label>}
+  </nav>;
+}
 
 export default function App() {
   // Resume (sessionStorage per workspace, ids and shown text only; see resume.js), read once before the first render, and ONLY when the page
@@ -102,7 +131,7 @@ export default function App() {
   const [info, setInfo] = useState(null);
   const [story, setStory] = useState(null);
   const [mode, setMode] = useState(null);
-  const [servedBanner] = useState(() => { try { return document.querySelector('[data-testid="banner"][data-state="hosted"]')?.textContent || null; } catch { return null; } });
+  const [modeSettings, setModeSettings] = useState(null);
   const [modeMsg, setModeMsg] = useState("");
   const [modeFailed, setModeFailed] = useState(false);
   const [vertical, setVertical] = useState(resumed?.vertical || DEFAULT_VERTICAL);
@@ -169,7 +198,7 @@ export default function App() {
   const setTheme = (t) => { setThemeState(t); try { window.localStorage.setItem(THEME_KEY, t); } catch { /* storage blocked */ } };
 
   // The lab opens in the mode the server derived (Real when it is fully configured). If the server does not answer, the mode stays unknown and the page says so.
-  const loadMode = useCallback(() => getJson("/api/mode").then((m) => { setMode(m.mode); setModeFailed(false); }, () => setModeFailed(true)), []);
+  const loadMode = useCallback(() => getJson("/api/mode").then((m) => { setMode(m.mode); setModeSettings(m); setModeFailed(false); }, () => setModeFailed(true)), []);
   useEffect(() => { getJson("/api/info").then(setInfo, (e) => setError(e.message)); loadMode(); }, [loadMode]);
   // Mock | Real (owner 2026-11-29: "no real mode — wire it"): the shell gains the mode switch the server already
   // serves (POST /api/mode {source}). Hidden in the hosted build (mock only, owner rule) and while /api/info has not
@@ -181,7 +210,7 @@ export default function App() {
     setModeBusy(true);
     const res = await postJson("/api/mode", { source }).catch(() => ({ ok: false, body: {} }));
     setModeBusy(false);
-    if (res.ok) { setMode(source === "real" ? "live" : "mock"); setModeMsg(source === "real" ? "Real mode: runs make the real calls." : "Demo mode: the lab's own controls answer."); }
+    if (res.ok) { await loadMode(); setModeMsg(source === "real" ? "Real mode: runs make the real calls." : "Mock mode: the lab's own controls answer."); }
     else setModeMsg(res.body?.message || res.body?.detail || "The mode switch was refused.");
   };
   // A resumed vertical id the server no longer has (a removed stub, a deploy in between) falls back to the default; the failed loads of the stale id are cleared.
@@ -244,7 +273,7 @@ export default function App() {
   const nav = [...BASE_NAV, ...extraNav];
   const page = FULL_PAGES.includes(view) ? view : null;
   const current = page ? "agent" : nav.some((n) => n.id === view) ? view : "agent"; // a hash for a page that is not open falls back to the agent
-  const select = (id) => { setView_(id); try { window.history.replaceState(null, "", `#${id}`); } catch { /* ignore */ } };
+  const select = (id) => { const sheetOpen = document.querySelector('[data-testid="menu-button"][aria-expanded="true"]'); sheetOpen?.click(); setView_(id); try { window.history.replaceState(null, "", `#${id}`); } catch { /* ignore */ } if (sheetOpen) queueMicrotask(() => document.getElementById("main")?.focus()); };
   // The talk track floats over every tab (owner 2026-11-13): selecting the talk tab opens it; it stays open across
   // tabs while you demo, until the dialog itself is closed.
   useEffect(() => { if (current === "talk") setTalkOpen(true); }, [current]);
@@ -263,14 +292,14 @@ export default function App() {
   const evRun = liveRun || (result?.ok ? result.body.run : null);
   // The shared evidence column's paced reveal (docs/AGENT-RUN-ADOPTION-GUIDE.md §7): a fresh run plays hop by hop; the
   // streamed hops are already in liveRun, the hook reveals them; an old result re-shown (a persona or use-case switch)
-  // appears at once. A held hop pauses the reveal and the phone answers it; the same run key then carries on.
+  // appears at once. A served held hop is terminal: answering the phone starts a new run with its own key.
   // The run key: one per run, and a streamed run's finished answer gets its own (a NEW key), so the hook shows the
   // finished hops at once instead of leaving the partial reveal of the streamed slice in place.
   const runKey = `${resultKey(uc?.id || "", vertical, persona, mode)}${liveRun ? "" : `:${runCount}`}`;
   // A streamed run's hops already arrive in real time (owner 2026-11-28): show each the moment it lands (animate false).
   // A run delivered whole (the mock engine's one JSON answer) plays paced by the hook; a run only re-shown shows at once.
   const animate = liveRun ? false : Boolean(result?.ok && last?.run === result.body.run);
-  const live = useRevealedHops({ hops: evRun?.hops || [], runKey: evRun ? runKey : "none", animate });
+  const live = useRevealedHops({ hops: evRun?.hops || [], runKey: evRun ? runKey : "none", animate, holds: "terminal" });
   useEffect(() => { if (live.last) setSelHop(live.last.n); }, [live.revealed, runKey]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (live.done) setSelHop(focusHop(evRun)); }, [live.done]); // eslint-disable-line react-hooks/exhaustive-deps
   // The Why line above the evidence tabs: how the turn that made this run chose its use case, then what the run did (the chat shows the reply only).
@@ -505,19 +534,8 @@ export default function App() {
   };
   const signOut = async () => { await postJson("/api/signout", {}).catch(() => null); pendingRun.current = null; loadSignin(); setModeMsg("Signed out."); };
 
-  const onKeyNav = (e, i) => {
-    const fwd = e.key === "ArrowDown" || e.key === "ArrowRight";
-    if (!fwd && e.key !== "ArrowUp" && e.key !== "ArrowLeft") return;
-    e.preventDefault();
-    const next = BASE_NAV[(i + (fwd ? 1 : BASE_NAV.length - 1)) % BASE_NAV.length];
-    select(next.id);
-    document.getElementById(`tab-${next.id}`)?.focus();
-  };
-
-  // One neutral banner line for every page (rule 2). The hosted copy has its own, from the server; until /api/info answers, a hosted page keeps the banner the
-  // server put in the HTML, so it never shows the local sentence first.
+  // The hosted copy retains its server-rendered disclosure placeholder until React loads.
   const hosted = info?.hosted === true;
-  const banner = !info ? (servedBanner || BANNER_LOCAL) : hosted ? (typeof info.hostedBanner === "string" ? info.hostedBanner : BANNER_HOSTED) : BANNER_LOCAL;
   const extraKey = current.startsWith(EXTRA_PREFIX) ? current.slice(EXTRA_PREFIX.length) : null;
   const sayNotes = (story?.talkTrack || []).filter((t) => (current === "agent" ? t.step === DEMO_GUIDE[agendaStep]?.id : (PRESENTER_TALK[extraKey ? "extra" : current] || []).includes(t.id)));
   const verticalLabel = verticalInfo?.label || vertical;
@@ -528,51 +546,28 @@ export default function App() {
   return (
     <div className="app" data-presenter={presenter ? "true" : undefined} data-text={cfg.text}>
       <button type="button" className="skip" onClick={() => document.getElementById("main")?.focus()} data-testid="skip">Skip to the main content</button>
+      <ModeModal mode={info && mode ? (mode === "live" ? "real" : "mock") : null} lines={{ mock: info?.hosted ? MODE_LINES.hosted : MODE_LINES.mock, real: MODE_LINES.real }} suppress={storyOn} storageKey="aag-mode" />
       <header className="shell-bar">
         <div className="shell-brand">
           <span className="shell-logo" aria-hidden="true">AG</span>
           <h1 className="shell-name">{LAB_TITLE}</h1>
         </div>
-        {!presenter && (
-          <nav className="shell-nav" aria-label="Agent areas">
-            <div role="tablist" aria-orientation="horizontal" className="shell-nav__list" data-testid="nav">
-              {BASE_NAV.map((n, i) => (
-                <button key={n.id} id={`tab-${n.id}`} role="tab" type="button" aria-selected={current === n.id} aria-controls={current === n.id ? `panel-${n.id}` : undefined} tabIndex={current === n.id || (extraKey && i === 0) ? 0 : -1}
-                  onClick={() => select(n.id)} onKeyDown={(e) => onKeyNav(e, i)} data-testid={`nav-${n.id}`}>{n.label}</button>
-              ))}
-            </div>
-            {extraNav.length > 0 && (
-              <label className="shell-more">
-                <span className="sr-only">More pages</span>
-                <select id="tab-more" value={extraKey ? current : ""} onChange={(e) => { if (e.target.value) select(e.target.value); }} aria-controls={extraKey ? `panel-${current}` : undefined} data-current={extraKey ? "true" : undefined} data-testid="nav-more">
-                  <option value="">More ({extraNav.length})</option>
-                  {extraNav.map((n) => <option key={n.id} value={n.id} data-testid={`nav-${n.id}`}>{n.label}</option>)}
-                </select>
-              </label>
-            )}
-          </nav>
-        )}
-        <div className="shell-right">
+        <>
           <TopMenu
+            {...(!hostedBuild && mode ? { mode: { value: mode === "live" ? "real" : "mock", onChange: chooseMode, realAvailable: modeSettings?.live === "allowed", realHint: modeSettings?.liveReason || "Real is not configured. Mock keeps working." } } : {})}
             theme={{ value: theme, onChange: setTheme }}
             fontSize={{ value: fontStep, onChange: setFontStep }}
             present={{ active: presenter, onToggle: () => setPresenter((v) => !v), label: "Presenter (P)" }}
             talkTrack={{ active: talkOpen, onToggle: () => setTalkOpen((v) => !v) }}
             help={{ onClick: () => setGuideOpen(true), label: "Demo guide" }}
+            shelfUrl={info?.shelfUrl || undefined}
             version={info?.version || null}
             onReset={reset}
             showSignIn={mode === "live" && realLevel === "full"}
             signedIn={{ subject: signedIn ? (signin?.user?.name || "demo user") : null, onSignIn: () => setSignOpen(true), onSignOut: signOut }}
-            extra={<><StoryToggle key={toggleKey} prefix={STORY_PREFIX} onChange={setStoryOn} /><button type="button" aria-expanded={qcOpen} aria-controls={qcOpen && current === "agent" && !page ? "quick-config" : undefined} onClick={() => { setQcOpen((v) => !v); if (page || current !== "agent") select("agent"); }} data-testid="qc-open">Quick Config</button>
-              {!hostedBuild && info && (
-                <span className="seg mode-toggle" role="group" aria-label="Run mode" data-testid="mode-select">
-                  <button type="button" aria-pressed={mode !== "live"} disabled={modeBusy} onClick={() => chooseMode("mock")} data-testid="mode-mock">Demo</button>
-                  <button type="button" aria-pressed={mode === "live"} disabled={modeBusy} onClick={() => chooseMode("real")} data-testid="mode-real-btn">Real</button>
-                </span>
-              )}</>}
+            extra={<VerifyMark id="aeroguard-agent-governance-lab" headers={() => ({ "x-workspace": workspaceId() })} />}
           >
-            <ShelfLink url={info?.shelfUrl} headers={() => ({ "x-workspace": workspaceId() })} />
-            <VerifyMark id="aeroguard-agent-governance-lab" headers={() => ({ "x-workspace": workspaceId() })} />
+            {!presenter && <><AgentNav current={current} extraKey={extraKey} extraNav={extraNav} onSelect={select} /><span className="shell-lab-tools"><StoryToggle key={`sheet-${toggleKey}`} prefix={STORY_PREFIX} onChange={setStoryOn} /><button type="button" className="tbtn tbtn--icon" title="Quick Config" aria-label="Quick Config" aria-expanded={qcOpen} onClick={() => { setQcOpen((v) => !v); if (page || current !== "agent") select("agent"); }} data-testid="qc-open"><svg className="ic" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" width="1.25em" height="1.25em"><path d="M4 7h16M4 17h16M8 4v6m8 4v6" /></svg></button></span></>}
           </TopMenu>
           {storyOn ? (
             <StoryBoundary onExit={leaveStory}>
@@ -581,20 +576,17 @@ export default function App() {
               </Suspense>
             </StoryBoundary>
           ) : null}
-          {/* rule 19 (2026-11-03): the conformance gate greps for a mode-real testid in the UI; this hidden marker aliases the Real button. */}
-          <span hidden aria-hidden="true" data-testid="mode-real" />
           {/* The opening mode is the server's; tests and scripts read it here (no words) and switch it with POST /api/mode. */}
           <span hidden aria-hidden="true" data-testid="mode" data-mode={mode || ""} />
-        </div>
+        </>
       </header>
-      <p className="banner" role="note" data-state={hosted ? "hosted" : "info"} data-testid="banner">{banner}</p>
       <div className="statusline">
         <span className="chip" data-testid="workspace">Workspace: {workspaceId()}</span>
         {(modeMsg || modeFailed) && <p className="notice" role="status" data-testid="mode-msg">{modeMsg || "Server did not answer."}</p>}
       </div>
       <p className="sr-only" role="status" aria-live="polite">{resetMsg}</p>
       <main className="content" id="main" tabIndex={-1}>
-        <div id={`panel-${current}`} role="tabpanel" aria-labelledby={extraKey ? "tab-more" : `tab-${current}`}>
+        <div id="agent-tabpanel" role="tabpanel" aria-labelledby={extraKey ? "tab-more" : `tab-${current}`} aria-label={BASE_NAV.find((item) => item.id === current)?.label || (extraKey ? "More pages" : "Agent")}>
           {error && <p className="app-error" role="alert">Could not load the lab ({error}). Is the server running?</p>}
           {presenter && <AgendaSteps step={agendaStep} onStep={(i) => setAgendaStep(Math.max(0, Math.min(DEMO_GUIDE.length - 1, i)))} onRun={guideRun} onCompare={guideCompare} activeUc={guideRunning} cast={cast} prompts={prompts} only={Boolean(demoIds)} />}
           {presenter && sayNotes.length > 0 && (
@@ -620,20 +612,21 @@ export default function App() {
                 </SetupSidebar>
                 </Rail>
               )}
-              <div className="work">
-                <SharedAgentColumn
+              <AgentRunLayout
+                onAnswer={() => document.querySelector('[data-testid="mp-allow"], [data-testid="mp-deny"]')?.focus()}
+                agent={<SharedAgentColumn
                   agent={{ initials: "AI", name: cast.castAgent || "agent", actingFor: `${userId || "the customer"} · ${cast.castBrand || verticalLabel}` }}
                   now={nowOf(live)}
                   status={busy ? "running" : statusOf(lastTurn)}
-                  starter={<Starters agent={cast.castAgent} brand={cast.castBrand} prompts={promptsShown} typeAndSend={(text, how) => say(text, how === "llm" ? "llm" : "starter")} stub={!promptsShown.length} person={cast.castPerson} fare={Boolean(cast.castFareRule)} />}
+                  starter={<Starters agent={cast.castAgent} brand={cast.castBrand} prompts={promptsShown} typeAndSend={(text, how) => say(text, how === "llm" ? "llm" : "starter")} stub={!promptsShown.length} step={wtStep} person={cast.castPerson} fare={Boolean(cast.castFareRule)} />}
                   turns={shownTurns.map((t) => ({ ...t, working: t.status === "running" }))}
                   renderTurn={(t) => {
                     const chip = t.result?.ok ? narrowedChip(t.result.body.run) : null; // fare: a narrowed booking is never silent
                     return (
-                      <>
-                        <Turn key={t.id} turn={t} onHop={onHop} onPreview={preview} userId={userId} running={busy} />
+                      <React.Fragment key={t.id}>
+                        <Turn turn={t} onHop={onHop} onPreview={preview} userId={userId} running={busy} />
                         {chip ? <li className="narrowed" data-testid="turn-narrowed"><Tag state="info">{chip}</Tag></li> : null}
-                      </>
+                      </React.Fragment>
                     );
                   }}
                   scrollKey={shownTurns.map((t) => `${t.id}${t.status || ""}${t.result ? (t.result.ok ? "ok" : "err") : ""}`).join("|")}
@@ -643,26 +636,28 @@ export default function App() {
                     groups: wtGroupsAll,
                   }}
                   foot={<><AgentInstructions config={instrConfig} text={instrEdit} onText={setInstrEdit} />{stub ? <p className="muted" data-testid="wtt-stub">{verticalHeading(vertical, verticalLabel)}: no demo pack yet. {pickFullPack(verticals)} to chat.</p> : (wtStep ? <div className="wtt__nav" data-testid="wtt-step"><button type="button" data-testid="wtt-next" disabled={DEMO_GUIDE.findIndex((g) => g.id === wtStep.id) >= DEMO_GUIDE.length - 1} onClick={() => setAgendaStep((i) => Math.max(0, Math.min(DEMO_GUIDE.length - 1, i + 1)))}>{DEMO_GUIDE.findIndex((g) => g.id === wtStep.id) >= DEMO_GUIDE.length - 1 ? "Last step" : `Next step: ${DEMO_GUIDE[DEMO_GUIDE.findIndex((g) => g.id === wtStep.id) + 1]?.short} ›`}</button></div> : null)}</>}
-                  composer={{ kind: "chat", onSubmit: (text) => say(text, "typed"), running: busy, maxLength: 400, placeholder: stub ? "No demo pack for this vertical yet" : `Type what a ${cast.castPerson || "customer"} would say` }} />
-                {qcOpen ? (
+                  composer={{ kind: "chat", onSubmit: (text) => say(text, "typed"), running: busy, maxLength: 400, placeholder: stub ? "No demo pack for this vertical yet" : `Type what a ${cast.castPerson || "customer"} would say` }} />}
+                evidence={<div className="lab-evidence-slot">{qcOpen ? (
                   <QuickConfig id="quick-config" config={cfg}
                     brainInfo={brainInfo} onBrain={(b) => setCfg((c) => ({ ...c, brain: b }))} onRouting={(r) => setCfg((c) => ({ ...c, routing: r }))}
                     onView={(v, s) => setCfg((c) => setView(c, v, s))} onText={(t) => setCfg((c) => ({ ...c, text: t }))} onPresenter={setPresenter}
                     onReset={() => setCfg(cleanConfig(null))} onClose={() => { setQcOpen(false); document.querySelector('[data-testid="qc-open"]')?.focus(); }} />
                 ) : (
-                  <SharedEvidenceColumn
+                  <EvidenceColumn
                     hops={evRun?.hops || []}
                     shown={live.shown}
+                    holds="terminal"
                     started={live.revealed > 0}
                     selected={selHop}
                     onSelect={setSelHop}
                     onCloseDetail={() => setSelHop(null)}
+                    onAnswer={() => document.querySelector('[data-testid="mp-allow"], [data-testid="mp-deny"]')?.focus()}
                     working={live.playing || (running && !evRun)}
                     JsonView={Json}
                     onReplay={live.replay}
                     saveTurns={shownTurns.filter((t) => t.result?.ok && t.result.body?.run === evRun).slice(-1)}
-                    decision={complete && d ? { outcome: bannerOutcome(d), text: d.reason } : null}
-                    count={evRun ? `${evRun.useCase?.title} · ${ranCount(evRun.hops || [])} hops${notRunText(evRun.hops || [])}` : undefined}
+                    decision={complete && d && bannerOutcome(d) ? { outcome: bannerOutcome(d), text: d.reason } : null}
+                    count={live.revealed > 0 && live.revealed < (evRun?.hops || []).length ? undefined : evRun ? `${evRun.useCase?.title} · ${ranCount(evRun.hops || [])} hops${notRunText(evRun.hops || [])}` : undefined}
                     hint="Click a step, an actor or a tool-call pill for its full detail."
                     views={VIEWS.filter((v) => DIAGRAMS.includes(v) || cfg.views.tokens === "embedded")}
                     view={(view2 = VIEWS.includes(cfg.tab) && (cfg.tab === "tokens" || cfg.views[cfg.tab] === "embedded") ? cfg.tab : null)}
@@ -682,9 +677,8 @@ export default function App() {
                       </details>
                     )}
                     {uc && <RunObs head={result ? headOf(result.body) : null} loading={busy} />}
-                  </SharedEvidenceColumn>
-                )}
-              </div>
+                  </EvidenceColumn>
+                )}</div>} />
             </div>
           )}
           {current === "runs" && <RunHistory refresh={runCount} />}
