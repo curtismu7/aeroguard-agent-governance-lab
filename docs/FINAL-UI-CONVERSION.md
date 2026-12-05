@@ -1,6 +1,6 @@
 # Final UI conversion: aeroguard-agent-governance-LAB
 
-Date: 2026-12-05. Tier 2; draft conversion, not owner-accepted or merged.
+Date: 2026-12-05. Tier 2; owner visual acceptance received and normal merge of only PR #94 authorized after fresh final-head CI.
 
 ## Canonical and deviations
 
@@ -29,12 +29,12 @@ Date: 2026-12-05. Tier 2; draft conversion, not owner-accepted or merged.
 - Served held hops are terminal. Answering the phone starts a new run; it does not resume, append to or fabricate evidence in the completed run. `AgentRunLayout` and `useRevealedHops` are both used, the fold/Answer affordances are wired, and the progressive hop count is not replaced by the lab's completed-turn count while revealing.
 - Presenter starters filter with the current walkthrough `step`, turn fragments are keyed at their fragment boundary, and lab-specific `CONSTRAINED` remains in its decision card rather than acquiring a contradictory shared verdict banner.
 - The Mock disclosure states that the lab simulates the run: HIVE is represented and never called, thresholds/personas/amounts are lab-invented, and use cases come from the AI-DEMO2 catalog. The Real disclosure explicitly says many use cases still use lab-invented steps. The modal does not claim a mode before both info and mode resolve. One canonical Shelf link is used; the phone sheet retains keyboard focus behavior.
-- Canonical red `failed` replaces the older warning `no decision` presentation. **Owner decision remains pending** on whether a lab-only adapter should restore the previous presentation. No shared evidence file is edited for that purpose. The actor-strip scanner exemption is aligned between jsdom and production Chromium; a non-actor label containing the same word still fails.
+- **Owner accepted the canonical red `FAILED` presentation on 2026-12-05.** It replaces the older warning `no decision` presentation for failed/error hops and remains distinct from `DENIED`; no lab-only warning adapter is added and no shared evidence file is edited. Real NO DECISION warnings retain their specific reason (5xx, timeout or connection failure), book nothing and never silently fall back to lab policy. Plaintext key names and diagnostics remain plain, including for timed-out check calls. The actor-strip scanner exemption is aligned between jsdom and production Chromium; a non-actor label containing the same word still fails.
 - The header is compact at desktop and phone widths, with the actual row and height assertions enforced in production Chromium. The mutable shared `check-drift.sh` is not a valid gate for this approved snapshot; the byte comparison is directly against the immutable commit. `check-css.sh` separately reports immutable `run-observability.css:86` italic styling; vendored CSS is not edited to silence it. `actionlint` without ShellCheck reports no workflow error; its separate pre-existing `image.yml` SC2034 warning is disclosed.
 
 ## Verification state
 
-**Open contract disposition:** the spec's literal request for `fill.js` and `StoryPanel.jsx` conflicts with the frozen `story-checkPin.mjs`, which rejects both as files beside the vendored Story set. `runObservabilityReaders.js` is optional for a lab that reads no logs, as this one does. The candidate has not modified the checker to admit them, and the literal Story-file inclusion remains open for the owner rather than being called a pass.
+**Owner-resolved Story disposition (2026-12-05):** the spec incorrectly listed `fill.js` and `StoryPanel.jsx` as Story-mode files. The owner confirmed that they are older talk-track panel files and must remain excluded. This is an owner-approved spec correction, not a code defect or a waived checker requirement: the frozen `story-checkPin.mjs` and the accepted Story implementation are unchanged. `runObservabilityReaders.js` stays optional because this lab reads no logs.
 
 ### Observed final candidate gates
 
@@ -46,11 +46,11 @@ Date: 2026-12-05. Tier 2; draft conversion, not owner-accepted or merged.
 
 Local execution uses Node `v26.8.2`: Air-test was unavailable and local load was high, the disclosed owner-rule fallback. All browser checks use owned isolated loopback servers. Real-path checks in e2e use only its fake PingOne/gateway services; no live tenant or container rebuild is involved.
 
-Requested visual coverage was run in production Chromium at 1600×950 and 375×812 in light/dark, with additional 900/1280 widths, keyboard/focus, compact/large text, empty state and long labels; Story and the existing rehearsal/video wiring were covered. Screenshots were read and remain outside the repo. No re-record, owner visual acceptance or hosted/service-name verification is claimed. The standalone-lab hostname rule applies to an owner-facing URL; isolated raw-loopback verification is intentionally not an owner-facing deployment.
+Requested visual coverage was run in production Chromium at 1600×950 and 375×812 in light/dark, with additional 900/1280 widths, keyboard/focus, compact/large text, empty state and long labels; Story and the existing rehearsal/video wiring were covered. Screenshots were read and remain outside the repo. **The owner visually accepted PR #94 on 2026-12-05 and explicitly instructed: MARK READY AND MERGE #94.** That authorization supersedes the original draft/no-merge posture and requires fresh all-green final-head CI followed by a normal merge of only #94 and verification of main CI; no history rewrite or other PR merge is authorized. No re-record or hosted/service-name verification is claimed. The standalone-lab hostname rule applies to an owner-facing URL; isolated raw-loopback verification is intentionally not an owner-facing deployment.
 
 ## Overlapping changes and limits
 
 - Open lab PR **#92** overlaps `scripts/check-ui-standard.sh`. That file is not modified or merged here; conversion keeps the full immutable comparison and pins CI's URL to the canonical commit. Resolve that separate PR in favour of the converted contract, not by weakening it.
 - Branding PR **#93** merged on 2026-12-05. The branch is rebased onto its merged result (`a3dc31f`), retaining the existing PingAir branding without modifying the branding package or submodule.
 - `video/captions.md` and `video/observability-story-final.webm` remain the recording assets; no `video/take.py` exists. Shared Story wiring and the controlled actor interpolation are preserved per the scoped spec.
-- No credentials were created or rotated. No merge, submodule update, deployment, Docker rebuild or shared edit is part of this conversion. Owner visual acceptance precedes any merge.
+- No credentials were created or rotated. No submodule update, deployment, Docker rebuild or shared edit is part of this conversion. Following the recorded owner acceptance and merge instruction, only PR #94 may proceed to a normal merge after fresh final-head CI; no other PR is merged.

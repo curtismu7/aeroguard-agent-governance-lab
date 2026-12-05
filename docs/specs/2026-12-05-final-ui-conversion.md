@@ -1,6 +1,6 @@
 # Final UI conversion: aeroguard-agent-governance-LAB (spec)
 
-**Status:** draft (2026-12-05)   **Owner:** curtismu7   **Tier:** 2
+**Status:** owner-accepted; PR #94 authorized for normal merge after final-head CI (2026-12-05)   **Owner:** curtismu7   **Tier:** 2
 
 ## Goal
 
@@ -61,20 +61,20 @@ against that PR's result.
    the verdict comes from the call's
    status, mock hops keep their mock tag in Real, plain-English hop titles, chat composer (criterion 21 is already
    satisfied by the lab's chat and is kept).
-7. Story: current shared overlay/engine/vendor set including `checkPin.mjs`, `fill.js`, `proof.js`, `StoryPanel.jsx`;
-   the walk from the default tab still reaches the final verdict in both themes.
-   **Open disposition against the immutable contract:** the snapshot's `story-checkPin.mjs` permits neither
-   `fill.js` nor `StoryPanel.jsx`, and `runObservabilityReaders.js` is optional only for a lab that reads logs
-   (this lab reads no logs). The candidate keeps the pinned Story overlay/engine set and does not add those three
-   files. Thus the literal inclusion of `fill.js` and `StoryPanel.jsx` is NOT met and needs the owner's disposition;
-   it was not silently waived by the implementation.
+7. Story: current shared overlay/engine/vendor set including `checkPin.mjs` and `proof.js`; the walk from the default
+   tab still reaches the final verdict in both themes. **Owner-approved spec correction (2026-12-05):** `fill.js`
+   and `StoryPanel.jsx` were incorrectly listed as Story-mode files; they are older talk-track panel files and stay
+   excluded. The frozen `story-checkPin.mjs` is unchanged. `runObservabilityReaders.js` remains optional because this
+   lab reads no logs. No implementation change or vendored-file addition follows from this correction.
 8. Gates: `npm test` (server + web + scripts) green except the documented pre-existing reds; `npm run build`
    passes; `npm run doctor` passes on a free in-range port; the content pack validates; `npm run e2e` passes on my
    own Mock server; `check-no-ai-attribution.sh`, gitleaks and `git diff --check` clean; `actionlint` clean on any
    edited workflow.
 9. Browser: production build on my own isolated Mock server, 1600x950 and 375x812, light and dark, keyboard/focus,
    empty state and a long name; screenshots read by the agent. Compact-dialog/resize geometry checked.
-10. Independent review of the exact committed head, P0-P3 findings fixed failing-first; DRAFT PR, never merged.
+10. Independent review of the exact committed head, P0-P3 findings fixed failing-first. The PR began as a draft;
+    the owner accepted the visuals on 2026-12-05 and explicitly authorized marking #94 ready and normally merging
+    only #94 after fresh final-head CI passes. History is not rewritten.
 
 ## Unhappy paths (each needs a check)
 
@@ -89,7 +89,8 @@ against that PR's result.
 ## Out of scope
 
 - Shared source, other labs, the meta repo, other open PRs. No Docker rebuild, no deployment, no submodule pin,
-  no Real/tenant call, no merge.
+  no Real/tenant call. Normal merge of only PR #94 is the sole authorized exception, following owner acceptance
+  and fresh final-head CI.
 - Building missing shared components (Flow view is vendored with the package but stays OFF: Sequence default).
 - The shared evidence `actorOf(id, hops)` hook: parked, listed below, never hand-built here.
 - A take re-record (none happens); `video/take.py` is only updated for moved ids.
@@ -123,4 +124,6 @@ MacBook Air unreachable and local load high: Node 26 local fallback (v26.8.2), s
 ## Verification plan
 
 Run each criterion's command fresh, paste counts and exit codes in the PR, then hand the committed head + full diff
-to an independent reviewer. Draft PR only; the owner merges and accepts the visuals.
+to an independent reviewer. After the owner's 2026-12-05 visual acceptance and explicit merge instruction, verify
+fresh all-green CI on the exact documentation-only final head, mark #94 ready, merge only #94 normally without
+rewriting history, and report post-merge main CI. No other PR is merged.
