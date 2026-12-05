@@ -700,7 +700,7 @@ try {
     await t('set-demo').click();
     check((await t('set-demo').getAttribute('aria-pressed')) === 'true' && (await t('uc-UC1').count()) === 0 && (await t('uc-UC6').count()) === 1, `${tag}: Today's demo (8) lists only the eight`);
     check((await t('wtt-select').locator('option[value="UC1"]').count()) === 0 && (await t('wtt-select').locator('option[value="UC7"]').count()) === 1, `${tag}: What to type lists only the eight`);
-    await page.reload(); await t('uc-UC7').waitFor();
+    await page.reload(); await t('mode-modal-ok').click(); await t('uc-UC7').waitFor();
     check((await t('set-demo').getAttribute('aria-pressed')) === 'true' && (await t('uc-UC1').count()) === 0, `${tag}: the choice is remembered after a reload`);
     await t('set-all').click(); await t('uc-UC1').waitFor();
     check((await t('set-all').getAttribute('aria-pressed')) === 'true' && (await t('wtt-select').locator('option[value="UC1"]').count()) === 1, `${tag}: All use cases brings the rest back`);
