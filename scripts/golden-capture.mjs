@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // The byte-identical guard for the four existing full packs (banking, healthcare, retail, software).
 //
-//   node scripts/golden-capture.mjs                 write server/test/golden/fourPacks.json  (run ONLY on an unmodified main)
+//   node scripts/golden-capture.mjs                 write server/test/golden/fourPacks.json  (run ONLY on an unmodified main; the one exception: the
+//                                                   PingAir rename, re-recorded 2026-12-05 with the owner's OK after a brand-only text diff)
 //   node scripts/golden-capture.mjs --check         recompute and compare; exit 1 and name every (vertical, use case, persona) that changed
 //   node scripts/golden-capture.mjs --out <file>    write somewhere else (determinism proofs)
 //
@@ -77,14 +78,7 @@ const diagramNotes = [];
 
 const imp = (rel) => import(pathToFileURL(path.join(ROOT, rel)).href);
 const JWT = /eyJ[\w-]+\.[\w-]+\.[\w-]+/g;
-// The ONE intended text change to the four packs (the shared brand file, 2026-12-05): the customer's name in their display brands and the briefing lines is
-// now the airline's short name (brand/airlineBrand.js) where it was AeroGuard; their hosts (inside the lab-signed tokens) did not change. undoBrand maps EXACTLY
-// those names back before hashing (the golden was captured before the rename), so every other byte of the four packs is still compared. The new names never
-// occurred in the four packs before, so nothing else can hide behind it.
-const { AIRLINE } = await import(pathToFileURL(path.join(ROOT, 'server/src/brand/airlineBrand.js')).href);
-export const BRAND_BACK = [[AIRLINE.name, 'AeroGuard Air'], [AIRLINE.shortName, 'AeroGuard']];
-export const undoBrand = (s) => BRAND_BACK.reduce((t, [now, was]) => t.split(now).join(was), s);
-const cutSig = (s) => undoBrand(s.replace(JWT, (m) => m.split('.').slice(0, 2).join('.')));
+const cutSig = (s) => s.replace(JWT, (m) => m.split('.').slice(0, 2).join('.'));
 // Canonical form: sorted keys, undefined dropped, token signatures cut.
 function canon(v) {
   if (typeof v === 'string') return cutSig(v);
@@ -179,7 +173,7 @@ async function capture() {
   const count = (o) => Object.keys(o).length;
   return {
     schema: 'appfire-golden-four-packs/1',
-    note: 'Captured from unmodified origin/main before the airline vertical. Never regenerate this file after the airline work starts: it is the baseline.',
+    note: 'Captured from unmodified origin/main before the airline vertical. Re-recorded once, 2026-12-05, with the owner\'s OK for the PingAir rename (brand text only, proved by a text diff). Never regenerate this file otherwise: it is the baseline.',
     verticals: FOUR, personas: PERSONAS, seed: SEED, useCases: MANIFEST.usecases.length,
     counts: { runs: count(runs), runsDefaultPersona: count(runsDefaultPersona), steered: count(steered), web: count(web) },
     webNote,
