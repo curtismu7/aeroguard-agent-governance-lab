@@ -3,6 +3,7 @@ import { Tag } from "../evidence/Tag";
 import { actorOf, readPref, STAGE_STATE, txt, verdictState, verdictWord, withSkipped, writePref } from "../evidence/lanes";
 import { callOf } from "../evidence/calls";
 import { HttpMessage, KeyFacts, answeredByOf } from "../components/HttpMessage";
+import { HOT_CALL } from "../lib";
 import { Json, DecodedTokens } from "../components/TokenJson";
 import { ExchangeList } from "../components/ExchangeList";
 import { pairedCalls } from "../exchanges";
@@ -74,7 +75,7 @@ function RfcColumn({ spec }) {
   );
 }
 
-export default function StepDetailPanel({ hops = [], selected = null, onSelect, onClose, headExtra = null, onFullScreen, fullScreen = false, fullScreenRef }) {
+export default function StepDetailPanel({ hops = [], selected = null, onSelect, onClose, headExtra = null, hot = HOT_CALL, onFullScreen, fullScreen = false, fullScreenRef }) {
   const [rfc, setRfc] = useState(() => readPref(RFC_KEY, (v) => v === "1" || v === "0", "1") === "1");
   const [zoom, setZoom] = useState(() => Number(readPref(ZOOM_KEY, (v) => { const n = Number(v); return n >= Z_MIN && n <= Z_MAX; }, Z_DEFAULT)));
   const toggleRfc = () => setRfc((on) => { writePref(RFC_KEY, on ? "0" : "1"); return !on; });
@@ -172,9 +173,9 @@ export default function StepDetailPanel({ hops = [], selected = null, onSelect, 
           ) : (
             <>
               <h4>Request</h4>
-              {request ? <HttpMessage msg={request} label={`Step ${h.n}${!hasMsg(h.request) && answered.answer ? " answered" : ""} request`} decode={false} /> : <p className="ev-muted">No request recorded.</p>}
+              {request ? <HttpMessage msg={request} label={`Step ${h.n}${!hasMsg(h.request) && answered.answer ? " answered" : ""} request`} decode={false} hot={hot} /> : <p className="ev-muted">No request recorded.</p>}
               <h4>Response</h4>
-              {hasMsg(h.response) ? <HttpMessage msg={h.response} label={`Step ${h.n} response`} decode={false} /> : <p className="ev-muted">No response recorded.</p>}
+              {hasMsg(h.response) ? <HttpMessage msg={h.response} label={`Step ${h.n} response`} decode={false} hot={hot} /> : <p className="ev-muted">No response recorded.</p>}
             </>
           )}
           <DecodedTokens value={calls ? [h.request, h.response] : [request, h.response]} label={`Step ${h.n}`} />

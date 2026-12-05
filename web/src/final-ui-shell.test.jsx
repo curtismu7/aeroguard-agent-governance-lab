@@ -108,6 +108,8 @@ test("the phone sheet gets distinct tab relationships, closes on navigation, and
   const selected = within(sheet).getByRole("tab", { selected: true });
   expect(selected).toHaveAttribute("aria-controls", "agent-tabpanel");
   expect(selected.id).not.toBe(document.querySelector(".top-menu__row > .shell-nav [aria-selected='true']").id);
+  expect(selected.id.startsWith("phone-tab-")).toBe(true);
+  expect(screen.getByRole("tabpanel")).toHaveAttribute("aria-labelledby", "tab-agent");
   const ids = [...document.querySelectorAll("[id]")].map((n) => n.id);
   expect(new Set(ids).size).toBe(ids.length);
   expect(document.querySelectorAll('a[href="http://shelf.example"]')).toHaveLength(2); // desktop and open-sheet placements

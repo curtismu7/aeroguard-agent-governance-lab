@@ -102,9 +102,9 @@ export const MODE_LINES = {
 function AgentNav({ current, extraKey, extraNav, onSelect }) {
   const generated = useId().replace(/[^a-zA-Z0-9]/g, "");
   const navRef = useRef(null);
-  const [phone, setPhone] = useState(false);
-  // TopMenu repeats its children in the phone sheet. Distinguish those copies after mount so
-  // labels and controls keep unique ids without changing the pinned shared component.
+  // Before the sheet parent is detected, each copy has its generated id; afterwards the desktop's public
+  // aria-labelledby stays `tab-*` and the phone copy keeps its unique prefix. No duplicate ids on first render.
+  const [phone, setPhone] = useState(null);
   useLayoutEffect(() => { setPhone(Boolean(navRef.current?.closest(".sheet"))); }, []);
   const id = phone ? `phone-tab-${generated}` : "tab";
   const keyNav = (e, i) => {

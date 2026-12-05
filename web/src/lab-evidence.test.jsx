@@ -64,6 +64,18 @@ test("key facts survive response-only and paired-call steps; answered requests a
   expect(screen.getByRole("group", { name: "Step 2 answered request" })).toHaveTextContent("answer");
 });
 
+test("the lab adapter forwards the view's important keys to both raw HTTP panes", () => {
+  const hop = { n: 1, title: "Call", verdict: "ok", from: "agent", to: "gateway", request: { method: "POST", body: { arguments: { issue: "PLAT-412" }, ordinary: "request" } }, response: { status: 428, body: { status: "held", ordinary: "response" } } };
+  render(<EvidenceColumn hops={[hop]} shown={[hop]} selected={1} started JsonView={Json}
+    views={["sequence"]} view="sequence" onSelect={() => {}} onCloseDetail={() => {}} />);
+  const request = screen.getByRole("group", { name: "Step 1 request" });
+  const response = screen.getByRole("group", { name: "Step 1 response" });
+  expect([...request.querySelectorAll('[data-hot="true"] > .jform__k')].map((n) => n.textContent)).toContain("arguments");
+  expect([...response.querySelectorAll('[data-hot="true"] > .jform__k')].map((n) => n.textContent)).toContain("status");
+  expect(request.querySelector('[data-hot="true"] > .jform__k')?.textContent).not.toBe("ordinary");
+  expect(response.querySelectorAll('[data-hot="true"]')).toHaveLength(1);
+});
+
 test("detail state survives a parent rerender without remounting its JSON panes", () => {
   const hop = { n: 1, title: "Opaque response", verdict: "ok", from: "agent", to: "gateway", response: { status: 200, body: { stable: true } } };
   const { rerender } = render(<StepDetailPanel hops={[hop]} selected={1} />);
