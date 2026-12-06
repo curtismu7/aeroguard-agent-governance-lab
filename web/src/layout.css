@@ -5,7 +5,7 @@
    sidebar | agent | evidence sit side by side from a ~1090px viewport up (1100, 1280, 1440, 1600 all fit) and stack below that; one column on phones. The gateway-trace .gw-io pane collapses at 900px per the 2200px frame rule. */
 
 /* ===== shell bar (UI patterns 1): dark in both themes, Ping Red gradient rule, pill nav ===== */
-.shell-bar { position: sticky; top: 0; z-index: 40; display: flex; flex-wrap: nowrap; align-items: center; gap: 8px 10px; margin: 0 -16px; padding: 9px 16px; background: var(--box-dark); color: var(--on-box); border-bottom: 3px solid transparent; border-image: var(--accent-gradient) 1; box-shadow: 0 2px 8px var(--shadow-ink); }
+.shell-bar { position: sticky; top: 0; z-index: 40; display: flex; flex-wrap: nowrap; align-items: center; gap: 8px 10px; margin: 0 -16px; padding: 7px 16px; background: var(--box-dark); color: var(--on-box); border-bottom: 3px solid transparent; border-image: var(--accent-gradient) 1; box-shadow: 0 2px 8px var(--shadow-ink); }
 .shell-brand  { display: inline-flex; align-items: center; gap: 10px; min-width: 0; flex: 0 1 auto; }
 .shell-lab-tools { display: inline-flex; align-items: center; gap: 6px; }
 .shell-logo { display: inline-flex; align-items: center; justify-content: center; min-width: 30px; padding-inline: 4px; height: 30px; flex: none; border-radius: 4px; background: var(--accent-gradient); color: var(--on-accent); font-weight: 800; font-size: 13px; }
@@ -41,14 +41,15 @@
 .shell-bar .top-menu__signin-slot { flex: 0 1 auto; min-width: 0; max-width: 12rem; flex-wrap: wrap; }
 .shell-bar .top-menu__signin-slot strong { min-width: 0; overflow-wrap: anywhere; }
 /* The brand is never cut off (no ellipsis), and it never takes the tabs' room (owner 2026-12-06: two-line brand, bar up to 72px).
-   From 1536px the bar has room for the name on one line with "Demo Lab" as the shared tagline under it (67px). Below that the brand
-   keeps the old 14rem box, the name wraps by whole words onto two lines (the shared overflow-wrap only breaks a word that fits no line)
-   and the tagline is hidden; 2px less padding keeps that bar at 71px. */
-.shell-bar .shell-brand { flex: 0 0 auto; }
-@media (max-width: 1535px) {
-  .shell-bar { padding-block: 7px; }
-  .shell-bar .shell-brand { flex: 0 1 14rem; }
-  .shell-bar .shell-brand__tag { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+   It keeps the old 14rem box: the name wraps by whole words onto two lines (the shared overflow-wrap only breaks a word that fits no
+   line), the tagline is hidden, and the bar's 7px padding keeps it at 71px. In Mock, once the bar is about 1536px wide (a container
+   query, as the squeeze contract), the name has room for one line with "Demo Lab" as the shared tagline under it (63px); with Sign in
+   or "Signed in as" on the bar the controls need that room, so the compact brand stays. */
+.shell-bar .shell-brand { flex: 0 1 14rem; }
+.shell-bar .shell-brand__tag { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@container shell (min-width: 1504px) {
+  .shell-bar:not(:has(.top-menu__signin-slot)) .shell-brand { flex: 0 0 auto; }
+  .shell-bar:not(:has(.top-menu__signin-slot)) .shell-brand__tag { position: static; width: auto; height: auto; overflow: visible; clip: auto; white-space: normal; }
 }
 .lab-evidence-slot { flex: 999 1 360px; min-width: 0; max-width: 100%; }
 /* The pinned agent owns its scroll, dock and viewport height. Do not combine it with the old tall sticky column. */
@@ -92,16 +93,16 @@
   .shell-brand { overflow: hidden; }
 }
 @media (max-width: 600px) {
-  /* With Sign in (or "Signed in as") on the bar there is no room for the name beside the controls: the brand takes its own row,
-     the controls the row under it. Mock, without that slot, keeps one row and the name wraps by words beside the controls. */
-  .shell-bar:has(.top-menu__signin-slot) { flex-wrap: wrap; }
-  .shell-bar:has(.top-menu__signin-slot) > .shell-brand { flex: 1 1 100%; max-width: 100%; }
-  .shell-bar:has(.top-menu__signin-slot) > .top-menu { margin-left: auto; }
-  /* Mock: the controls keep their own width and the name takes what is left, wrapping by words onto two lines. */
+  /* One row, at most 64px, and the name is never cut (owner 2026-12-06). With Sign in (or "Signed in as") on the bar there is no
+     room for the name beside the controls, so the PAG mark stands in for it; the name stays in the heading, visually hidden, for
+     screen readers. Mock has that room: the controls keep their width, the decorative mark gives up its place and the name takes
+     the rest, wrapping by words onto two lines. */
+  .shell-bar > .shell-brand { flex: 0 0 auto; }
+  .shell-bar .shell-brand__name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .shell-bar:not(:has(.top-menu__signin-slot)) > .shell-brand { flex: 1 1 0; }
   .shell-bar:not(:has(.top-menu__signin-slot)) > .top-menu { flex: 0 0 auto; }
-  /* The mark is decorative (aria-hidden); on a phone its width goes to the name so "PingAir Agent" fits one line. */
-  .shell-bar .shell-logo { display: none; }
+  .shell-bar:not(:has(.top-menu__signin-slot)) .shell-logo { display: none; }
+  .shell-bar:not(:has(.top-menu__signin-slot)) .shell-brand__name { position: static; width: auto; height: auto; overflow: visible; clip: auto; white-space: normal; }
   .shell-right { gap: 4px; }
   .shell-right button, .shell-nav__list button { padding: 4px 8px; font-size: 13px; }
   .shell-bar { gap: 6px 12px; padding: 8px 16px; }

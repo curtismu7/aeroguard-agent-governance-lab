@@ -57,26 +57,30 @@ describe("the header title is never cut off", () => {
   test("no rule clips the brand name with an ellipsis or keeps it on one line", () => {
     const brandRules = css.match(/[^{}]*\.shell-(name|brand)[^{}]*\{[^}]*\}/g) ?? [];
     expect(brandRules.length).toBeGreaterThan(0);
-    // the visually hidden tagline is one line on purpose; every other brand rule may not clip or hold the name
-    for (const rule of brandRules.filter((r) => !/^\.shell-bar \.shell-brand__tag \{/.test(r.trim()))) {
+    // a visually hidden tagline or name (clip: rect(0 0 0 0)) is one line on purpose and is still read; no other brand rule may clip or hold the name
+    for (const rule of brandRules.filter((r) => !/^\.shell-bar \.shell-brand__(tag|name) \{ position: absolute;[^}]*clip: rect\(0 0 0 0\);/.test(r.trim()))) {
       expect(rule).not.toMatch(/text-overflow: ellipsis/);
       expect(rule).not.toMatch(/white-space: nowrap/);
     }
   });
-  test("from 1536px the brand keeps its full width with the tagline under the name; below that it keeps the old 14rem box, the tagline hidden and the bar 2px slimmer", () => {
-    expect(css).toMatch(/\.shell-bar \.shell-brand \{ flex: 0 0 auto; \}/);
-    const narrow = css.match(/@media \(max-width: 1535px\) \{[\s\S]*?\n\}/)?.[0] ?? "";
-    expect(narrow).toMatch(/\.shell-bar \{ padding-block: 7px; \}/);
-    expect(narrow).toMatch(/\.shell-bar \.shell-brand \{ flex: 0 1 14rem; \}/);
-    expect(narrow).toMatch(/\.shell-bar \.shell-brand__tag \{ position: absolute;[^}]*clip: rect\(0 0 0 0\);/);
+  test("the brand keeps the old 14rem box with the tagline hidden; only in Mock, with a bar about 1536px wide (container query), does it take its full width with the tagline shown", () => {
+    expect(css).toMatch(/^\.shell-bar \.shell-brand \{ flex: 0 1 14rem; \}/m);
+    expect(css).toMatch(/^\.shell-bar \.shell-brand__tag \{ position: absolute;[^}]*clip: rect\(0 0 0 0\);/m);
+    expect(css).toMatch(/\.shell-bar \{[^}]*padding: 7px 16px;/);
+    const wide = css.match(/@container shell \(min-width: 1504px\) \{[\s\S]*?\n\}/)?.[0] ?? "";
+    expect(wide).toMatch(/\.shell-bar:not\(:has\(\.top-menu__signin-slot\)\) \.shell-brand \{ flex: 0 0 auto; \}/);
+    expect(wide).toMatch(/\.shell-bar:not\(:has\(\.top-menu__signin-slot\)\) \.shell-brand__tag \{ position: static;/);
   });
-  test("on a phone, Sign in puts the brand on its own row; without it the name takes the width the controls leave, and the decorative mark gives up its room", () => {
-    const phone = css.match(/@media \(max-width: 600px\) \{\n  \/\* With Sign in[\s\S]*?\n\}/)?.[0] ?? "";
-    expect(phone).toMatch(/\.shell-bar:has\(\.top-menu__signin-slot\) \{ flex-wrap: wrap; \}/);
-    expect(phone).toMatch(/\.shell-bar:has\(\.top-menu__signin-slot\) > \.shell-brand \{ flex: 1 1 100%; max-width: 100%; \}/);
+  test("on a phone the bar stays one row: with Sign in on it the PAG mark stands in for the name (still read); Mock shows the name beside the controls, without the mark", () => {
+    const phone = css.match(/@media \(max-width: 600px\) \{\n  \/\* One row, at most 64px[\s\S]*?\n\}/)?.[0] ?? "";
+    expect(css).not.toMatch(/\.shell-bar:has\(\.top-menu__signin-slot\)/);
+    expect(phone).toMatch(/\.shell-bar \.shell-brand__name \{ position: absolute;[^}]*clip: rect\(0 0 0 0\);/);
     expect(phone).toMatch(/\.shell-bar:not\(:has\(\.top-menu__signin-slot\)\) > \.shell-brand \{ flex: 1 1 0; \}/);
     expect(phone).toMatch(/\.shell-bar:not\(:has\(\.top-menu__signin-slot\)\) > \.top-menu \{ flex: 0 0 auto; \}/);
-    expect(phone).toMatch(/\.shell-bar \.shell-logo \{ display: none; \}/);
+    expect(phone).toMatch(/\.shell-bar:not\(:has\(\.top-menu__signin-slot\)\) \.shell-logo \{ display: none; \}/);
+    expect(phone).toMatch(/\.shell-bar:not\(:has\(\.top-menu__signin-slot\)\) \.shell-brand__name \{ position: static;[^}]*clip: auto;/);
+    // the name is hidden nowhere else
+    expect(css.replace(phone, "")).not.toMatch(/\.shell-brand__name \{ position: absolute/);
   });
   test("the static Sign in slot drops the shared centring shift, so it never slides over the brand", () => {
     expect(css).toMatch(/\.shell-bar \.top-menu__signin-slot \{ position: static; transform: none; \}/);
