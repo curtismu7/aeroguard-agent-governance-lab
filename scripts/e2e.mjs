@@ -1085,9 +1085,11 @@ try {
     check(srcs.length === 9 && srcs.every((x) => x === 'real') && (await t('hop-source').count()) === 0 && (await t('hop-sources').count()) === 0, `${tag}: nine hops (two token exchanges), every one source real in the data, and no source chip or "where each hop ran" list on the page (${srcs.join(',')})`);
     const seqText = await t('sequence-view').innerText();
     check((await page.getByTestId(/^row-\d+$/).count()) === 9 && seqText.includes('PingOne'), `${tag}: the Sequence draws all nine hops and names the identity provider PingOne`);
+    await t('full-sequence').click(); await t('page-sequence').waitFor(); // the lab's own step detail (key facts) is on the Full page
     await t('row-3').click();
     const exDetail = await t('step-detail').innerText();
-    check(/eyJ[\w-]+\.[\w-]+\.[\w-]+/.test(exDetail) && !exDetail.includes('[redacted') && exDetail.includes('act.sub'), `${tag}: the exchange step shows the real tokens whole (nothing redacted) and its key facts name the act`);
+    check(/eyJ[\w-]+\.[\w-]+\.[\w-]+/.test(exDetail) && !exDetail.includes('[redacted') && exDetail.includes('act.sub'), `${tag}: the Full page exchange step shows the real tokens whole (nothing redacted) and its key facts name the act`);
+    await t('back-to-chat').click(); await t('evidence-column').waitFor();
     const titles = realRun.hops.map((h) => h.title || h.label);
     check(titles[2].includes('Exchange 1: act = agent') && titles[3].includes('Exchange 2: for the gateway') && /Exchange 1: act = agent/.test(await t('sequence-view').innerText()), `${tag}: the two exchanges are named in the run and in the Sequence (${titles.slice(2, 4).join(' | ')})`);
     const tx = fullP1.seen.filter((x) => x.method === 'POST' && x.url.endsWith('/as/token')).map((x) => Object.fromEntries(new URLSearchParams(x.body))).filter((f) => f.grant_type === 'urn:ietf:params:oauth:grant-type:token-exchange');
@@ -1615,13 +1617,15 @@ try {
     console.log(`INFO  ${tag} decision presentation:`, JSON.stringify({ hop: { n: dh?.n, from: dh?.from, to: dh?.to, verdict: dh?.verdict }, actors, rowState }));
     const authorizeText = await authorizeLane.textContent() || '';
     check((await authorizeLane.count()) === 1 && authorizeText.includes('Authorize') && !authorizeText.includes('P1AZ') && (await t(`row-${dh.n}`).locator('.sq-msg').count()) === 1, `${tag}: the Sequence keeps the canonical "Authorize" lane and draws the observed decision as an arrow to it`);
+    await t('full-sequence').click(); await t('page-sequence').waitFor(); // the lab's own step detail (raw request in parts, "Decided by") is on the Full page
     await t(`row-${dh.n}`).click(); await t('step-detail').waitFor();
     // The hybrid pane renders the raw request/response objects as collapsed sections: open every ancestor <details> before reading deep values.
     await page.evaluate(() => { document.querySelectorAll('[data-testid="step-detail"] details').forEach((d) => { d.open = true; }); });
     const detail = await textOf('step-detail');
-    check(detail.includes('Bearer (worker token, not shown)') && ['AirLabMarker', 'ToolName', 'UserId', 'AirFare', 'AirIsInternational', 'AirCabinAsked', 'AirApproval', 'larkspur-air', 'book_airline_flight'].every((x) => detail.includes(x)) && detail.includes('airline-permit-as-asked') && detail.includes(`by ${AZ_BY}`), `${tag}: the decision step shows the raw request (seven parameters, "Bearer (worker token, not shown)"), the raw answer with the statement code, and who decided`);
+    check(detail.includes('Bearer (worker token, not shown)') && ['AirLabMarker', 'ToolName', 'UserId', 'AirFare', 'AirIsInternational', 'AirCabinAsked', 'AirApproval', 'larkspur-air', 'book_airline_flight'].every((x) => detail.includes(x)) && detail.includes('airline-permit-as-asked') && detail.includes('Decided by') && detail.includes(AZ_BY), `${tag}: the Full page decision step shows the raw request (seven parameters, "Bearer (worker token, not shown)"), the raw answer with the statement code, and "Decided by"`);
     check(!JSON.stringify(run).includes(authorizeSettings().AAG_AUTHORIZE_CLIENT_SECRET) && !(await page.content()).includes(authorizeSettings().AAG_AUTHORIZE_CLIENT_SECRET) && !/Bearer eyJ/.test(JSON.stringify(dh.request || {})), `${tag}: the Authorize client secret and the worker bearer are in no run, no page and no request pane`);
     await cardWords(`${tag}: the Denver booking decided by PingOne Authorize, decision step open`);
+    await t('back-to-chat').click(); await t('evidence-column').waitFor();
 
     // A run that does NOT ask Authorize (a read): the lab's own rule, never credited to Authorize, and the fake saw nothing
     const before = calls();
