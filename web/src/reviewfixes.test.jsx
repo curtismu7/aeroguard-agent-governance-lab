@@ -11,7 +11,7 @@ import { GUIDE_OVERRIDES, DEMO_GUIDE, fillGuide, guideStep, promptGroups, prompt
 import { PRESETS, presetFor } from "./compare";
 import { RiskStrip } from "./components/DecisionCard";
 import { GoDeeper } from "./components/HandoffCard";
-import { HandoffSummary } from "./components/EvidenceColumn";
+import { HandoffSummary } from "./components/EvidenceExtras";
 import MockPhone from "./components/MockPhone";
 import RunHistory from "./components/RunHistory";
 import { WhatToType } from "./components/AgentColumn";

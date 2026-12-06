@@ -81,7 +81,7 @@ test('the CI workflow is GitHub-hosted, Node 26 only, and carries the forbidden-
   assert.match(ci, /forbidden-strings:/); assert.match(ci, /gitleaks/); assert.match(ci, /PORT=7816 npm run doctor/);
   assert.match(ci, /actions\/checkout@v5/); assert.match(ci, /actions\/setup-node@v5/);
   assert.match(ci, /scripts\/validate-content-pack\.mjs/);
-  assert.match(ci, /AI-DEMO-Standalone\/da1b968c1eb3b4824cc2a685fb261a6a5669a052\/shared\/standalone-ui\.css/, 'CI never compares the pinned copy with mutable shared main');
+  assert.match(ci, /AI-DEMO-Standalone\/caf5debb6803aafec77cc45b3e00068a9c1d2a11\/shared\/standalone-ui\.css/, 'CI never compares the pinned copy with mutable shared main');
 });
 
 test('README follows the README standard: title ends in LAB, plain Tier, Repo and Catalog lines, the port text, the 12 sections in order', () => {
@@ -340,6 +340,7 @@ test('every JSON pane goes through the token-decoding wrapper: no component impo
   for (const rel of ['web/src/evidence/StepDetailPanel.jsx', 'web/src/agent-run/EvidenceColumn.jsx', 'web/src/gateway-trace/GatewayTrace.jsx', 'web/src/run-observability/RunObservability.jsx'])
     assert.ok(fs.existsSync(path.join(webSrc, path.basename(path.dirname(rel), `${path.basename(path.dirname(rel))}.sha256`))), `${rel} has a generated canonical pin`);
   // The canonical packages own their JSON boundaries; TokenJson is the required app-owned display boundary.
-  for (const rel of ['components/StepDetailPanel.jsx', 'components/StepDetail.jsx', 'components/EvidenceColumn.jsx'])
+  // App.jsx hands the shared evidence column the lab's TokenJson as its JsonView (the lab's own column wrapper is gone, criterion 26).
+  for (const rel of ['components/StepDetailPanel.jsx', 'components/StepDetail.jsx', 'App.jsx'])
     assert.match(read(`web/src/${rel}`), /(?:TokenJson|StepDetail|JsonView)/, `${rel} uses the wrapping display boundary`);
 });

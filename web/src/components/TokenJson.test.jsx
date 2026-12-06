@@ -4,7 +4,6 @@ import { afterEach, describe, expect, test } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { Json } from "./Bits";
 import { HttpMessage } from "./HttpMessage";
-import TokenView from "./TokenView";
 import { decodedTokensIn } from "./TokenJson";
 
 // JWT-shaped strings assembled at run time (the signature segment is filler).
@@ -36,18 +35,10 @@ describe("the shared Json pane decodes tokens", () => {
     expect(screen.getByTestId("decoded-token").textContent).toMatch(/access_token/);
   });
 
-  test("decode={false} is for panes that ARE a decoded part: nothing is decoded twice; the Tokens tab shows Header, Payload, Signature too", () => {
+  // The Tokens view is the shared token chain (agent-run/TokensView.jsx, Agent + Evidence standard): its tests are the vendored ones.
+  test("decode={false} is for panes that ARE a decoded part: nothing is decoded twice", () => {
     render(<Json label="raw" value={SUBJECT} decode={false} />);
     expect(screen.queryByTestId("decoded-tokens")).toBeNull();
-    cleanup();
-    render(<TokenView tokens={[{ label: "user token", raw: SUBJECT, header: { alg: "RS256" }, claims: { sub: "u-123" } }]} />);
-    const tok = screen.getByTestId("token");
-    for (const h of ["Header", "Payload", "Signature"]) expect(within(tok).getByText(h)).toBeTruthy();
-    expect(screen.getByTestId("token-claims")).toBeTruthy();
-    expect(screen.queryByTestId("decoded-tokens")).toBeNull();
-    cleanup();
-    render(<TokenView tokens={[{ label: "masked token", raw: "eyJhbG...ab12", header: { alg: "RS256" }, claims: { sub: "u-1" } }]} />);
-    expect(screen.getByText(/no signature segment|signature is not shown/)).toBeTruthy();
   });
 
   test("a cut-short token, a non-token and plain text are skipped; the same token is shown once; the search is bounded", () => {

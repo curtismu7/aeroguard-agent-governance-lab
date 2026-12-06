@@ -8,7 +8,7 @@ import { matchPrompt, normalize } from "./chat";
 import { handoffCarry, handoffHref, PROXY_PATHS } from "./handoff";
 import { HandoffCard } from "./components/HandoffCard";
 import { RouteTag } from "./components/UseCasePicker";
-import { HandoffSummary } from "./components/EvidenceColumn";
+import { HandoffSummary } from "./components/EvidenceExtras";
 import { HANDOFF_WHY } from "./chat";
 import ExtraPage from "./components/ExtraPage";
 import { DEFAULTS, cleanConfig, chooseTab, setView } from "./quickConfig";
@@ -149,7 +149,7 @@ describe("What to type and the Scripted brain", () => {
     expect(screen.getByTestId("evidence-why").textContent).toMatch(/Matched your words to “Delegated access/); expect(screen.getByTestId("evidence-why").textContent).not.toMatch(/\bUC\d/);
     expect(screen.getByTestId("evidence-count").textContent).toMatch(/t · 4 hops/);
     await u.click(screen.getByTestId("evtab-tokens"));
-    expect(screen.getByTestId("evidence-tokens").textContent).toMatch(/user token/);
+    expect(screen.getByTestId("token-card-1")).toBeTruthy(); // the shared token chain, read from the hops
     expect(screen.getByTestId("agent-status").textContent).toBe("Done");
     expect(screen.queryByTestId("starters")).toBeNull();
     expect(screen.getByTestId("what-to-type")).toBeTruthy(); // always visible
@@ -190,7 +190,7 @@ describe("What to type and the Scripted brain", () => {
     expect(card.textContent).toMatch(/second factor/);
     expect(card.textContent).not.toMatch(/simulated|mock/i);
     expect(screen.queryByTestId("turn-answer")).toBeNull();
-    expect(screen.getByTestId("agent-status").textContent).toBe("Waiting for you");
+    expect(screen.getByTestId("agent-status").textContent).toBe("Waiting for approval"); // the shared column's word for a held turn
     const turn = screen.getByTestId("turn");
     onlyReply(turn);
     expect(within(turn).getByTestId("turn-who").textContent).toBe("Authorize");
@@ -287,21 +287,20 @@ describe("What to type follows the agenda", () => {
     expect(screen.getByTestId("wtt-heading").textContent).not.toMatch(/Step \d/);
   });
 
-  test("Presenter mode shows only the current step's prompts; Next step moves the picker and the step bar together", async () => {
+  test("Presenter mode shows only the current step's prompts; the walkthrough bar in the Presenter window moves the picker", async () => {
     await boot();
     const u = userEvent.setup();
     await u.click(screen.getByTestId("presenter"));
     expect(screen.getByTestId("wtt-heading").textContent).toMatch(/^What to type · Step 1 · Start/);
-    expect(screen.getByTestId("wtt-step")).toBeTruthy(); // the picker narrowed to the step
     expect(screen.queryByTestId("wtt-select").textContent).not.toContain("Opens its own app"); // the hand-off group is off-step
-    await u.click(screen.getByTestId("wtt-next"));
+    // Teaching stays out of the demo's way (criterion 26): the step bar is in the Presenter walkthrough window, not under the chat.
+    expect(screen.queryByTestId("wtt-next")).toBeNull();
+    const dialog = screen.getByTestId("presenter-dialog");
+    await u.click(within(dialog).getByTestId("agenda-pill-identity"));
     expect(screen.getByTestId("wtt-heading").textContent).toMatch(/^What to type · Step 2 · Identity/);
     expect(screen.getByTestId("agenda-pill-identity").getAttribute("aria-current")).toBe("step");
-    expect(screen.getByTestId("wtt-next").textContent).toBe("Next step: Tool call ›");
     await u.click(screen.getByTestId("agenda-pill-audit"));
     expect(screen.getByTestId("wtt-heading").textContent).toMatch(/Step 7 · Audit/);
-    expect(screen.getByTestId("wtt-next").disabled).toBe(true);
-    expect(screen.getByTestId("wtt-next").textContent).toBe("Last step");
   });
 });
 
@@ -616,20 +615,19 @@ describe("evidence views, Quick Config and the full-page diagrams", () => {
   test("the evidence column defaults to Sequence; the Tokens tab shows the run's tokens raw, with no mode label", async () => {
     await boot();
     const u = userEvent.setup();
-    expect(screen.getAllByTestId(/^evtab-/).map((b) => b.textContent)).toEqual(["Sequence", "Movie reel", "Topology", "Tokens"]);
+    expect(screen.getAllByTestId(/^evtab-/).map((b) => b.textContent)).toEqual(["Sequence", "Movie reel", "Topology", "Tokens", "Flow"]);
     await pickPrompt("UC1");
     await screen.findByTestId("turn-answer");
     expect(screen.getByTestId("sequence-view")).toBeTruthy();
     await u.click(screen.getByTestId("evtab-tokens"));
-    const tok = screen.getByTestId("evidence-tokens");
-    expect(tok.textContent).toMatch(/Client secrets and passwords are never sent to this page/);
+    const tok = screen.getByTestId("tokens-view");
     expect(tok.textContent).not.toMatch(/MOCK|REAL|LIVE/);
-    expect(within(tok).getByTestId("token-raw").textContent).toBe(RAW);
+    expect(within(tok).getByTestId("tokens-detail").textContent).toContain("alex.morgan");
     await u.click(screen.getByTestId("evtab-reel"));
     expect(screen.getByTestId("movie-reel")).toBeTruthy();
   });
 
-  test("Quick Config: no mode control, brain Scripted only, one diagram embedded at a time, text size, presenter; saved per workspace", async () => {
+  test("Quick Config: no mode control, brain Scripted only, no view toggles (the five views are the shared standard), text size, presenter; saved per workspace", async () => {
     const view = await boot();
     const u = userEvent.setup();
     await u.click(screen.getByTestId("qc-open"));
@@ -640,34 +638,26 @@ describe("evidence views, Quick Config and the full-page diagrams", () => {
     expect(screen.queryByTestId("qc-mode-real")).toBeNull();
     expect(screen.queryByTestId("qc-mode-mock")).toBeNull();
     expect(screen.getByTestId("quick-config").textContent).not.toMatch(/Mock|Real|engine/);
-    expect(screen.getByTestId("qc-sequence-embedded").getAttribute("aria-pressed")).toBe("true");
-    await u.click(screen.getByTestId("qc-reel-embedded"));
-    expect(screen.getByTestId("qc-reel-embedded").getAttribute("aria-pressed")).toBe("true");
-    expect(screen.getByTestId("qc-sequence-off").getAttribute("aria-pressed")).toBe("true");
-    await u.click(screen.getByTestId("qc-tokens-off"));
+    expect(screen.queryByTestId("qc-sequence-embedded")).toBeNull();
     await u.click(screen.getByTestId("qc-text-up"));
     expect(document.querySelector(".app").getAttribute("data-text")).toBe("115");
     await u.click(screen.getByTestId("qc-presenter-on"));
     expect(screen.getByTestId("presenter").getAttribute("aria-pressed")).toBe("true");
     await u.click(screen.getByTestId("qc-presenter-off"));
     const saved = JSON.parse(window.localStorage.getItem(`cal.qc.${workspaceId()}`));
-    expect(saved).toMatchObject({ views: { sequence: "off", reel: "embedded", topology: "off", tokens: "off" }, tab: "reel", text: 115 });
+    expect(saved).toMatchObject({ text: 115 });
     await u.click(screen.getByTestId("qc-close"));
-    expect(screen.getAllByTestId(/^evtab-/).map((b) => b.textContent)).toEqual(["Sequence", "Movie reel", "Topology"]);
-    expect(screen.getByTestId("evtab-reel").getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getAllByTestId(/^evtab-/).map((b) => b.textContent)).toEqual(["Sequence", "Movie reel", "Topology", "Tokens", "Flow"]);
     view.unmount();
     await boot();
-    expect(screen.getByTestId("evtab-reel").getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByTestId("evtab-sequence").getAttribute("aria-pressed")).toBe("true"); // Sequence opens first (criterion 26)
     expect(document.querySelector(".app").getAttribute("data-text")).toBe("115");
   });
 
-  test("a tab click on a diagram embeds it (the same one-at-a-time rule), and a broken or blocked store falls back to the defaults", async () => {
+  test("a broken or blocked store falls back to the defaults: Sequence first", async () => {
     window.localStorage.setItem(`cal.qc.${workspaceId()}`, "{not json");
     await boot();
     expect(screen.getByTestId("evtab-sequence").getAttribute("aria-pressed")).toBe("true");
-    const u = userEvent.setup();
-    await u.click(screen.getByTestId("evtab-topology"));
-    expect(JSON.parse(window.localStorage.getItem(`cal.qc.${workspaceId()}`)).views).toEqual({ sequence: "off", reel: "off", topology: "embedded", tokens: "embedded" });
     cleanup();
     vi.spyOn(window.localStorage, "getItem").mockImplementation(() => { throw new Error("blocked"); });
     vi.spyOn(window.localStorage, "setItem").mockImplementation(() => { throw new Error("blocked"); });
@@ -918,5 +908,73 @@ describe("a chat turn is the message and one reply (owner, 2026-11-09)", () => {
     expect([...reply.querySelectorAll("p")].map((x) => x.textContent)).toEqual(["Agent", "This is handled in a2a-lab, its own app."]);
     expect(within(turn).getAllByRole("button").map((b) => b.textContent)).toEqual(["Open a2a-lab", "Preview here"]);
     expect(screen.getByTestId("handoff-why").textContent).toMatch(/Its home is a2a-lab \(routing table: named in lab entry\)/);
+  });
+});
+
+// Agent + Evidence standard (criteria 24-27; docs/HANDOFF-2026-12-06-agent-evidence-sweep.md): the Agent view is the shared agent column
+// beside the SHARED evidence column (five views, Run record off), Start over clears (and denies a held call first), and the teaching
+// (walkthrough, presenter notes, the hop caption, the agent's instructions) is off the agent column and above-the-evidence area.
+describe("Agent + Evidence standard", () => {
+  beforeEach(() => { forgetWorkspace(); window.localStorage.clear(); window.location.hash = ""; });
+  afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+  test("the shared evidence column: five view chips in order, Sequence first, Run record off by default", async () => {
+    const u = userEvent.setup();
+    await boot();
+    const tabs = within(screen.getByTestId("evidence-tabs")).getAllByRole("button");
+    expect(tabs.map((b) => b.textContent)).toEqual(["Sequence", "Movie reel", "Topology", "Tokens", "Flow"]);
+    expect(screen.getByTestId("evtab-sequence").getAttribute("aria-pressed")).toBe("true");
+    await u.type(screen.getByTestId("composer-input"), "show my balance{Enter}");
+    await waitFor(() => expect(screen.getByTestId("toggle-run-record")).toBeTruthy());
+    expect(screen.getByTestId("toggle-run-record").getAttribute("aria-pressed")).toBe("false");
+    expect(screen.queryByTestId("run-record")).toBeNull();
+  });
+
+  test("Start over is aria-disabled before a run, then clears the chat and the evidence and puts the cursor in the type box", async () => {
+    const u = userEvent.setup();
+    await boot();
+    expect(screen.getByTestId("start-over").getAttribute("aria-disabled")).toBe("true");
+    await u.type(screen.getByTestId("composer-input"), "show my balance{Enter}");
+    await waitFor(() => expect(screen.getAllByTestId("turn").length).toBe(1));
+    await waitFor(() => expect(screen.queryByTestId("evidence-starter")).toBeNull());
+    await waitFor(() => expect(screen.getByTestId("start-over").getAttribute("aria-disabled")).toBeNull());
+    await u.click(screen.getByTestId("start-over"));
+    await waitFor(() => expect(screen.queryAllByTestId("turn")).toHaveLength(0));
+    expect(screen.getByTestId("evidence-starter")).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByTestId("composer-input"));
+  });
+
+  test("Start over during a phone hold denies the held call first, never approves", async () => {
+    const u = userEvent.setup();
+    await boot({ runAnswer: (id) => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(runBody(id, { outcome: "STEP_UP" })) }) });
+    const decided = [];
+    const inner = A;
+    const withDecide = (url, opts = {}) => {
+      if (String(url).split("?")[0] === "/api/approval/decide") { decided.push(JSON.parse(opts.body)); return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, approval: { id: "ap-1", state: "denied" } }) }); }
+      return inner(url, opts);
+    };
+    vi.stubGlobal("fetch", withDecide);
+    await u.type(screen.getByTestId("composer-input"), "transfer $600 from checking to savings{Enter}");
+    await screen.findByTestId("mp-deny");
+    await waitFor(() => expect(screen.getByTestId("start-over").getAttribute("aria-disabled")).toBeNull());
+    await u.click(screen.getByTestId("start-over"));
+    await waitFor(() => expect(decided).toEqual([{ id: "ap-1", approved: false }]));
+    await waitFor(() => expect(screen.queryAllByTestId("turn")).toHaveLength(0));
+    expect(screen.queryByTestId("mp-deny")).toBeNull();
+  });
+
+  test("no teaching in the agent column or above the evidence; presenter mode puts the walkthrough in its own dialog", async () => {
+    const u = userEvent.setup();
+    await boot();
+    const agent = screen.getByTestId("agent-column");
+    expect(within(agent).queryByTestId("instructions")).toBeNull();
+    expect(within(agent).queryByTestId("wtt-next")).toBeNull();
+    expect(screen.getByTestId("instructions")).toBeTruthy(); // still on the page: in the Setup rail
+    await u.keyboard("p");
+    const dialog = await screen.findByRole("dialog", { name: "Presenter walkthrough" });
+    expect(within(dialog).getByTestId("agenda-steps")).toBeTruthy();
+    expect(within(screen.getByTestId("agent-column")).queryByTestId("agenda-steps")).toBeNull();
+    expect(within(screen.getByTestId("evidence-column")).queryByTestId("agenda-steps")).toBeNull();
+    expect(within(screen.getByTestId("evidence-column")).queryByTestId("presenter-say")).toBeNull();
   });
 });

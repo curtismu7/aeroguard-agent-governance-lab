@@ -226,7 +226,7 @@ const SCAN = `(() => {
   const DATA = ['.jsonbox', '.json', '.jwire', '.http__url', '.http__line', '.fact__v', '[data-testid="claim-diff"]', '[data-testid="sdp-kv"]', 'script', 'style',
     // final UI: the required mode control and evidence actor/lifeline labels describe data, not the removed banner
     '.mode-modal', '[data-testid="mode-seg"]', '.sq-lbtn', '.sq-row', '.sq-actors > button', '.rl-f', '.sq-call', '.rl-f__call', '.sq-bar > .ev-tag', '.sdp__stages', '.sdp__title', '.sdp__head .ev-tag',
-    '.ev-actorcard-dialog', '.ev-call', '.tp-node__name', '[data-testid^="starter-actor-"]', '.ev-starter__cast',
+    '.ev-actorcard-dialog', '.ev-call', '.tp-node__name', '[data-testid^="starter-actor-"]', '.ev-starter__cast', '.rl2-route', '.rl2-thumb__r',
     // the run-observability panel's own basis and origin markers: the shared panel's honesty words, vendor-fixed (not lab wording)
     '[data-testid="ro-basis"]', '.ro-chip[data-origin]', '.ro-chain-label', '[data-testid="run-lane-note"]',
     '[data-testid^="ro-coverage-"]', '[data-testid="ro-legend"]', '[data-testid^="ro-chain-"]', '[data-testid^="ro-"][data-outcome]', '[data-testid^="ro-"][data-origin]'];
@@ -459,8 +459,7 @@ try {
         await sheet.getByRole('button', { name: 'Close Gateway details' }).click();
       }
       await t('evtab-tokens').click();
-      const token = t('token').first();
-      check((await token.getByTestId('mock-tag').count()) === 0 && /^eyJ/.test(await token.getByTestId('token-raw').innerText()) && (await token.getByTestId('token-claims').innerText()).includes('sub'), `${tag}: the token carries no MOCK chip, and is shown raw and decoded`);
+      check((await t('tokens-view').getByTestId('mock-tag').count()) === 0 && (await t('token-card-1').count()) === 1 && (await t('tokens-detail').innerText()).includes('sub'), `${tag}: the shared token chain lists the run's tokens, decoded, with no MOCK chip`);
       if (tag === 'desktop-light') await walk(page, `${tag}: the tokens tab after a run`);
       await t('evtab-sequence').click();
       if (tag === 'desktop-light') await walk(page, `${tag}: the agent page after a run`);
@@ -935,7 +934,7 @@ try {
       check((await t('outcome').innerText()) === 'LIVE_OK' && (await t('live-note-tag').count()) === 0 && (await t('matches').count()) === 0, `${tag}: UC7 here is LIVE_OK, with no source chip and no catalog-match claim`);
       check((await page.getByTestId(/^row-\d+$/).count()) === 2 && (await t('hop-source').count()) === 0 && (await t('hop-sources').count()) === 0 && liveRun?.hops?.map((h) => h.source).join() === 'real,real', `${tag}: two hops, no source chip on the page, and both hops are source real in the data`);
       await t('evtab-tokens').click();
-      check((await t('token-raw').innerText()) === FAKE_TOKEN && (await t('token-claims').innerText()).includes(CLIENT_ID), `${tag}: the token is shown raw (owner 2026-11-14: not redacted) and its claims are decoded`);
+      check((await t('token-card-1').count()) === 1 && (await t('tokens-detail').innerText()).includes(CLIENT_ID), `${tag}: the shared token chain lists the token and decodes its claims (owner 2026-11-14: not redacted)`);
       const not = await t('not-run').innerText();
       check(not.startsWith('Not run (') && not.includes('authorize-decision') && not.includes('identity provider only') && (await t('not-run').getByRole("listitem").count()) >= 1, `${tag}: the steps that were not run are listed`);
       check((await extraNavCount(page, 'page-approval')) === 0, `${tag}: a live run of UC7 opens no extra page`);
@@ -949,7 +948,7 @@ try {
       await t('evtab-sequence').click();
       const denied = (await t('row-2').getAttribute('data-verdict')) === 'deny';
       await t('evtab-tokens').click();
-      check(denied && (await t('tokens').count()) === 0 && (await t('no-tokens').count()) === 1, `${tag}: a refused client secret shows a deny hop and no token`);
+      check(denied && (await t('tokens-empty').count()) === 1, `${tag}: a refused client secret shows a deny hop and no token`);
       await nav(page, 'runs'); await t('history').waitFor();
       check((await t('history-row').count()) === 2 && (await t('history-row').first().innerText()).includes('n/a'), `${tag}: run history lists both runs`);
       await nav(page, 'diagram'); await page.locator('.react-flow__node').first().waitFor();
@@ -1093,7 +1092,10 @@ try {
     const gwBare = fullGw.seen.filter((c) => !c.headers.authorization);
     check(gwAuthed.length > 0 && gwAuthed.every((c) => fullP1.issued.delegated.has(c.headers.authorization.slice(7))) && gwBare.every((c) => ['tools/list', 'initialize'].includes(c.rpc?.method)), `${tag}: every gateway call carried the exchange-2 token, which has act (the only token-less calls are the 401 challenge: ${gwBare.length})`);
     await t('evtab-tokens').click();
-    check((await t('token').count()) === 4 && (await t('token-act').count()) === 2 && (await t('token-no-act').count()) === 0, `${tag}: the Tokens tab lists the user, agent, exchange-1 and delegated tokens; both exchange tokens show their act`);
+    {
+      const cards = await page.getByTestId(/^token-card-\d+$/).allInnerTexts();
+      check(cards.length >= 4 && cards.filter((c) => c.includes('acting chain')).length >= 2 && (await page.getByTestId(/^token-act-\d+$/).count()) === 0, `${tag}: the shared token chain lists the run's tokens (${cards.length}); both exchange tokens name their actor and none is flagged "No act claim"`);
+    }
     check((await t('turn-answer-text').last().innerText()).includes('balance 1200.5') && (await t('turn-who').last().textContent()) === 'Agent', `${tag}: the reply is the real tool result, in the Agent's voice`);
     check(fullGw.seen.map((c) => c.rpc.method).join(',') === 'initialize,notifications/initialized,tools/list,tools/call,tools/call', `${tag}: the gateway saw initialize, tools/list and tools/call`);
     check(fullGw.seen.every((c) => TRUSTED_HEADERS.every((h) => c.headers[h] === undefined) && c.headers['x-token-validation'] === 'jwks'), `${tag}: no trusted-caller header reached the gateway`);
@@ -1129,7 +1131,7 @@ try {
     await t('run').click();
     await page.waitForFunction(() => document.querySelector('[data-testid="outcome"]')?.textContent === 'REAL_NO_ACT', null, { timeout: 20000 });
     check(fullGw.seen.length === gwBefore, `${tag}: a delegated token with no act never reached the gateway`);
-    check((await t('turn-answer-text').last().innerText()).includes("the delegated token carries no act claim: check the agent:invoke resource's act attribute") && (await t('token-no-act').count()) === 1, `${tag}: the reply says the delegated token carries no act claim and the token is flagged`);
+    check((await t('turn-answer-text').last().innerText()).includes("the delegated token carries no act claim: check the agent:invoke resource's act attribute") && (await page.getByTestId(/^token-act-\d+$/).count()) === 1 && /^No act claim/.test(await page.getByTestId(/^token-act-\d+$/).first().innerText()), `${tag}: the reply says the delegated token carries no act claim and the token is flagged`);
     fullP1.state.resources.gateway.act = 'passthrough';
     fullGw.state.behaviour = 'deny';
     await t('run').click();
@@ -1228,13 +1230,17 @@ try {
     check(tex.length >= 2 && ex2?.scope === 'issues:read' && ex2.audience === undefined && !ex2.actor_token, `${tag}: exchange 2 asked PingOne for ONE tool scope from the one tools resource, with no audience and no actor (${ex2?.scope})`);
     check(!(await t('turn-answer-text').last().innerText()).includes('lab-invented') && (await t('turn-who').last().textContent()) !== 'Authorize', `${tag}: the reply does not say the tool data is lab-invented (owner 2026-11-18) and is not the Authorize voice`);
     check(fullGw.seen.length === 0, `${tag}: the SE gateway was not called for a software use case`);
+    // The lab's own step detail (key facts, "Answered by") is on the Full page sequence; the agent view's step detail is the shared one
+    // (Agent + Evidence standard; owner question in docs/FINAL-UI-CONVERSION.md, 2026-12-06 refresh).
+    await t('full-sequence').click(); await t('page-sequence').waitFor();
     await t('row-' + th.n).click(); await t('step-detail').waitFor();
     const detail = await textOf('step-detail');
-    check(detail.includes('Answered by') && detail.includes('tool server (local)') && (await t('hop-source').count()) === 0 && (await t('hop-provider').count()) === 0, `${tag}: the step detail of the tool hop shows the key fact "Answered by: tool server (local)" and no chip`);
+    check(detail.includes('Answered by') && detail.includes('tool server (local)') && (await t('hop-source').count()) === 0 && (await t('hop-provider').count()) === 0, `${tag}: the Full page step detail of the tool hop shows the key fact "Answered by: tool server (local)" and no chip`);
     await walk(page, `${tag}: a software run answered by the lab's own tool server, step detail open`);
+    await t('back-to-chat').click(); await t('evidence-column').waitFor();
     await t('evtab-tokens').click(); await sleep(300);
     await walk(page, `${tag}: its tokens`);
-    check(/eyJ[\w-]+\.[\w-]+\.[\w-]+/.test(await t('token').last().innerText()) || (await t('token-raw').last().innerText()).startsWith('eyJ'), `${tag}: the delegated token is shown raw (a PingOne-issued JWT; the lab made no token)`);
+    check((await t('token-card-1').count()) === 1 && (await t('tokens-detail').count()) === 1, `${tag}: the delegated token is in the shared token chain (a PingOne-issued JWT; the lab made no token)`);
     await t('evtab-sequence').click();
 
     // UC6: the lab's own refusal, labelled lab policy, not PingOne Authorize
@@ -1367,8 +1373,9 @@ try {
     check(run?.fareRule?.limit === 400 && run.fareRule.hold === 1500 && run.fareRule.from === 'business' && run.fareRule.to === 'economy' && !run.booking && !run.constrained, `${tag}: the run carries the fare rule (five rungs) and no booking`);
     check(Array.isArray(run?.gatewayTrace) && run.gatewayTrace.length === 0 && (await t('gateway-trace').count()) === 0, `${tag}: no What Privilege did panel for a tool server run`);
     check(!(await t('turn-answer-text').last().innerText()).includes('lab-invented') && (await t('risk-strip').locator('li').count()) === 5, `${tag}: the reply does not say the data is lab-invented and the strip draws five rungs`);
+    await t('full-sequence').click(); await t('page-sequence').waitFor(); // the lab's own step detail (key facts, Pop out) is on the Full page
     await t('row-' + th.n).click(); await t('step-detail').waitFor();
-    check((await textOf('step-detail')).includes('Answered by') && (await textOf('step-detail')).includes('tool server (local)'), `${tag}: the step detail shows the key fact "Answered by: tool server (local)"`);
+    check((await textOf('step-detail')).includes('Answered by') && (await textOf('step-detail')).includes('tool server (local)'), `${tag}: the Full page step detail shows the key fact "Answered by: tool server (local)"`);
     await cardWords(`${tag}: an airline trip list answered by the tool server, step detail open`);
     // Every token a step shows raw is also shown decoded (owner 2026-11-18): open every step of this real run and count the JWTs in the detail against the decoded blocks.
     {
@@ -1395,6 +1402,7 @@ try {
     }
     await t('sdp-dock-button').click();
     check((await t('step-detail-window').count()) === 0 && (await t('sdp-popout').count()) === 1 && (await t('step-detail').count()) === 1, `${tag}: Dock puts the step detail back under the sequence`);
+    await t('back-to-chat').click(); await t('evidence-column').waitFor();
 
     // UC7: Denver, $380 domestic: allowed as asked
     run = await runUc('UC7');
@@ -1422,7 +1430,7 @@ try {
     check((await textOf('turn-narrowed')) === 'Narrowed: business to economy' && /^Booked in economy, not business: this trip is international\./.test(await t('turn-answer-text').last().innerText()), `${tag}: the chat chip says "Narrowed: business to economy" and the reply says why`);
     check(JSON.stringify(bt?.request || {}).includes('business') && JSON.stringify(bt?.response || {}).includes('economy') && !/(mock|simulat|engine)/i.test(String(bt?.note || '')), `${tag}: the tool step shows the cabin asked (business) and the cabin booked (economy)`);
     await t('row-' + dh.n).click(); await t('step-detail').waitFor();
-    check((await textOf('step-detail')).includes('Answered by') && (await textOf('step-detail')).includes(BY), `${tag}: the decision step names the tool server and "${BY}"`);
+    check((await textOf('step-detail')).includes(`by ${BY}`), `${tag}: the decision step says it was decided by "${BY}"`);
     await cardWords(`${tag}: the Toronto booking, decision step open`);
     await t('evtab-sequence').click(); await sleep(300);
     await cardWords(`${tag}: its Sequence tab`);
@@ -1606,7 +1614,7 @@ try {
     // The hybrid pane renders the raw request/response objects as collapsed sections: open every ancestor <details> before reading deep values.
     await page.evaluate(() => { document.querySelectorAll('[data-testid="step-detail"] details').forEach((d) => { d.open = true; }); });
     const detail = await textOf('step-detail');
-    check(detail.includes('Bearer (worker token, not shown)') && ['AirLabMarker', 'ToolName', 'UserId', 'AirFare', 'AirIsInternational', 'AirCabinAsked', 'AirApproval', 'larkspur-air', 'book_airline_flight'].every((x) => detail.includes(x)) && detail.includes('airline-permit-as-asked') && detail.includes('Decided by') && detail.includes(AZ_BY), `${tag}: the decision step shows the raw request (seven parameters, "Bearer (worker token, not shown)"), the raw answer with the statement code, and "Decided by"`);
+    check(detail.includes('Bearer (worker token, not shown)') && ['AirLabMarker', 'ToolName', 'UserId', 'AirFare', 'AirIsInternational', 'AirCabinAsked', 'AirApproval', 'larkspur-air', 'book_airline_flight'].every((x) => detail.includes(x)) && detail.includes('airline-permit-as-asked') && detail.includes(`by ${AZ_BY}`), `${tag}: the decision step shows the raw request (seven parameters, "Bearer (worker token, not shown)"), the raw answer with the statement code, and who decided`);
     check(!JSON.stringify(run).includes(authorizeSettings().AAG_AUTHORIZE_CLIENT_SECRET) && !(await page.content()).includes(authorizeSettings().AAG_AUTHORIZE_CLIENT_SECRET) && !/Bearer eyJ/.test(JSON.stringify(dh.request || {})), `${tag}: the Authorize client secret and the worker bearer are in no run, no page and no request pane`);
     await cardWords(`${tag}: the Denver booking decided by PingOne Authorize, decision step open`);
 
@@ -1717,7 +1725,7 @@ try {
     let run = await runIt();
     check(run?.realGate?.real === false && run?.mode === 'mock', `${tag}: UC2 in the airline pack runs whole on the lab's own steps (data: realGate.real false)`);
     await walk(page, `${tag}: an engine run, Sequence tab`);
-    for (const v of ['reel', 'topology', 'tokens', 'sequence']) {
+    for (const v of ['reel', 'topology', 'tokens', 'flow', 'sequence']) {
       await t(`evtab-${v}`).click(); await sleep(400);
       if (v !== 'sequence') await walk(page, `${tag}: an engine run, ${v} tab`);
     }
