@@ -627,8 +627,11 @@ try {
       await t('wtt-select').waitFor();
       await theme(page, scheme);
       check(await oneRow(), `${tag}: the shell bar is one row`);
-      // the brand is two lines wide (name, then the "Demo Lab" tagline; owner 2026-12-06), so the bar may reach 72px
+      // the brand is two lines tall (owner 2026-12-06): the name and the "Demo Lab" tagline from 1536px, the name wrapped below that
       check(await rect('.shell-bar').then((r) => r.h <= 72), `${tag}: the shell bar is at most 72px tall`);
+      const brand = await page.evaluate(() => { const n = document.querySelector('.shell-brand__name'); const g = document.querySelector('.shell-brand__tag'); return { cut: n.scrollWidth > n.clientWidth + 1, text: n.textContent, tag: g.getBoundingClientRect().width > 1 }; });
+      check(!brand.cut && brand.text === `${AIRLINE.shortName} Agent Governance`, `${tag}: the whole lab name shows, never cut (${brand.text})`);
+      check(brand.tag === (width >= 1536), `${tag}: the Demo Lab tagline shows from 1536px and is hidden below`);
       const wtt = await t('what-to-type').innerText();
       check((await t('wtt-heading').innerText()).toUpperCase() === `WHAT TO TYPE · AIRLINES · ${AIRLINE.name.toUpperCase()}` && wtt.includes('show my upcoming trips'), `${tag}: What to type names the vertical and lists its prompts`);
       check((await t('wtt-select').locator('optgroup[label="Opens its own app"]').count()) >= 1, `${tag}: What to type has an Opens its own app group`);
@@ -1110,6 +1113,7 @@ try {
       return { slot, row, nav, more, tools, tabWidths, stripWidth: strip?.getBoundingClientRect().width, controlsOverlap: towardsControls || towardsIdentity };
     });
     check(!headerGeo.controlsOverlap && (!headerGeo.more || headerGeo.more.left >= headerGeo.row.left && headerGeo.more.right <= headerGeo.row.right), `${tag}: the signed-in identity, navigation and docked More selector do not cover any visible controls (${JSON.stringify(headerGeo)})`);
+    check(await page.locator('.shell-bar').evaluate((el) => el.getBoundingClientRect().height <= 72), `${tag}: at 1280px, signed in, the shell bar is at most 72px tall`);
     check(headerGeo.tabWidths.length === 4 && headerGeo.tabWidths.every((tab) => tab.width >= tab.text) && headerGeo.stripWidth > 44, `${tag}: at 1280px, primary tab labels keep their full measured width before the pointer moves; More stays separate (${JSON.stringify(headerGeo.tabWidths)}, strip ${headerGeo.stripWidth})`);
     await page.setViewportSize({ width, height });
     if (await overflow() > 0) console.log('INFO  Real overflow:', JSON.stringify(await page.evaluate(() => [...document.body.querySelectorAll('*')].map((el) => { const r = el.getBoundingClientRect(); return { el: el.tagName.toLowerCase() + (el.className && typeof el.className === 'string' ? '.' + el.className.trim().replace(/\s+/g, '.') : '') + (el.getAttribute('data-testid') ? `[${el.getAttribute('data-testid')}]` : ''), left: r.left, right: r.right, width: r.width, scrollWidth: el.scrollWidth, clientWidth: el.clientWidth }; }).filter((x) => x.scrollWidth > x.clientWidth + 1 || x.left < -1 || x.right > document.documentElement.clientWidth + 1).slice(0, 35))));

@@ -40,14 +40,14 @@
 .shell-bar .top-menu__signin-slot { position: static; transform: none; }
 .shell-bar .top-menu__signin-slot { flex: 0 1 auto; min-width: 0; max-width: 12rem; flex-wrap: wrap; }
 .shell-bar .top-menu__signin-slot strong { min-width: 0; overflow-wrap: anywhere; }
-/* The brand is never cut off (no ellipsis). Wide: it sizes to its content, the name on one line with "Demo Lab" as the shared tagline
-   under it (a two-line brand, owner 2026-12-06: the bar may be up to 72px). Up to 1280px: the tagline hides and the brand may shrink,
-   the name wrapping by whole words (the shared overflow-wrap only breaks a word that fits no line). */
+/* The brand is never cut off (no ellipsis), and it never takes the tabs' room (owner 2026-12-06: two-line brand, bar up to 72px).
+   From 1536px the bar has room for the name on one line with "Demo Lab" as the shared tagline under it (67px). Below that the brand
+   keeps the old 14rem box, the name wraps by whole words onto two lines (the shared overflow-wrap only breaks a word that fits no line)
+   and the tagline is hidden; 2px less padding keeps that bar at 71px. */
 .shell-bar .shell-brand { flex: 0 0 auto; }
-@media (max-width: 1280px) {
-  .shell-bar .shell-brand { flex: 0 1 auto; }
-  /* With Sign in (or "Signed in as") on the bar the controls need the room: the brand keeps the old 14rem box and the name wraps by words. */
-  .shell-bar:has(.top-menu__signin-slot) .shell-brand { flex: 0 1 14rem; }
+@media (max-width: 1535px) {
+  .shell-bar { padding-block: 7px; }
+  .shell-bar .shell-brand { flex: 0 1 14rem; }
   .shell-bar .shell-brand__tag { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }
 .lab-evidence-slot { flex: 999 1 360px; min-width: 0; max-width: 100%; }

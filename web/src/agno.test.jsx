@@ -15,7 +15,7 @@ import { DEFAULTS, cleanConfig, chooseTab, setView } from "./quickConfig";
 import PROMPTS_DATA from "../../data/prompts.json";
 import HANDOFF_DATA from "../../data/handoff.json";
 import { AIRLINE } from "./brand/airlineBrand.js";
-import { LAB_MARK, LAB_NAME, LAB_TAG, LAB_TITLE } from "./labTitle.js";
+import { LAB_NAME, LAB_TAG, LAB_TITLE } from "./labTitle.js";
 
 // The fixture catalog plus the routes and prompts the Step 1 UI reads. UC2.6 is a computed hand-off, UC-LEARN2 a guided one. UC2 runs here and
 // opens the Agent to agent page; its route is the real one from data/handoff.json (owner, 2026-11-09: keep #page-a2a).
@@ -90,7 +90,7 @@ describe("Agno layout: setup sidebar, agent column, evidence column", () => {
     const h1 = within(bar).getByRole("heading", { level: 1 });
     expect(h1.querySelector(".shell-brand__name").textContent).toBe(LAB_NAME);
     expect(h1.querySelector(".shell-brand__tag").textContent).toBe(LAB_TAG);
-    expect(within(bar).getByTestId("brand-mark").textContent).toBe(LAB_MARK);
+    expect(within(bar).getByTestId("brand-mark").textContent).toBe("PAG");
     for (const id of ["nav", "top-menu", "qc-open", "reset", "presenter", "view-menu", "mode-seg"]) expect(within(bar).getByTestId(id)).toBeTruthy();
     expect(bar.nextElementSibling).toHaveClass("statusline");
     expect(screen.queryByTestId("banner")).toBeNull();

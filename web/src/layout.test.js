@@ -32,7 +32,7 @@ describe("the shell bar under a signed-in, crowded header", () => {
     expect(css).toMatch(/\.top-menu \.top-menu__row/);
     expect(css).toMatch(/\.top-menu__row > \.shell-nav \{[^}]*width: 0;/);
     expect(css).toMatch(/\.shell-nav__list \{[^}]*flex: 1 1 0;/);
-    expect(css).toMatch(/\.shell-bar \.shell-brand \{ flex: 0 0 auto; \}/);
+    expect(css).toMatch(/\.shell-bar \.shell-brand \{ flex: 0 1 14rem; \}/);
     expect(css).toMatch(/@media \(min-width: 900px\) \{\s*\.shell-bar \{ container-type: inline-size; \}\s*@container shell \(max-width: 1280px\)/);
     expect(css).toMatch(/\.shell-nav \{[^}]*contain: paint;/);
     expect(css).toMatch(/\.shell-nav__list \{[^}]*overflow-x: auto;/);
@@ -58,16 +58,16 @@ describe("the header title is never cut off", () => {
     const brandRules = css.match(/[^{}]*\.shell-(name|brand)[^{}]*\{[^}]*\}/g) ?? [];
     expect(brandRules.length).toBeGreaterThan(0);
     // the visually hidden tagline is one line on purpose; every other brand rule may not clip or hold the name
-    for (const rule of brandRules.filter((r) => !/^[^{]*\.shell-brand__tag \{/.test(r.trim()))) {
+    for (const rule of brandRules.filter((r) => !/^\.shell-bar \.shell-brand__tag \{/.test(r.trim()))) {
       expect(rule).not.toMatch(/text-overflow: ellipsis/);
       expect(rule).not.toMatch(/white-space: nowrap/);
     }
   });
-  test("wide, the brand keeps its full width with the tagline under the name; up to 1280px the tagline is hidden, and with Sign in on the bar the brand keeps its 14rem box so the tabs fit", () => {
+  test("from 1536px the brand keeps its full width with the tagline under the name; below that it keeps the old 14rem box, the tagline hidden and the bar 2px slimmer", () => {
     expect(css).toMatch(/\.shell-bar \.shell-brand \{ flex: 0 0 auto; \}/);
-    const narrow = css.match(/@media \(max-width: 1280px\) \{[\s\S]*?\n\}/)?.[0] ?? "";
-    expect(narrow).toMatch(/\.shell-bar \.shell-brand \{ flex: 0 1 auto; \}/);
-    expect(narrow).toMatch(/\.shell-bar:has\(\.top-menu__signin-slot\) \.shell-brand \{ flex: 0 1 14rem; \}/);
+    const narrow = css.match(/@media \(max-width: 1535px\) \{[\s\S]*?\n\}/)?.[0] ?? "";
+    expect(narrow).toMatch(/\.shell-bar \{ padding-block: 7px; \}/);
+    expect(narrow).toMatch(/\.shell-bar \.shell-brand \{ flex: 0 1 14rem; \}/);
     expect(narrow).toMatch(/\.shell-bar \.shell-brand__tag \{ position: absolute;[^}]*clip: rect\(0 0 0 0\);/);
   });
   test("on a phone, Sign in puts the brand on its own row; without it the name takes the width the controls leave, and the decorative mark gives up its room", () => {
