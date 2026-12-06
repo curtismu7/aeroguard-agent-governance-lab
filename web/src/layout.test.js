@@ -32,7 +32,7 @@ describe("the shell bar under a signed-in, crowded header", () => {
     expect(css).toMatch(/\.top-menu \.top-menu__row/);
     expect(css).toMatch(/\.top-menu__row > \.shell-nav \{[^}]*width: 0;/);
     expect(css).toMatch(/\.shell-nav__list \{[^}]*flex: 1 1 0;/);
-    expect(css).toMatch(/\.shell-bar \.shell-brand \{ flex: 0 1 20rem;/);
+    expect(css).toMatch(/\.shell-bar \.shell-brand \{ flex: 0 0 auto; \}/);
     expect(css).toMatch(/@media \(min-width: 900px\) \{\s*\.shell-bar \{ container-type: inline-size; \}\s*@container shell \(max-width: 1280px\)/);
     expect(css).toMatch(/\.shell-nav \{[^}]*contain: paint;/);
     expect(css).toMatch(/\.shell-nav__list \{[^}]*overflow-x: auto;/);
@@ -54,24 +54,29 @@ describe("the risk strip: four rungs everywhere, five on the airline pack", () =
 });
 
 describe("the header title is never cut off", () => {
-  test("no rule clips the brand name with an ellipsis or keeps it on one line; it wraps by words", () => {
+  test("no rule clips the brand name with an ellipsis or keeps it on one line", () => {
     const brandRules = css.match(/[^{}]*\.shell-(name|brand)[^{}]*\{[^}]*\}/g) ?? [];
     expect(brandRules.length).toBeGreaterThan(0);
-    for (const rule of brandRules) {
+    // the visually hidden tagline is one line on purpose; every other brand rule may not clip or hold the name
+    for (const rule of brandRules.filter((r) => !/^[^{]*\.shell-brand__tag \{/.test(r.trim()))) {
       expect(rule).not.toMatch(/text-overflow: ellipsis/);
       expect(rule).not.toMatch(/white-space: nowrap/);
     }
-    expect(css).toMatch(/\.shell-bar \.shell-brand \.shell-brand__name \{ overflow-wrap: normal; \}/);
   });
-  test("on a phone with Sign in on the bar, the brand takes its own row instead of being squeezed beside the controls", () => {
+  test("wide, the brand keeps its full width with the tagline under the name; up to 1280px the tagline is hidden, and with Sign in on the bar the brand keeps its 14rem box so the tabs fit", () => {
+    expect(css).toMatch(/\.shell-bar \.shell-brand \{ flex: 0 0 auto; \}/);
+    const narrow = css.match(/@media \(max-width: 1280px\) \{[\s\S]*?\n\}/)?.[0] ?? "";
+    expect(narrow).toMatch(/\.shell-bar \.shell-brand \{ flex: 0 1 auto; \}/);
+    expect(narrow).toMatch(/\.shell-bar:has\(\.top-menu__signin-slot\) \.shell-brand \{ flex: 0 1 14rem; \}/);
+    expect(narrow).toMatch(/\.shell-bar \.shell-brand__tag \{ position: absolute;[^}]*clip: rect\(0 0 0 0\);/);
+  });
+  test("on a phone, Sign in puts the brand on its own row; without it the name takes the width the controls leave, and the decorative mark gives up its room", () => {
     const phone = css.match(/@media \(max-width: 600px\) \{\n  \/\* With Sign in[\s\S]*?\n\}/)?.[0] ?? "";
     expect(phone).toMatch(/\.shell-bar:has\(\.top-menu__signin-slot\) \{ flex-wrap: wrap; \}/);
     expect(phone).toMatch(/\.shell-bar:has\(\.top-menu__signin-slot\) > \.shell-brand \{ flex: 1 1 100%; max-width: 100%; \}/);
-  });
-  test("in a crowded header (Sign in on the bar, up to 1280px) the brand keeps its old 14rem box and hides the tagline, so the nav tabs still fit", () => {
-    const squeeze = css.match(/@container shell \(max-width: 1280px\) \{[\s\S]*?\n  \}/)?.[0] ?? "";
-    expect(squeeze).toMatch(/\.shell-bar:has\(\.top-menu__signin-slot\) \.shell-brand \{ flex-basis: 14rem; \}/);
-    expect(squeeze).toMatch(/\.shell-bar:has\(\.top-menu__signin-slot\) \.shell-brand__tag \{ display: none; \}/);
+    expect(phone).toMatch(/\.shell-bar:not\(:has\(\.top-menu__signin-slot\)\) > \.shell-brand \{ flex: 1 1 0; \}/);
+    expect(phone).toMatch(/\.shell-bar:not\(:has\(\.top-menu__signin-slot\)\) > \.top-menu \{ flex: 0 0 auto; \}/);
+    expect(phone).toMatch(/\.shell-bar \.shell-logo \{ display: none; \}/);
   });
   test("the static Sign in slot drops the shared centring shift, so it never slides over the brand", () => {
     expect(css).toMatch(/\.shell-bar \.top-menu__signin-slot \{ position: static; transform: none; \}/);

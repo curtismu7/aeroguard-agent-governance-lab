@@ -627,7 +627,8 @@ try {
       await t('wtt-select').waitFor();
       await theme(page, scheme);
       check(await oneRow(), `${tag}: the shell bar is one row`);
-      check(await rect('.shell-bar').then((r) => r.h <= 64), `${tag}: the shell bar is at most 64px tall`);
+      // the brand is two lines wide (name, then the "Demo Lab" tagline; owner 2026-12-06), so the bar may reach 72px
+      check(await rect('.shell-bar').then((r) => r.h <= 72), `${tag}: the shell bar is at most 72px tall`);
       const wtt = await t('what-to-type').innerText();
       check((await t('wtt-heading').innerText()).toUpperCase() === `WHAT TO TYPE · AIRLINES · ${AIRLINE.name.toUpperCase()}` && wtt.includes('show my upcoming trips'), `${tag}: What to type names the vertical and lists its prompts`);
       check((await t('wtt-select').locator('optgroup[label="Opens its own app"]').count()) >= 1, `${tag}: What to type has an Opens its own app group`);

@@ -8,7 +8,7 @@
 .shell-bar { position: sticky; top: 0; z-index: 40; display: flex; flex-wrap: nowrap; align-items: center; gap: 8px 10px; margin: 0 -16px; padding: 9px 16px; background: var(--box-dark); color: var(--on-box); border-bottom: 3px solid transparent; border-image: var(--accent-gradient) 1; box-shadow: 0 2px 8px var(--shadow-ink); }
 .shell-brand  { display: inline-flex; align-items: center; gap: 10px; min-width: 0; flex: 0 1 auto; }
 .shell-lab-tools { display: inline-flex; align-items: center; gap: 6px; }
-.shell-logo { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 4px; background: var(--accent-gradient); color: var(--on-accent); font-weight: 800; font-size: 13px; }
+.shell-logo { display: inline-flex; align-items: center; justify-content: center; min-width: 30px; padding-inline: 4px; height: 30px; flex: none; border-radius: 4px; background: var(--accent-gradient); color: var(--on-accent); font-weight: 800; font-size: 13px; }
 .shell-name { margin: 0; font-size: 16px; color: var(--on-box); }
 .shell-nav { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; }
 .shell-nav__list { display: flex; flex: 1 1 0; flex-wrap: nowrap; min-width: 0; gap: 6px; overflow-x: auto; contain: paint; }
@@ -31,9 +31,6 @@
   @container shell (max-width: 1280px) {
     .shell-bar .tbtn--squeeze { padding-inline: 9px; }
     .shell-bar .tbtn--squeeze .tbtn__label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-    /* With Sign in on the bar the brand keeps its old 14rem box so every nav tab still fits: the name wraps by words, the tagline hides. */
-    .shell-bar:has(.top-menu__signin-slot) .shell-brand { flex-basis: 14rem; }
-    .shell-bar:has(.top-menu__signin-slot) .shell-brand__tag { display: none; }
   }
 }
 .shell-bar .top-menu__extra { flex: none; }
@@ -43,10 +40,16 @@
 .shell-bar .top-menu__signin-slot { position: static; transform: none; }
 .shell-bar .top-menu__signin-slot { flex: 0 1 auto; min-width: 0; max-width: 12rem; flex-wrap: wrap; }
 .shell-bar .top-menu__signin-slot strong { min-width: 0; overflow-wrap: anywhere; }
-/* The brand box fits "<short name> Agent Governance" on one line with "Demo Lab" as the shared tagline under it (header standard markup);
-   it may shrink in a crowded signed-in header, and then the name wraps by words: never an ellipsis, never a cut word. */
-.shell-bar .shell-brand { flex: 0 1 20rem; overflow: hidden; }
-.shell-bar .shell-brand .shell-brand__name { overflow-wrap: normal; }
+/* The brand is never cut off (no ellipsis). Wide: it sizes to its content, the name on one line with "Demo Lab" as the shared tagline
+   under it (a two-line brand, owner 2026-12-06: the bar may be up to 72px). Up to 1280px: the tagline hides and the brand may shrink,
+   the name wrapping by whole words (the shared overflow-wrap only breaks a word that fits no line). */
+.shell-bar .shell-brand { flex: 0 0 auto; }
+@media (max-width: 1280px) {
+  .shell-bar .shell-brand { flex: 0 1 auto; }
+  /* With Sign in (or "Signed in as") on the bar the controls need the room: the brand keeps the old 14rem box and the name wraps by words. */
+  .shell-bar:has(.top-menu__signin-slot) .shell-brand { flex: 0 1 14rem; }
+  .shell-bar .shell-brand__tag { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+}
 .lab-evidence-slot { flex: 999 1 360px; min-width: 0; max-width: 100%; }
 /* The pinned agent owns its scroll, dock and viewport height. Do not combine it with the old tall sticky column. */
 .work > .agentcol { height: auto; position: sticky; max-height: calc(100dvh - 2 * var(--s-4)); }
@@ -94,6 +97,11 @@
   .shell-bar:has(.top-menu__signin-slot) { flex-wrap: wrap; }
   .shell-bar:has(.top-menu__signin-slot) > .shell-brand { flex: 1 1 100%; max-width: 100%; }
   .shell-bar:has(.top-menu__signin-slot) > .top-menu { margin-left: auto; }
+  /* Mock: the controls keep their own width and the name takes what is left, wrapping by words onto two lines. */
+  .shell-bar:not(:has(.top-menu__signin-slot)) > .shell-brand { flex: 1 1 0; }
+  .shell-bar:not(:has(.top-menu__signin-slot)) > .top-menu { flex: 0 0 auto; }
+  /* The mark is decorative (aria-hidden); on a phone its width goes to the name so "PingAir Agent" fits one line. */
+  .shell-bar .shell-logo { display: none; }
   .shell-right { gap: 4px; }
   .shell-right button, .shell-nav__list button { padding: 4px 8px; font-size: 13px; }
   .shell-bar { gap: 6px 12px; padding: 8px 16px; }
