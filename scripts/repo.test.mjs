@@ -241,7 +241,8 @@ test('Presenter mode keeps the top menu cluster right-aligned and its labels rea
 
 test('the vendored TopMenu sign-in slot shares the canonical row rather than covering the nav (lab-local layout.css)', () => {
   const css = read('web/src/layout.css');
-  assert.match(css, /^\.shell-bar \.top-menu__signin-slot \{ position: static; \}/m);
+  // static, and without the shared translateX(-50%) centring shift, which would slide it over the brand
+  assert.match(css, /^\.shell-bar \.top-menu__signin-slot \{ position: static; transform: none; \}/m);
   assert.ok(!/\.shell-bar:has\(\.top-menu__signin-slot\)/.test(css), 'no obsolete reserved second header row');
 });
 
