@@ -7,7 +7,6 @@
 /* ===== shell bar (UI patterns 1): dark in both themes, Ping Red gradient rule, pill nav ===== */
 .shell-bar { position: sticky; top: 0; z-index: 40; display: flex; flex-wrap: nowrap; align-items: center; gap: 8px 10px; margin: 0 -16px; padding: 9px 16px; background: var(--box-dark); color: var(--on-box); border-bottom: 3px solid transparent; border-image: var(--accent-gradient) 1; box-shadow: 0 2px 8px var(--shadow-ink); }
 .shell-brand  { display: inline-flex; align-items: center; gap: 10px; min-width: 0; flex: 0 1 auto; }
-.shell-name { white-space: nowrap; }
 .shell-lab-tools { display: inline-flex; align-items: center; gap: 6px; }
 .shell-logo { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 4px; background: var(--accent-gradient); color: var(--on-accent); font-weight: 800; font-size: 13px; }
 .shell-name { margin: 0; font-size: 16px; color: var(--on-box); }
@@ -32,16 +31,22 @@
   @container shell (max-width: 1280px) {
     .shell-bar .tbtn--squeeze { padding-inline: 9px; }
     .shell-bar .tbtn--squeeze .tbtn__label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    /* With Sign in on the bar the brand keeps its old 14rem box so every nav tab still fits: the name wraps by words, the tagline hides. */
+    .shell-bar:has(.top-menu__signin-slot) .shell-brand { flex-basis: 14rem; }
+    .shell-bar:has(.top-menu__signin-slot) .shell-brand__tag { display: none; }
   }
 }
 .shell-bar .top-menu__extra { flex: none; }
 .shell-bar .top-menu__extra .verify-mark { min-height: 24px; }
-.shell-bar .top-menu__signin-slot { position: static; }
+/* The shared slot centres itself with left: 50% and translateX(-50%); in this lab's flow layout the slot is static, so the shift must go too,
+   or Sign in (and the wider "Signed in as") slides left over the brand. */
+.shell-bar .top-menu__signin-slot { position: static; transform: none; }
 .shell-bar .top-menu__signin-slot { flex: 0 1 auto; min-width: 0; max-width: 12rem; flex-wrap: wrap; }
 .shell-bar .top-menu__signin-slot strong { min-width: 0; overflow-wrap: anywhere; }
-/* The phone Menu sheet is positioned below the bar; shared boundaries keep the header one row. */
-.shell-bar .shell-brand { flex: 0 1 14rem; overflow: hidden; }
-.shell-bar .shell-name { overflow: hidden; text-overflow: ellipsis; }
+/* The brand box fits "<short name> Agent Governance" on one line with "Demo Lab" as the shared tagline under it (header standard markup);
+   it may shrink in a crowded signed-in header, and then the name wraps by words: never an ellipsis, never a cut word. */
+.shell-bar .shell-brand { flex: 0 1 20rem; overflow: hidden; }
+.shell-bar .shell-brand .shell-brand__name { overflow-wrap: normal; }
 .lab-evidence-slot { flex: 999 1 360px; min-width: 0; max-width: 100%; }
 /* The pinned agent owns its scroll, dock and viewport height. Do not combine it with the old tall sticky column. */
 .work > .agentcol { height: auto; position: sticky; max-height: calc(100dvh - 2 * var(--s-4)); }
@@ -82,9 +87,13 @@
   .shell-bar > .top-menu { max-width: calc(100% - 46px); }
   .shell-bar { flex-wrap: nowrap; min-height: 64px; }
   .shell-brand { overflow: hidden; }
-  .shell-name { text-overflow: ellipsis; overflow: hidden; }
 }
 @media (max-width: 600px) {
+  /* With Sign in (or "Signed in as") on the bar there is no room for the name beside the controls: the brand takes its own row,
+     the controls the row under it. Mock, without that slot, keeps one row and the name wraps by words beside the controls. */
+  .shell-bar:has(.top-menu__signin-slot) { flex-wrap: wrap; }
+  .shell-bar:has(.top-menu__signin-slot) > .shell-brand { flex: 1 1 100%; max-width: 100%; }
+  .shell-bar:has(.top-menu__signin-slot) > .top-menu { margin-left: auto; }
   .shell-right { gap: 4px; }
   .shell-right button, .shell-nav__list button { padding: 4px 8px; font-size: 13px; }
   .shell-bar { gap: 6px 12px; padding: 8px 16px; }

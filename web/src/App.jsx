@@ -20,7 +20,8 @@ import { SET_KEY, activeSet, promptsInSet, savedSet } from "./demoSet";
 import SetupSidebar, { VerticalSelect } from "./components/SetupSidebar";
 import Rail from "./rail/Rail";
 import { getJson, postJson, postJsonStream, resetWorkspace } from "./api";
-import { DEFAULT_VERTICAL, EXTRAS, LAB_TITLE, OWN_TOOL_VERTICALS, focusHop, holdWords, newTraceparent, notRunText, pickFullPack, ranCount, setUseCaseTitles, titleOfUc } from "./lib";
+import { LAB_MARK, LAB_NAME, LAB_TAG } from "./labTitle.js";
+import { DEFAULT_VERTICAL, EXTRAS, OWN_TOOL_VERTICALS, focusHop, holdWords, newTraceparent, notRunText, pickFullPack, ranCount, setUseCaseTitles, titleOfUc } from "./lib";
 import { matchPrompt, pickStands, reasoningOf } from "./chat";
 import { isHandoff } from "./handoff";
 const opensApp = (p) => p.route === "Hand off";
@@ -549,8 +550,8 @@ export default function App() {
       <ModeModal mode={info && mode ? (mode === "live" ? "real" : "mock") : null} lines={{ mock: info?.hosted ? MODE_LINES.hosted : MODE_LINES.mock, real: MODE_LINES.real }} suppress={storyOn} storageKey="aag-mode" />
       <header className="shell-bar">
         <div className="shell-brand">
-          <span className="shell-logo" aria-hidden="true">AG</span>
-          <h1 className="shell-name">{LAB_TITLE}</h1>
+          <span className="shell-logo" aria-hidden="true" data-testid="brand-mark">{LAB_MARK}</span>
+          <h1 className="shell-name shell-brand__text"><span className="shell-brand__name">{LAB_NAME}</span> <span className="shell-brand__tag">{LAB_TAG}</span></h1>
         </div>
         <>
           <TopMenu
