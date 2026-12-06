@@ -11,8 +11,6 @@ export const ACTORS = {
   "mcp-as": { label: "MCP auth server", initials: "MA", lane: "mcp-as", role: "The authorization server in front of the MCP server.", sees: "the grant it redeems", never: "the user's password" },
   gateway: { label: "Gateway", initials: "GW", lane: "gateway", role: "Checks every call before a tool sees it: signature, audience, expiry, act, scope and edge policy.", sees: "the delegated token and the tool call", never: "the user password or the agent secret" },
   authorize: { label: "Authorize", initials: "AZ", lane: "authorize", role: "The policy decision point. It answers PERMIT, DENY or a step-up for each call.", sees: "subject, actor, action and context", never: "the token itself" },
-  pingone: { label: "PingOne", initials: "P1", lane: "idp", role: "PingOne, the identity provider. It signs the user in (pi.flow), then issues the agent's token and runs both RFC 8693 token exchanges (the first stamps act = the agent).", sees: "credentials at sign-in (the password goes to it once) and every token it issues", never: "what the tool returns" },
-  toolserver: { label: "Tool server", initials: "TS", lane: "mcp", role: "The tool server this lab ships (or an SE-hosted copy of it). It checks the delegated token itself, applies its own rules and runs the tool; no gateway sits in front of it in this path.", sees: "the delegated token and the tool call", never: "the user token, the user password or the agent secret" },
   mcp: { label: "MCP tool", initials: "MC", lane: "mcp", role: "The MCP server that runs the tool. It checks the bearer again instead of trusting the gateway.", sees: "the tool call and the delegated token", never: "the user token or the agent secret" },
   a2a: { label: "A2A agent", initials: "A2", lane: "a2a", role: "A second agent reached over the agent-to-agent protocol.", sees: "the nested-act token and the message", never: "the first agent's own key" },
   hitl: { label: "Human approval", initials: "HA", lane: "hitl", role: "The human in the loop who approves a held action.", sees: "what the agent wants to do", never: "the token" },
@@ -25,19 +23,30 @@ export const ACTORS = {
   "pingone-api": { label: "PingOne management API", initials: "PM", lane: "mcp", role: "The management API that pingcli pingone api calls with the worker token.", sees: "the bearer token and the request", never: "the client secret" },
   llm: { label: "Agent model", initials: "LM", lane: "llm", role: "The agent's model (here: Scripted intent match, mock). It reads the request and proposes a tool call; the policy decides whether it runs.", sees: "the customer's words and the tools it may call", never: "any token or secret" },
   api: { label: "Resource server", initials: "RS", lane: "api", role: "The back-end API behind the tool. It checks the delegated token itself and returns the data.", sees: "the delegated token and the request", never: "the user's password or the agent secret" },
-  hive: { label: "HIVE (not called)", initials: "HV", lane: "neutral", represented: true, role: "The back-end platform. It manages back-end data policy and which MCP servers may be used. This lab never calls it: its side is represented, not run, so no step in any run touches this lane.", sees: "nothing: the lab never calls it", never: "any call from this lab" },
   database: { label: "Database", initials: "DB", lane: "database", role: "The back end's own data store. Only the API talks to it.", sees: "the API's queries", never: "any token" },
 };
 
-export function actorOf(id) {
+// What an actor is called when the step it takes part in really ran: the table above describes the Mock actors, and a Real run must not read as mock.
+const REAL = {
+  idp: { label: "Identity provider", role: "The identity provider. It signs the customer in and issues and exchanges tokens." },
+  llm: { role: "The agent's model. Each step shows what was sent to it and whether it was answered.", sees: "what the step's request shows" },
+};
+// A step reads as real when it really ran, or when it is a skipped ("not-run") step of a run that did: a Real run never reads as mock.
+export const readsReal = (hop, hops) => hop.source === "real" || (hop.source === "not-run" && (hops || []).some((h) => h.source === "real"));
+export const ranReal = (hops, id) => (hops || []).some((h) => (h.from === id || h.to === id) && readsReal(h, hops));
+
+export function actorOf(id, real = false) {
   const a = Object.hasOwn(ACTORS, id) ? ACTORS[id] : null;
-  if (a) return { id, ...a };
+  if (a) return { id, ...a, ...(real && Object.hasOwn(REAL, id) ? REAL[id] : null) };
   const label = String(id || "?");
   return { id: label, label, initials: label.replace(/[^A-Za-z0-9]/g, "").slice(0, 2).toUpperCase() || "?", lane: "neutral", role: "An actor this lab does not describe.", sees: "not described", never: "not described" };
 }
 
 // CSS custom property for an actor's lane colour (one named block in evidence.css).
 export const laneVar = (id) => `var(--lane-${actorOf(id).lane})`;
+// A lane colour drawn as a line in Sequence (criterion 26): evidence.css mixes the pale lanes toward --text in the light theme so the stroke
+// keeps 3:1 on the background; any other lane (and the dark theme) uses the lane colour itself.
+export const laneStroke = (id) => `var(--sq-stroke-${actorOf(id).lane}, var(--lane-${actorOf(id).lane}))`;
 
 // The cast in order of first appearance, so columns never move while a run is revealed.
 export function actorsIn(hops) {
@@ -65,6 +74,17 @@ export const STAGE_STATE = { pass: "ok", fail: "bad", skip: "info" };
 // The screens show what the server sent. Redaction is the server's job (shared hop-detail): Mock keeps MOCK tokens raw for
 // teaching (rule 4), Real redacts, secrets are always write-only. Control characters become visible escapes (safeText).
 export const txt = (v) => visible(v == null ? "" : typeof v === "string" ? v : JSON.stringify(v));
+
+// "Remembered per lab" (criterion 26): every lab behind the lab-proxy shares one origin, so a preference's key carries the lab's id: the labId
+// the lab passes (AgentRunLayout's), else the first segment of the page path, else "root" for a lab served at "/".
+// The same id form as agent-run's labIdOf ("/poppy-demo/"), so a lab gets one key whether or not it passes its labId.
+export const labIdFor = (labId) => {
+  if (labId) return labId;
+  if (typeof window === "undefined") return "page";
+  const first = window.location.pathname.split("/").filter(Boolean)[0];
+  return first ? `/${first}/` : "/";
+};
+export const labPrefKey = (name, labId) => `${name}:${labIdFor(labId)}`;
 
 // Preferences outlive a reload; storage can be missing or throw (private mode), so every access is guarded.
 export function readPref(key, ok, fallback) {

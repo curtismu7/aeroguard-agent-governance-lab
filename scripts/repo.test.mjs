@@ -52,7 +52,9 @@ test('no shipped text names a real customer, company or tenant', () => {
     'deploy/k8s-owner/agent-gateway-ingress.yaml': ['agent-gateway.ai-demo.ping-devops.com', 'ping-devops-cmuir'],
     'deploy/k8s-owner/hitl-service-ingress.yaml': ['hitl.ai-demo.ping-devops.com', 'ping-devops-cmuir'],
     'scripts/owner/agent-gateway-ingress.sh': ['agent-gateway.ai-demo.ping-devops.com', 'ping-devops-cmuir'],
-    'scripts/owner/pingone-real-setup.mjs': ['agent-gateway.ai-demo.ping-devops.com', 'local.ping-devops.com:8443/aeroguard-agent-governance/callback'] };
+    'scripts/owner/pingone-real-setup.mjs': ['agent-gateway.ai-demo.ping-devops.com', 'local.ping-devops.com:8443/aeroguard-agent-governance/callback'],
+    // the vendored shared EvidenceColumn names the lab-proxy origin in a comment (how a remembered choice is keyed per lab); vendored byte for byte
+    'web/src/agent-run/EvidenceColumn.jsx': ['local.ping-devops.com:8443/<lab>/'] };
   const hits = [];
   const walk = (dir) => {
     for (const name of fs.readdirSync(dir)) {
@@ -121,7 +123,7 @@ test('the pre-commit hook runs gitleaks on the staged files and is wired by npm 
 
 test('step 2: the web workspace is a Vite + React app with vitest, ReactFlow and no other runtime dependency', () => {
   const w = JSON.parse(read('web/package.json'));
-  assert.deepEqual(Object.keys(w.dependencies).sort(), ['@xyflow/react', 'motion', 'react', 'react-dom']);
+  assert.deepEqual(Object.keys(w.dependencies).sort(), ['@xyflow/react', 'elkjs', 'motion', 'react', 'react-dom']); // elkjs: Topology's layout (criterion 26), EPL-2.0 notice in the README
   assert.equal(w.scripts.test, 'vitest run'); assert.equal(w.scripts.build, 'vite build');
   for (const f of ['index.html', 'vite.config.js', 'src/main.jsx', 'src/App.jsx', 'src/app.css', 'src/styles/standalone-ui.css']) assert.ok(fs.existsSync(path.join(root, 'web', f)), f);
   assert.match(read('web/vite.config.js'), /PORT\) \|\| 7814/); assert.match(read('web/vite.config.js'), /VITE_PORT\) \|\| 7812/); assert.ok(!/5173|8080/.test(read('web/vite.config.js')));

@@ -1,3 +1,4 @@
+import "./labActors.js";
 import React, { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, lazy, Suspense } from "react";
 import UseCasePicker from "./components/UseCasePicker";
 import RunPanel from "./components/RunPanel";

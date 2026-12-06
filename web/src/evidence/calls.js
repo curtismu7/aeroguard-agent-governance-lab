@@ -11,6 +11,14 @@ const sensitive = (key) => { const name = String(key).toLowerCase().replace(/[^a
 const REQUEST_LINE = /^\s*(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\s+(\S+)(?:\s+HTTP\/\d(?:\.\d)?)?\s*$/i;
 const RESPONSE_STATUS = /^\s*HTTP\/\d(?:\.\d)?\s+(\d{3})(?=\r?$|\s)(?:[ \t]+([^\r\n]+))?/i;
 
+// One wording everywhere (mock v2 acceptance, 2026-12-06): a step recorded without a request line (a chat message, a page event) is
+// "No API call" in Sequence, the reel, the call bar and the Run record alike.
+export const NO_CALL = "No API call";
+// A recorded request is an API call when it has a method, an address or recorded text; a body alone (a chat message) is not.
+export const isApiCall = (request) => Boolean(request && (request.method || request.url || (request.text && request.text !== NO_CALL)));
+// How an answer names what it answers: "call N" when that step made an API call, "step N" when it did not (a reply to a chat message).
+export const answeredRef = (call) => `${isApiCall(call?.request) ? "call" : "step"} ${call?.hop?.n ?? "?"}`;
+
 export const secretHeader = (name) => SECRET_NAME.test(String(name)) && sensitive(name);
 // Headers recorded as text are shown as text (one line); a list of [name, value] pairs or an object is shown name by name.
 export const headerText = (headers) => {
@@ -20,11 +28,11 @@ export const headerText = (headers) => {
 };
 
 // A Basic credential (base64 of "user:password") is hidden whatever header carries it. "Basic realm=..." and prose such as
-// "Basic settings" are not credentials: a credential is well-formed base64 (a multiple of 4 characters) that decodes to
+// "Basic settings" are not credentials: a credential is base64 (padded, or unpadded: never 1 over a multiple of 4; any case of "Basic") that decodes to
 // "user:password" or carries a base64-only character (a digit, "+", "/" or "=").
-const BASIC = /\bBasic\s+(?!realm\b)([A-Za-z0-9+/]{6,}={0,2})(?![A-Za-z0-9+/="])/g;
+const BASIC = /\b(Basic)\s+(?!realm\b)([A-Za-z0-9+/]{6,}={0,2})(?![A-Za-z0-9+/="])/gi;
 const decodesToPair = (token) => { try { return typeof atob === "function" && atob(token).includes(":"); } catch { return false; } };
-const isBasicCredential = (token) => token.length % 4 === 0 && (decodesToPair(token) || /[0-9+/=]/.test(token));
+const isBasicCredential = (token) => token.length % 4 !== 1 && (decodesToPair(token) || /[0-9+/=]/.test(token));
 
 function redactObject(value) {
   if (Array.isArray(value)) return value.map(recordedDetail);
@@ -66,7 +74,7 @@ function redactText(text) {
     .replace(/(^|[?&\s"'])([A-Za-z][A-Za-z0-9_.-]*)=([^&\s"']*)/gm, (whole, start, name) => (secretHeader(name) ? `${start}${name}=<hidden>` : whole))
     // userinfo: the password runs to the LAST "@" before the host, so a password with a raw "@" is hidden whole
     .replace(/(\b[A-Za-z][A-Za-z0-9+.-]*:\/\/)([^\s/:@"']+):([^\s/"']*)@(?=[^\s/@"']*(?:[/?#\s"']|$))/g, "$1$2:<hidden>@")
-    .replace(BASIC, (whole, token) => (isBasicCredential(token) ? "Basic <hidden>" : whole));
+    .replace(BASIC, (whole, scheme, token) => (isBasicCredential(token) ? `${scheme} <hidden>` : whole));
 }
 
 // Every path into the line, detail and its copying JSON view gets this redaction, including textual HTTP/JSON/form records.
@@ -99,7 +107,7 @@ function requestOf(hop = {}) {
     url: typeof request.url === "string" ? recordedDetail(request.url) : undefined,
     headers: headerText(request.headers),
     body: recordedDetail(request.body),
-    text: !request.method && !request.url && request.text ? visible(recordedDetail(request.text)) : !request.method && !request.url ? "No recorded request line" : undefined,
+    text: !request.method && !request.url && request.text ? visible(recordedDetail(request.text)) : !request.method && !request.url ? NO_CALL : undefined,
   };
 }
 
@@ -152,15 +160,37 @@ export function callOf(hop, hops = []) {
   return { request: requestOf(source), response: responseOf(hop), originalResponse: responseOf(source), hop: source, answer: true, inferred: true, kind: "answer" };
 }
 
+// A redacted value re-parsed by URL() is percent-encoded: show the marker as written.
+const unhide = (text) => String(text).replace(/%3Chidden%3E/gi, "<hidden>");
+const COMPACT_MAX = 120;
+// Compact only: a request line with a note after it ("POST /consent/respond (mock)"), and the transport headers a one-line call never shows.
+const NOTED_REQUEST_LINE = /^\s*(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\s+(\/\S*|https?:\/\/\S+)(?:\s+HTTP\/\d(?:\.\d)?)?(?:\s+\([^)]*\))?\s*$/i;
+const TRANSPORT_HEADER = /^\s*(traceparent|tracestate|baggage|content-type|content-length|accept|host|user-agent|authorization|cookie|x-request-id)\s*:/i;
 export const callText = (call, { compact = false } = {}) => {
   if (!call?.request) return "No recorded request";
   const { request } = call;
   let endpoint = request.url || "";
   if (compact && endpoint) {
-    try { endpoint = new URL(endpoint).pathname + new URL(endpoint).search; } catch { endpoint = endpoint.split(" ")[0]; }
+    try { endpoint = unhide(new URL(endpoint).pathname + new URL(endpoint).search); } catch { endpoint = endpoint.split(" ")[0]; }
   }
-  if (!call.request.method && !call.request.url) return visible(request.text || "No recorded request line");
-  return visible([request.method, endpoint].filter(Boolean).join(" ") || "No recorded request line");
+  if (!call.request.method && !call.request.url) {
+    const text = request.text || NO_CALL;
+    if (!compact) return visible(text);
+    // Compact is one line (every compact call line: a step, the sequence, the reel, the tool line). A request recorded as text that starts with a
+    // request line (a note after it allowed: "(mock)") shows only its method and path, never its headers or body; any other text shows whole
+    // without its transport headers (traceparent, content-type...), whitespace collapsed, cut at 120 characters.
+    const lines = String(text).split(/\r?\n/).filter((l) => l.trim() && !TRANSPORT_HEADER.test(l));
+    const line = lines[0] || "";
+    const match = line.match(REQUEST_LINE) || line.match(NOTED_REQUEST_LINE);
+    if (match) {
+      let path = match[2];
+      try { path = unhide(new URL(path).pathname + new URL(path).search); } catch { /* already a path */ }
+      return visible(`${match[1].toUpperCase()} ${path}`);
+    }
+    const flat = visible(lines.join(" ").replace(/\s+/g, " ").trim());
+    return flat.length > COMPACT_MAX ? `${flat.slice(0, COMPACT_MAX - 1)}…` : flat;
+  }
+  return visible([request.method, endpoint].filter(Boolean).join(" ") || NO_CALL);
 };
 
 export const statusOf = (call) => httpStatus(call?.response?.status) == null ? null : `${httpStatus(call.response.status)}${call.response.statusText ? ` ${visible(call.response.statusText)}` : ""}`;

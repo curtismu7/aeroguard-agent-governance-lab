@@ -114,3 +114,5 @@ and no `response` (a decision-only step) shows only its verdict and fact.
 - `diagramKit.test.js` and `DiagramKit.test.jsx` run wherever the folder is vendored (vitest): the passport, the point helpers (the middle
   of each curve is exactly where React Flow puts a label), the placement over 120 generated scenes, and the label layer in a real `<ReactFlow>`.
 - Each lab proves its own wiring in a real browser (expand, collapse, deep link, no overlapping labels).
+
+**Reply arrows (criterion 26, 2026-12-06):** `arrowPath` draws a bottom-to-bottom reply from handle to handle (the head touches its box) and dips `DETOUR_SAG` px below the boxes in the middle; `arrowEdge` no longer moves the ends. The badge placement reads the same curve.
