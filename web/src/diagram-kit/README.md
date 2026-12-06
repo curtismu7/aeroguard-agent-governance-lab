@@ -72,7 +72,8 @@ const actions = useMemo(() => ({                           // 4. what an expande
 </PassportActions.Provider>
 ```
 
-`labels` is one item per arrow: `{ id, text, source, target, sourceHandle, targetHandle, active, dim, prefer? }`. `pointFor(box, handleId)`
+`labels` is one item per arrow: `{ id, text, source, target, sourceHandle, targetHandle, active, dim, prefer?, style? }`; `style` is
+merged onto the label (for example `{ "--lane": ... }`, which Topology and Flow use to outline each label in its sender's lane colour). `pointFor(box, handleId)`
 says where an arrow meets a box: `sidePoint` (the middle of a side: `"t" | "b" | "l" | "r"`), `slotPoint` (eight side slots `l1`..`b2`) and
 `inOutPoint` (`in`, `out`, `back-in`, `back-out`) are exported for the handle schemes the labs use; write your own for another.
 `prefer` is a sideways nudge in px to try first (a request and its reply). Read `?box=` once on load to open a shared link's box
