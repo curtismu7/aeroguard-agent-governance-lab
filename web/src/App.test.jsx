@@ -160,14 +160,12 @@ describe("run view", () => {
     expect(screen.queryByTestId("hop")).toBeNull(); expect(screen.queryByTestId("hops-toggle")).toBeNull();
     expect(screen.getAllByTestId(/^row-\d+$/).map((r) => r.getAttribute("data-testid"))).toEqual(["row-1", "row-2", "row-3", "row-4"]);
     expect(screen.getByTestId("run-traceparent").textContent).toMatch(/^00-a{32}-b{16}-01$/);
+    // The shared Tokens view reads the chain from the hops (the sign-in step's response carries the user token, as the engine's does).
     await u.click(screen.getByTestId("evtab-tokens"));
-    const token = screen.getByTestId("token");
-    expect(within(token).queryByTestId("mock-tag")).toBeNull(); // no MOCK / REAL / LIVE chip on a token (owner 2026-11-16): the data (token.mock, the claims) identifies it
-    expect(within(token).getByRole("heading").textContent).toBe("user token");
-    expect(within(token).getByTestId("token-raw").textContent).toBe(RAW);
-    expect(within(token).getByTestId("token-claims").textContent).toMatch(/sub\s*alex\.morgan/); // Formatted is a form: a label and a value box per claim
-    await u.click(within(token).getByTestId("token-claims-raw"));
-    expect(within(token).getByTestId("token-claims").textContent).toContain('"sub": "alex.morgan"'); // Raw is the exact JSON, coloured
+    expect(screen.getByTestId("token-card-1")).toBeTruthy();
+    expect(screen.queryByTestId("token-card-2")).toBeNull();
+    expect(within(screen.getByTestId("tokens-view")).queryByTestId("mock-tag")).toBeNull(); // no MOCK / REAL / LIVE chip on a token (owner 2026-11-16)
+    expect(screen.getByTestId("tokens-detail").textContent).toContain("alex.morgan");
   });
 
   test("a step shows its request, its response and its own traceparent in the step detail (the one hop view)", async () => {
@@ -193,7 +191,7 @@ describe("run view", () => {
     expect(text).not.toMatch(/verified(?! that)/i);
     expect(screen.getByTestId("guided-explain").textContent).toMatch(/did not run or verify/);
     await u.click(screen.getByTestId("evtab-tokens"));
-    expect(screen.getByTestId("no-tokens")).toBeTruthy();
+    expect(screen.getByTestId("tokens-empty")).toBeTruthy(); // a guided run carries no token
   });
 
   test("a computed run that differs from the catalog label says so", async () => {
@@ -390,8 +388,10 @@ describe("the opening mode and Mock | Real control follow the final UI standard"
     const not = screen.getByTestId("not-run");
     expect(not.textContent).toMatch(/^Not run \(3 steps/); expect(not.textContent).not.toMatch(/live mode/i); expect(within(not).getAllByRole("listitem").map((x) => x.textContent)).toEqual(["user-token", "token-exchange", "tool-dispatched"]);
     await u.click(screen.getByTestId("evtab-tokens"));
-    expect(within(screen.getByTestId("token")).queryByTestId("live-tag")).toBeNull(); expect(within(screen.getByTestId("token")).queryByTestId("mock-tag")).toBeNull();
-    expect(screen.getByTestId("tokens").textContent).toMatch(/Raw token/); expect(screen.getByTestId("token-raw").textContent).toBe("eyJhbG...ab12");
+    // The shared token chain: the masked token is listed as masked and never decoded; no mode chip on it.
+    const card = screen.getByTestId("token-card-1");
+    expect(within(card).queryByTestId("live-tag")).toBeNull(); expect(within(card).queryByTestId("mock-tag")).toBeNull();
+    expect(card.textContent).toMatch(/Masked by the lab: not decoded on this page/);
     expect(screen.getByTestId("run-announce").textContent).toBe("t finished: LIVE_OK.");
     await u.click(screen.getByTestId("nav-runs"));
     expect(screen.getByTestId("history-row").textContent).toMatch(/n\/a.*LIVE_OK.*not compared with the catalog label/);
@@ -612,15 +612,12 @@ describe("fix pass 2026-11-01", () => {
     await boot({ runAnswer: (id) => new Promise((r) => { release = () => r({ ok: true, status: 200, json: () => Promise.resolve(runBody(id)) }); }) });
     const u = await pick("UC1");
     await u.click(screen.getByTestId("run"));
-    const ev = await screen.findByTestId("evidence-running");
-    expect(ev.querySelector(".spin")).not.toBeNull();
-    expect(ev.textContent).toMatch(/Running the use case/);
+    await waitFor(() => expect(screen.getByTestId("evidence-column").querySelector(".evcol__spinner")).not.toBeNull());
     const pill = screen.getByTestId("agent-status");
     expect(pill.textContent).toBe("Running"); // the shared column's pill is a word; the working signal is the dancing Ping (turn) and the evidence header's spinner
     expect(screen.getByTestId("evidence-column").querySelector(".evcol__spinner")).not.toBeNull();
     release();
     await screen.findByTestId("result");
-    await waitFor(() => expect(screen.queryByTestId("evidence-running")).toBeNull());
     await waitFor(() => expect(screen.getByTestId("evidence-column").querySelector(".evcol__spinner")).toBeNull());
   });
 

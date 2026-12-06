@@ -52,7 +52,9 @@ test('no shipped text names a real customer, company or tenant', () => {
     'deploy/k8s-owner/agent-gateway-ingress.yaml': ['agent-gateway.ai-demo.ping-devops.com', 'ping-devops-cmuir'],
     'deploy/k8s-owner/hitl-service-ingress.yaml': ['hitl.ai-demo.ping-devops.com', 'ping-devops-cmuir'],
     'scripts/owner/agent-gateway-ingress.sh': ['agent-gateway.ai-demo.ping-devops.com', 'ping-devops-cmuir'],
-    'scripts/owner/pingone-real-setup.mjs': ['agent-gateway.ai-demo.ping-devops.com', 'local.ping-devops.com:8443/aeroguard-agent-governance/callback'] };
+    'scripts/owner/pingone-real-setup.mjs': ['agent-gateway.ai-demo.ping-devops.com', 'local.ping-devops.com:8443/aeroguard-agent-governance/callback'],
+    // the vendored shared EvidenceColumn names the lab-proxy origin in a comment (how a remembered choice is keyed per lab); vendored byte for byte
+    'web/src/agent-run/EvidenceColumn.jsx': ['local.ping-devops.com:8443/<lab>/'] };
   const hits = [];
   const walk = (dir) => {
     for (const name of fs.readdirSync(dir)) {
@@ -79,7 +81,7 @@ test('the CI workflow is GitHub-hosted, Node 26 only, and carries the forbidden-
   assert.match(ci, /forbidden-strings:/); assert.match(ci, /gitleaks/); assert.match(ci, /PORT=7816 npm run doctor/);
   assert.match(ci, /actions\/checkout@v5/); assert.match(ci, /actions\/setup-node@v5/);
   assert.match(ci, /scripts\/validate-content-pack\.mjs/);
-  assert.match(ci, /AI-DEMO-Standalone\/da1b968c1eb3b4824cc2a685fb261a6a5669a052\/shared\/standalone-ui\.css/, 'CI never compares the pinned copy with mutable shared main');
+  assert.match(ci, /AI-DEMO-Standalone\/dad8fe5ac0005d58cb88ccd725bb28d229f2f061\/shared\/standalone-ui\.css/, 'CI never compares the pinned copy with mutable shared main');
 });
 
 test('README follows the README standard: title ends in LAB, plain Tier, Repo and Catalog lines, the port text, the 12 sections in order', () => {
@@ -121,7 +123,7 @@ test('the pre-commit hook runs gitleaks on the staged files and is wired by npm 
 
 test('step 2: the web workspace is a Vite + React app with vitest, ReactFlow and no other runtime dependency', () => {
   const w = JSON.parse(read('web/package.json'));
-  assert.deepEqual(Object.keys(w.dependencies).sort(), ['@xyflow/react', 'motion', 'react', 'react-dom']);
+  assert.deepEqual(Object.keys(w.dependencies).sort(), ['@xyflow/react', 'elkjs', 'motion', 'react', 'react-dom']); // elkjs: Topology's layout (criterion 26), EPL-2.0 notice in the README
   assert.equal(w.scripts.test, 'vitest run'); assert.equal(w.scripts.build, 'vite build');
   for (const f of ['index.html', 'vite.config.js', 'src/main.jsx', 'src/App.jsx', 'src/app.css', 'src/styles/standalone-ui.css']) assert.ok(fs.existsSync(path.join(root, 'web', f)), f);
   assert.match(read('web/vite.config.js'), /PORT\) \|\| 7814/); assert.match(read('web/vite.config.js'), /VITE_PORT\) \|\| 7812/); assert.ok(!/5173|8080/.test(read('web/vite.config.js')));
@@ -338,6 +340,7 @@ test('every JSON pane goes through the token-decoding wrapper: no component impo
   for (const rel of ['web/src/evidence/StepDetailPanel.jsx', 'web/src/agent-run/EvidenceColumn.jsx', 'web/src/gateway-trace/GatewayTrace.jsx', 'web/src/run-observability/RunObservability.jsx'])
     assert.ok(fs.existsSync(path.join(webSrc, path.basename(path.dirname(rel), `${path.basename(path.dirname(rel))}.sha256`))), `${rel} has a generated canonical pin`);
   // The canonical packages own their JSON boundaries; TokenJson is the required app-owned display boundary.
-  for (const rel of ['components/StepDetailPanel.jsx', 'components/StepDetail.jsx', 'components/EvidenceColumn.jsx'])
+  // App.jsx hands the shared evidence column the lab's TokenJson as its JsonView (the lab's own column wrapper is gone, criterion 26).
+  for (const rel of ['components/StepDetailPanel.jsx', 'components/StepDetail.jsx', 'App.jsx'])
     assert.match(read(`web/src/${rel}`), /(?:TokenJson|StepDetail|JsonView)/, `${rel} uses the wrapping display boundary`);
 });

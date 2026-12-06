@@ -50,7 +50,7 @@ export const runBody = (ucId = "UC1", over = {}) => ({
   run: {
     schema: "aeroguard-agent-governance-run/1", mode: "mock", useCase: { id: ucId, track: "foundations", title: "t", maturity: "works", flag: null }, vertical: "banking", expectedOutcome: "PERMIT",
     live: { status: "available-later", message: "Not built yet (step 3)." }, labSimulated: false, kind: "flow", computed: true, persona: "standard", outcome: "PERMIT", matchesExpected: true,
-    hops: [hop(1, "sign-in"), hop(2, "consent"), hop(3, "token-exchange"), hop(4, "tool-dispatched", { from: "gateway", to: "mcp" })],
+    hops: [hop(1, "sign-in", { response: { status: 200, body: { access_token: RAW } } }), hop(2, "consent"), hop(3, "token-exchange"), hop(4, "tool-dispatched", { from: "gateway", to: "mcp" })],
     tokens: [{ label: "user token", mock: true, notice: "Shown raw for teaching.", raw: RAW, header: { alg: "ES256", typ: "JWT" }, claims: { sub: "alex.morgan", note: "a‮b" } }],
     traceId: "a".repeat(32), traceparent: `00-${"a".repeat(32)}-${"b".repeat(16)}-01`, narration: "alex.morgan asks triage-agent. The outcome is PERMIT.", ...over,
   },
@@ -60,7 +60,7 @@ export const liveBody = (ucId = "UC1", over = {}) => ({
   run: {
     schema: "aeroguard-agent-governance-run/1", mode: "live", useCase: { id: ucId, track: "foundations", title: "t", maturity: "works", flag: null }, vertical: "banking", expectedOutcome: "PERMIT",
     live: { status: "idp-only", message: "Runs the identity-provider hops only." }, labSimulated: false, kind: "live", computed: false, persona: null, outcome: "LIVE_OK", matchesExpected: null,
-    hops: [{ ...hop(1, "live-discovery", { from: "lab", to: "pingone" }), mock: false, live: true }, { ...hop(2, "live-actor-token", { from: "lab", to: "pingone" }), mock: false, live: true }],
+    hops: [{ ...hop(1, "live-discovery", { from: "lab", to: "pingone" }), mock: false, live: true }, { ...hop(2, "live-actor-token", { from: "lab", to: "pingone", response: { status: 200, body: { access_token: "eyJhbG...ab12" } } }), mock: false, live: true }],
     tokens: [{ label: "agent client-credentials token (masked)", mock: false, live: true, notice: "Token, masked", raw: "eyJhbG...ab12", header: { alg: "RS256" }, claims: { client_id: "c" } }],
     notRun: { reason: "This run reaches the identity provider only.", steps: ["user-token", "token-exchange", "tool-dispatched"] },
     traceId: "a".repeat(32), traceparent: `00-${"a".repeat(32)}-${"b".repeat(16)}-01`, narration: "Identity provider only: the discovery document and the token came from your PingOne environment.", ...over,
@@ -70,12 +70,12 @@ export const liveBody = (ucId = "UC1", over = {}) => ({
 // the reply the server wrote.
 const REAL_KINDS = [["sign-in", "Sign-in", "browser", "pingone"], ["actor-token", "Agent token", "agent", "pingone"], ["token-exchange", "Exchange 1: act = agent", "bff", "pingone"], ["token-exchange", "Exchange 2: for the gateway", "bff", "pingone"], ["gateway-check", "Agent Gateway", "agent", "gateway"], ["authorize-decision", "Authorize decision", "gateway", "authorize"], ["tool-dispatched", "MCP tool", "gateway", "mcp"], ["api-call", "API", "mcp", "api"], ["agent-reply", "Agent reply", "agent", "page"]];
 // JWT-shaped strings assembled at run time (no credential-shaped literal in the source; the signature segment is filler).
-const jwtOf = (claims) => ["eyJhbGciOiJSUzI1NiJ9", btoa(JSON.stringify(claims)).replace(/=+$/, ""), "c2ln"].join(".");
+export const jwtOf = (claims) => ["eyJhbGciOiJSUzI1NiJ9", btoa(JSON.stringify(claims)).replace(/=+$/, ""), "c2ln"].join(".");
 export const REAL_USER_RAW = jwtOf({ sub: "u-1" });
 export const REAL_AGENT_RAW = jwtOf({ sub: "agent-1", scope: "agent:invoke" });
 export const REAL_EX1_RAW = jwtOf({ sub: "u-1", aud: "agent-aud", act: { sub: "agent-1" } });
 export const REAL_RAW = "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ1LTEiLCJhY3QiOnsic3ViIjoiYWdlbnQtMSJ9fQ.c2ln";
-export const realBody = (ucId = "UC1", { stopAt = null, outcome = "REAL_PERMIT", reply = { who: "Agent", text: "Here is what get_account_balance returned: balance 1200.5, currency USD." } } = {}) => ({
+export const realBody = (ucId = "UC1", { stopAt = null, outcome = "REAL_PERMIT", reply = { who: "Agent", text: "Here is what get_account_balance returned: balance 1200.5, currency USD." } } = {}) => withTokenHops({
   ok: true, workspace: "w-test", seq: 1,
   run: {
     schema: "aeroguard-agent-governance-run/1", mode: "live", kind: "real", useCase: { id: ucId, track: "foundations", title: "t", maturity: "works", flag: null }, vertical: "banking", expectedOutcome: "PERMIT",
@@ -94,12 +94,18 @@ export const realBody = (ucId = "UC1", { stopAt = null, outcome = "REAL_PERMIT",
     traceId: "a".repeat(32), traceparent: `00-${"a".repeat(32)}-${"b".repeat(16)}-01`, narration: reply.text || "",
   },
 });
+// As the server does (server/src/real.js): each token step's response carries the token it returned, raw, so the shared Tokens view reads the
+// chain from the hops. Call it again after changing run.tokens. Hops 1-4 are sign-in, agent token, exchange 1 and exchange 2.
+export function withTokenHops(body) {
+  body.run.hops = body.run.hops.map((h, i) => (i < body.run.tokens.length && h.source === "real" ? { ...h, response: { status: 200, body: { access_token: body.run.tokens[i].raw } } } : h));
+  return body;
+}
 export const denyBody = (ucId = "UC1") => realBody(ucId, { stopAt: 5, outcome: "REAL_DENY", reply: { who: "Authorize", text: "Authorize denied this request (HTTP 403 from the Agent Gateway, decision DENY). Nothing was sent to the tool." } });
 // The delegated token has no act claim: the run stopped at exchange 2 (REAL_NO_ACT) and the gateway, authorize, tool, API and reply hops did not run.
 export const noActBody = (ucId = "UC1") => {
   const b = realBody(ucId, { stopAt: 3, outcome: "REAL_NO_ACT", reply: { who: "PingOne", text: "Stopped before the gateway, nothing was sent to it: the delegated token carries no act claim: check the agent:invoke resource's act attribute." } });
-  b.run.tokens[3] = { ...b.run.tokens[3], label: "delegated token (exchange 2: for the gateway, NO act claim)", claims: { sub: "u-1", aud: "gw-aud" } };
-  return b;
+  b.run.tokens[3] = { ...b.run.tokens[3], label: "delegated token (exchange 2: for the gateway, NO act claim)", raw: jwtOf({ sub: "u-1", aud: "gw-aud" }), claims: { sub: "u-1", aud: "gw-aud" } };
+  return withTokenHops(b);
 };
 // A Real run of the AIRLINE pack answered by the lab's own tool server (design-airline-real.md 5.3 and 5.4): the run carries `fareRule`, a booking use case carries
 // `booking`, a narrowed one `constrained` (with `by` and `reason`), and the decision hop is a note on the tool server's lane. Every value is LAB-INVENTED.

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import * as Bits from "./Bits";
-import * as Evidence from "./EvidenceColumn";
+import * as Evidence from "./EvidenceExtras";
 import { SourceTag } from "./Bits";
 
 afterEach(cleanup);

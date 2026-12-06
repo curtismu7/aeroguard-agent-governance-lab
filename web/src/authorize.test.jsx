@@ -240,8 +240,8 @@ describe("the page reads an Authorize-decided run", () => {
     expect(decisionHop(body.run).decision.by).toBe(AUTH_BY);
     await u.click(screen.getByTestId(`row-${decisionHop(body.run).n}`));
     await screen.findByTestId("step-detail");
-    expect(text("step-detail")).toContain("Decided by");
-    expect(text("step-detail")).toContain(AUTH_BY);
+    // The shared step detail says "<outcome> by <who>" in its Decision row (the lab's "Decided by" key fact stays on the Full page sequence).
+    expect(text("step-detail")).toMatch(new RegExp(`Decision ?\\w+ by ${AUTH_BY.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`));
     expect(offenders(document.body)).toEqual([]);
   });
 

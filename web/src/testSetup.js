@@ -1,6 +1,7 @@
 import "@testing-library/jest-dom/vitest";
 import { afterEach } from "vitest";
 import { setJsonView } from "./components/JsonPane";
+import "./labActors.js"; // the lab's own actors, as main.jsx registers them
 
 // The Form | JSON choice of the JSON panes is module state: every test starts on Form.
 afterEach(() => setJsonView("form"));

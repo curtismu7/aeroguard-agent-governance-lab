@@ -1,3 +1,4 @@
+import "./labActors.js";
 import React, { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, lazy, Suspense } from "react";
 import UseCasePicker from "./components/UseCasePicker";
 import RunPanel from "./components/RunPanel";
@@ -13,7 +14,7 @@ import useRevealedHops from "./agent-run/useRevealedHops.js";
 import { nowOf } from "./agent-run/nowLine.js";
 import { governanceOf } from "./agent-run/governance.js";
 import AgentColumn, { Starters, statusOf } from "./components/AgentColumn";
-import EvidenceColumn from "./components/EvidenceColumn";
+import EvidenceColumn from "./agent-run/EvidenceColumn.jsx";
 import FullPageEvidence from "./components/FullPageEvidence";
 import QuickConfig from "./components/QuickConfig";
 import { SET_KEY, activeSet, promptsInSet, savedSet } from "./demoSet";
@@ -27,10 +28,11 @@ import { isHandoff } from "./handoff";
 const opensApp = (p) => p.route === "Hand off";
 import { decisionOf } from "./decision";
 import { narrowedChip } from "./fare";
+import { plainHops, plainRun } from "./plainTitles";
 import { Tag } from "./evidence/Tag";
 import { verticalHeading } from "./components/AgentColumn";
 import { FARE_PHONE_APPROVED } from "./fare";
-import { chooseTab, cleanConfig, DIAGRAMS, loadConfig, saveConfig, setView, VIEWS } from "./quickConfig";
+import { cleanConfig, loadConfig, saveConfig } from "./quickConfig";
 import { workspaceId } from "./workspace";
 import { loadResume, saveResume, takeReturn } from "./resume";
 import "./top-menu/top-menu.css";
@@ -42,12 +44,11 @@ import AgentInstructions from "./components/AgentInstructions";
 import Turn from "./components/Turn";
 import DecisionCard from "./components/DecisionCard";
 import PrivilegePanel from "./components/PrivilegePanel";
-import TokenView from "./components/TokenView";
 import Json from "./components/TokenJson.jsx";
 import HopCaption from "./components/HopCaption";
-import Working from "./components/Working";
 import { GoDeeper } from "./components/HandoffCard";
-import { HandoffSummary, Why } from "./components/EvidenceColumn";
+import { HandoffSummary, Why } from "./components/EvidenceExtras";
+import PresenterDialog from "./components/PresenterDialog";
 import { DEMO_GUIDE, promptGroups, promptsOfStep } from "./demoGuide";
 import MockPhone from "./components/MockPhone";
 import SignInDialog from "./components/SignInDialog";
@@ -67,6 +68,8 @@ class StoryBoundary extends React.Component {
   ) : this.props.children; }
 }
 export const STORY_PREFIX = "appfire";
+// The lab-proxy prefix the lab is served under: the shared kit keys remembered choices (column width, steps, Run record) by it.
+export const LAB_ID = "/aeroguard-agent-governance/";
 import "./top-menu/top-menu.css";
 import "./layout.css";
 
@@ -157,6 +160,7 @@ export default function App() {
   useEffect(() => { applyFontSize(fontStep); try { window.localStorage.setItem(FONT_KEY, fontStep); } catch { /* storage blocked */ } }, [fontStep]);
   const [cfg, setCfg] = useState(() => loadConfig(workspaceId()));
   const [qcOpen, setQcOpen] = useState(false);
+  const [evView, setEvView] = useState("sequence"); // the evidence view on show: Sequence first (criterion 26), not remembered
   const [turns, setTurns] = useState(resumed?.turns || []);
   const [selHop, setSelHop] = useState(null);
   const [several, setSeveral] = useState(false);
@@ -291,6 +295,10 @@ export default function App() {
   // replaces it; a partial run never reaches results, history, the decision card or a turn.
   const [liveRun, setLiveRun] = useState(null);
   const evRun = liveRun || (result?.ok ? result.body.run : null);
+  // The tokens the server says must name their actor (run.tokens[].expectAct, the exchange tokens of a Real run): the shared token chain flags one
+  // that does not ("No act claim"). Matched by the raw token, which the server also puts in that step's response.
+  const actRaw = new Set((evRun?.tokens || []).filter((t) => t.expectAct && typeof t.raw === "string").map((t) => t.raw));
+  const expectAct = (t) => Boolean(t.raw) && actRaw.has(t.raw);
   // The shared evidence column's paced reveal (docs/AGENT-RUN-ADOPTION-GUIDE.md §7): a fresh run plays hop by hop; the
   // streamed hops are already in liveRun, the hook reveals them; an old result re-shown (a persona or use-case switch)
   // appears at once. A served held hop is terminal: answering the phone starts a new run with its own key.
@@ -377,8 +385,9 @@ export default function App() {
     const res = await postJsonStream(`/api/run/${encodeURIComponent(u.id)}`, { vertical, persona: who, ...typed, ...(instrEdit !== null ? { instructions: instrEdit } : {}), ...(extra ?? {}) }, { traceparent: newTraceparent() }, (hop) => {
       streamedHops.push(hop);
       if (mine !== runSeq.current) return;
-      setLiveRun((prev) => ({ ...(prev || { useCase: { id: u.id, title: u.title }, vertical, hops: [], tokens: [] }), hops: [...streamedHops] }));
-    }, ).catch(() => ({ ok: false, status: 0, body: { error: "network", detail: "The server did not answer. Is it running?" } }));
+      setLiveRun((prev) => ({ ...(prev || { useCase: { id: u.id, title: u.title }, vertical, hops: [], tokens: [] }), hops: plainHops(streamedHops) }));
+    }, ).then((r) => (r.ok && r.body?.run ? { ...r, body: { ...r.body, run: plainRun(r.body.run) } } : r)) // criterion 22: plain step titles on the page
+      .catch(() => ({ ok: false, status: 0, body: { error: "network", detail: "The server did not answer. Is it running?" } }));
     if (mine !== runSeq.current) return; // a Reset or a newer run took over
     setRunning(false);
     setLiveRun(null); // the finished run (or the refusal) replaces the live hops
@@ -406,7 +415,7 @@ export default function App() {
           ...(hold === "real" ? { challengeId: run.challenge } : {}),
           // Which service minted the challenge (the server's own words, a fixed pair): the phone answers it there.
           ...(hold === "real" && ["se", "local"].includes(run.provider) ? { provider: run.provider } : {}),
-        }).then((r) => { if (r.ok) setPhoneApproval(r.body.approval); }).catch(() => {});
+        }).then((r) => { if (r.ok && mine === runSeq.current) setPhoneApproval(r.body.approval); }).catch(() => {}); // a Start over or a newer run in between keeps the phone shut
       } else setPhoneApproval(null);
     }
   };
@@ -415,6 +424,7 @@ export default function App() {
   // The mock phone decided. On a REAL approval, retry the held use case with the approved session id — the server
   // swaps in the gateway challenge and the verified receipt discharges the consent obligation.
   const onPhoneDecided = (state) => {
+    setPhoneApproval((p) => (p ? { ...p, state } : p));
     if (state !== "approved" || phoneApproval?.kind !== "real" || !last?.ucId || running) return;
     const u = allUc.find((x) => x.id === last.ucId);
     if (u) startRun(u, null, personaFor(u) || persona, { approvalId: phoneApproval.id });
@@ -506,7 +516,7 @@ export default function App() {
   const onHop = (turn, n) => {
     if (turn?.uc && turn.uc.id !== selectedId) setSelectedId(turn.uc.id);
     setSelHop(n ?? (turn?.result?.ok ? focusHop(turn.result.body.run) : null)); // See evidence (no hop): the run's own focus hop
-    if (!["sequence", "reel"].includes(cfg.tab) || cfg.views[cfg.tab] !== "embedded") setCfg((c) => chooseTab(c, "sequence"));
+    if (!["sequence", "reel"].includes(evView)) setEvView("sequence");
     setQcOpen(false);
   };
 
@@ -524,6 +534,26 @@ export default function App() {
     if (realLevel === "full") loadSignin();
     setResetMsg(ok ? "Reset: your workspace's runs, results, the chat, extra pages and the diagram are back to the start." : "Reset failed on the server; the view was cleared anyway.");
   }, [loadMode, loadSignin, realLevel]);
+
+  // Start over (criterion 25): a held call (the phone, pending) is denied first, never approved; then the run in flight is dropped and the chat,
+  // the evidence, the results and the selection are cleared, and Story ends when it was on. The workspace's runs on the server stay (Reset does that).
+  const phonePending = phoneApproval?.state === "pending";
+  const denyHeld = useCallback(async () => {
+    const p = phoneApproval;
+    if (!p || p.state !== "pending") return true;
+    const r = await postJson("/api/approval/decide", { id: p.id, approved: false }, {}).catch(() => ({ ok: false }));
+    // Only a confirmed denial counts: an approval that landed first, or a hold the service let expire, is not a denial (Start over then clears nothing).
+    if (!r.ok || r.body?.approval?.state !== "denied") return false;
+    setPhoneApproval(null);
+    return true;
+  }, [phoneApproval]);
+  const startOver = useCallback(({ story: storyWasOn } = {}) => {
+    runSeq.current += 1;
+    dropPick();
+    setRunning(false); setLiveRun(null); setPhoneApproval(null);
+    setTurns([]); setResults({}); setLast(null); setSelHop(null); setSelectedId(null); setEvView("sequence");
+    if (storyWasOn) leaveStory();
+  }, [leaveStory]); // eslint-disable-line react-hooks/exhaustive-deps -- dropPick and the setters only touch refs and state
 
   const signedIn = Boolean(signin?.signedIn);
   const afterSignIn = (body) => {
@@ -543,7 +573,6 @@ export default function App() {
   const verticalSelect = <VerticalSelect vertical={vertical} verticals={verticals} onChange={setVertical} />;
   const lastTurn = shownTurns[shownTurns.length - 1];
   const showHandoff = Boolean(uc && isHandoff(uc) && !evRun);
-  let view2 = null;
   return (
     <div className="app" data-presenter={presenter ? "true" : undefined} data-text={cfg.text}>
       <button type="button" className="skip" onClick={() => document.getElementById("main")?.focus()} data-testid="skip">Skip to the main content</button>
@@ -589,12 +618,18 @@ export default function App() {
       <main className="content" id="main" tabIndex={-1}>
         <div id="agent-tabpanel" role="tabpanel" aria-labelledby={extraKey ? "tab-more" : `tab-${current}`} aria-label={BASE_NAV.find((item) => item.id === current)?.label || (extraKey ? "More pages" : "Agent")}>
           {error && <p className="app-error" role="alert">Could not load the lab ({error}). Is the server running?</p>}
-          {presenter && <AgendaSteps step={agendaStep} onStep={(i) => setAgendaStep(Math.max(0, Math.min(DEMO_GUIDE.length - 1, i)))} onRun={guideRun} onCompare={guideCompare} activeUc={guideRunning} cast={cast} prompts={prompts} only={Boolean(demoIds)} />}
-          {presenter && sayNotes.length > 0 && (
-            <aside className="say" data-testid="presenter-say" aria-label="Talk track">
-              {sayNotes.map((t) => <p key={t.id}><strong>{t.title}.</strong> {t.say}</p>)}
-            </aside>
-          )}
+          {/* Presenter mode's walkthrough, notes and hop caption float in their own window, never in the agent column or above the evidence (criterion 26). */}
+          <PresenterDialog open={presenter} onClose={() => setPresenter(false)}>
+            {/* The Setup rail is hidden in presenter mode: the agent's instructions (Default and Poisoned presets, a demo beat) come along here. */}
+            {current === "agent" && !page && <AgentInstructions config={instrConfig} text={instrEdit} onText={setInstrEdit} />}
+            <AgendaSteps step={agendaStep} onStep={(i) => setAgendaStep(Math.max(0, Math.min(DEMO_GUIDE.length - 1, i)))} onRun={guideRun} onCompare={guideCompare} activeUc={guideRunning} cast={cast} prompts={prompts} only={Boolean(demoIds)} />
+            {sayNotes.length > 0 && (
+              <aside className="say" data-testid="presenter-say" aria-label="Talk track">
+                {sayNotes.map((t) => <p key={t.id}><strong>{t.title}.</strong> {t.say}</p>)}
+              </aside>
+            )}
+            {current === "agent" && !page && (evRun?.hops || []).length > 0 && <HopCaption hops={evRun.hops} selected={selHop} onSelect={setSelHop} />}
+          </PresenterDialog>
           {current === "agent" && page === "compare" && <ComparePage key={`${comparePreset || "first"}${demoIds ? "-demo" : ""}`} vertical={vertical} startPreset={comparePreset} cast={cast} prompts={prompts} only={Boolean(demoIds)} onBack={() => { setComparePreset(null); select("agent"); }} />}
           {current === "agent" && page && page !== "compare" && (
             <FullPageEvidence page={page} onPage={select} onBack={() => select("agent")} catalog={catalog} selectedId={selectedId} failed={!catalog && !!error}
@@ -610,15 +645,21 @@ export default function App() {
                   brain={cfg.brain} brainInfo={brainInfo} onBrain={(b) => setCfg((c) => ({ ...c, brain: b }))}
                   demoSet={casesFor(cast) ? { choice: setChoice, onChoice: setSetChoice, total: catalog?.total } : null}>
                   <UseCasePicker catalog={catalog} selectedId={selectedId} onPick={pick} failed={!catalog && !!error} keep={demoIds || several ? (u) => (!demoIds || demoIds.has(u.id)) && (!several || isHandoff(u)) : null} />
+                  {/* The agent's instructions are a setting: they sit with the use-case list (setup), not in the chat (criterion 26, teaching off the demo view). */}
+                  <AgentInstructions config={instrConfig} text={instrEdit} onText={setInstrEdit} />
                 </SetupSidebar>
                 </Rail>
               )}
               <AgentRunLayout
+                labId={LAB_ID}
+                onStartOver={startOver}
+                denyHeld={denyHeld}
+                heldAt="the approval phone"
                 onAnswer={() => document.querySelector('[data-testid="mp-allow"], [data-testid="mp-deny"]')?.focus()}
                 agent={<SharedAgentColumn
                   agent={{ initials: "AI", name: cast.castAgent || "agent", actingFor: `${userId || "the customer"} · ${cast.castBrand || verticalLabel}` }}
                   now={nowOf(live)}
-                  status={busy ? "running" : statusOf(lastTurn)}
+                  status={busy ? "running" : phonePending ? "held" : statusOf(lastTurn)}
                   starter={<Starters agent={cast.castAgent} brand={cast.castBrand} prompts={promptsShown} typeAndSend={(text, how) => say(text, how === "llm" ? "llm" : "starter")} stub={!promptsShown.length} step={wtStep} person={cast.castPerson} fare={Boolean(cast.castFareRule)} />}
                   turns={shownTurns.map((t) => ({ ...t, working: t.status === "running" }))}
                   renderTurn={(t) => {
@@ -636,12 +677,12 @@ export default function App() {
                     label: wtStep ? `Prompts for step ${DEMO_GUIDE.findIndex((g) => g.id === wtStep.id) + 1} (${wtMine.length})` : `Pick a prompt (${wtPickerList.length})`,
                     groups: wtGroupsAll,
                   }}
-                  foot={<><AgentInstructions config={instrConfig} text={instrEdit} onText={setInstrEdit} />{stub ? <p className="muted" data-testid="wtt-stub">{verticalHeading(vertical, verticalLabel)}: no demo pack yet. {pickFullPack(verticals)} to chat.</p> : (wtStep ? <div className="wtt__nav" data-testid="wtt-step"><button type="button" data-testid="wtt-next" disabled={DEMO_GUIDE.findIndex((g) => g.id === wtStep.id) >= DEMO_GUIDE.length - 1} onClick={() => setAgendaStep((i) => Math.max(0, Math.min(DEMO_GUIDE.length - 1, i + 1)))}>{DEMO_GUIDE.findIndex((g) => g.id === wtStep.id) >= DEMO_GUIDE.length - 1 ? "Last step" : `Next step: ${DEMO_GUIDE[DEMO_GUIDE.findIndex((g) => g.id === wtStep.id) + 1]?.short} ›`}</button></div> : null)}</>}
+                  foot={stub ? <p className="muted" data-testid="wtt-stub">{verticalHeading(vertical, verticalLabel)}: no demo pack yet. {pickFullPack(verticals)} to chat.</p> : null}
                   composer={{ kind: "chat", onSubmit: (text) => say(text, "typed"), running: busy, maxLength: 400, placeholder: stub ? "No demo pack for this vertical yet" : `Type what a ${cast.castPerson || "customer"} would say` }} />}
-                evidence={<div className="lab-evidence-slot">{qcOpen ? (
+                evidence={qcOpen ? (
                   <QuickConfig id="quick-config" config={cfg}
                     brainInfo={brainInfo} onBrain={(b) => setCfg((c) => ({ ...c, brain: b }))} onRouting={(r) => setCfg((c) => ({ ...c, routing: r }))}
-                    onView={(v, s) => setCfg((c) => setView(c, v, s))} onText={(t) => setCfg((c) => ({ ...c, text: t }))} onPresenter={setPresenter}
+                    onText={(t) => setCfg((c) => ({ ...c, text: t }))} onPresenter={setPresenter}
                     onReset={() => setCfg(cleanConfig(null))} onClose={() => { setQcOpen(false); document.querySelector('[data-testid="qc-open"]')?.focus(); }} />
                 ) : (
                   <EvidenceColumn
@@ -652,7 +693,6 @@ export default function App() {
                     selected={selHop}
                     onSelect={setSelHop}
                     onCloseDetail={() => setSelHop(null)}
-                    onAnswer={() => document.querySelector('[data-testid="mp-allow"], [data-testid="mp-deny"]')?.focus()}
                     working={live.playing || (running && !evRun)}
                     JsonView={Json}
                     onReplay={live.replay}
@@ -660,16 +700,17 @@ export default function App() {
                     decision={complete && d && bannerOutcome(d) ? { outcome: bannerOutcome(d), text: d.reason } : null}
                     count={live.revealed > 0 && live.revealed < (evRun?.hops || []).length ? undefined : evRun ? `${evRun.useCase?.title} · ${ranCount(evRun.hops || [])} hops${notRunText(evRun.hops || [])}` : undefined}
                     hint="Click a step, an actor or a tool-call pill for its full detail."
-                    views={VIEWS.filter((v) => DIAGRAMS.includes(v) || cfg.views.tokens === "embedded")}
-                    view={(view2 = VIEWS.includes(cfg.tab) && (cfg.tab === "tokens" || cfg.views[cfg.tab] === "embedded") ? cfg.tab : null)}
-                    onView={(v) => setCfg((c) => chooseTab(c, v))}
+                    view={evView}
+                    onView={setEvView}
+                    runKey={runKey}
+                    real={mode === "live"}
+                    expectAct={expectAct}
                     tokenKinds={["sign-in", "actor-token", "token-exchange", "a2a-exchange-1", "a2a-exchange-2", "consent"]}
                     headerExtra={<><button type="button" onClick={() => select("compare")} data-testid="open-compare" title="Two runs side by side: what is decided differently">Compare</button><button type="button" onClick={() => select("sequence")} data-testid="full-sequence" title="The sequence view on a page of its own">Full page</button></>}
-                    lead={<>{running && !evRun && <div className="evcol__running" data-testid="evidence-running"><Working label="Running the use case" /><span className="muted">The sequence is drawn here hop by hop while the run works; the decision follows when it finishes.</span></div>}{presenter && (view2 === "sequence" || view2 === "reel") && (evRun?.hops || []).length > 0 && <HopCaption hops={evRun.hops} selected={selHop} onSelect={setSelHop} />}{complete && evRun && uc && evRun.useCase?.id === uc.id && <GoDeeper uc={uc} vertical={vertical} userId={userId} />}</>}
-                    replace={showHandoff ? <HandoffSummary uc={uc} catalog={catalog} vertical={vertical} userId={userId} /> : undefined}
-                    viewContent={{ topology: <DiagramView vertical={vertical} resetSignal={resetSignal} lastRun={last} />, tokens: evRun ? <div data-testid="evidence-tokens"><p className="muted">The tokens this run used, raw and decoded. Client secrets and passwords are never sent to this page.</p><TokenView tokens={evRun.tokens} /></div> : null }}>
+                    replace={showHandoff ? <HandoffSummary uc={uc} catalog={catalog} vertical={vertical} userId={userId} /> : undefined}>
                     {complete && evRun && <DecisionCard run={evRun} />}
                     {complete && evRun && <PrivilegePanel run={evRun} />}
+                    {complete && evRun && uc && evRun.useCase?.id === uc.id && <GoDeeper uc={uc} vertical={vertical} userId={userId} />}
                     {complete && evRun && <Why steps={why} testId="evidence-why" />}
                     {uc && (
                       <details className="ucpanel" open ref={runRef} data-testid="uc-panel">
@@ -679,7 +720,7 @@ export default function App() {
                     )}
                     {uc && <RunObs head={result ? headOf(result.body) : null} loading={busy} />}
                   </EvidenceColumn>
-                )}</div>} />
+                )} />
             </div>
           )}
           {current === "runs" && <RunHistory refresh={runCount} />}

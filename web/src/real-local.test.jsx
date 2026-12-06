@@ -181,14 +181,18 @@ describe("the decision card reads a tool server's own rule as lab policy", () =>
 });
 
 describe("the Run page for a tool server run", () => {
-  test("a run the tool server answered draws no What Privilege did panel, shows Answered by in the step detail and reads in the tool server's voice", async () => {
+  test("a run the tool server answered draws no What Privilege did panel, names who answered in the step detail and reads in the tool server's voice", async () => {
     const u = await boot({ realAnswer: () => toolsRun("UC1") });
     await runUc(u, "UC1");
     expect(screen.queryByTestId("gateway-trace")).toBeNull();
     expect(screen.queryByRole("heading", { name: "What Privilege did" })).toBeNull();
     expect(screen.getByTestId("turn-who").textContent).toBe("Tool server");
     await u.click(screen.getByTestId("row-6"));
-    expect(within(await screen.findByTestId("key-facts")).getByText(LOCAL)).toBeTruthy();
+    // The shared step detail (Agent + Evidence standard) has no key-facts list: it names the step's lanes and the decision's "by". The lab's
+    // "Answered by" key fact stays on the Full page sequence (open owner question in docs/FINAL-UI-CONVERSION.md, 2026-12-06 refresh).
+    const detail = (await screen.findByTestId("step-detail")).textContent;
+    expect(detail).toContain("Tool server → Tool server");
+    expect(detail).toContain("by lab policy (local), not PingOne Authorize");
     // the Sequence has no Authorize lane for this run: the decision hop is a note on the Gateway lane
     expect(within(screen.getByTestId("sequence-view")).queryByText(/Authorize/)).toBeNull();
   });

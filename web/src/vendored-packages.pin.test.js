@@ -49,7 +49,7 @@ describe("every adopted shared package is pinned and intact", () => {
     expect(existsSync("../package-lock.json")).toBe(true);
   });
 
-  test("Flow remains disabled in the app's evidence views", () => {
-    expect(readFileSync("src/App.jsx", "utf8")).not.toMatch(/views=\{[^}]*flow/);
+  test("the app's evidence column keeps the shared default views (all five, Flow included; criterion 26)", () => {
+    expect(readFileSync("src/App.jsx", "utf8")).not.toMatch(/<EvidenceColumn[^>]*\sviews=\{/);
   });
 });

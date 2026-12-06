@@ -1,10 +1,10 @@
 import { useEffect, useRef } from "react";
-import { DIAGRAMS, TEXT_SIZES, VIEWS, VIEW_LABEL } from "../quickConfig";
+import { TEXT_SIZES } from "../quickConfig";
 
 const Seg = ({ label, children }) => <div className="seg seg--fill" role="group" aria-label={label}>{children}</div>;
 
 // The Quick Config panel: display choices kept for this workspace in the browser.
-export default function QuickConfig({ id, config, brainInfo = null, onBrain = () => {}, onRouting = () => {}, onView, onText, onPresenter, onReset, onClose }) {
+export default function QuickConfig({ id, config, brainInfo = null, onBrain = () => {}, onRouting = () => {}, onText, onPresenter, onReset, onClose }) {
   const closeRef = useRef(null);
   useEffect(() => { closeRef.current?.focus(); }, []);
   const at = TEXT_SIZES.indexOf(config.text);
@@ -36,20 +36,6 @@ export default function QuickConfig({ id, config, brainInfo = null, onBrain = ()
           <p className="muted">When llama.cpp cannot answer: Fallback uses Scripted and says so; LLM only says so and runs nothing. Locked while the brain is Scripted.</p>
         </div>
       </div>
-      <p className="kicker">Evidence views · where each one shows</p>
-      <ul className="qc__views">
-        {VIEWS.map((v) => (
-          <li key={v} className="qc__view">
-            <b>{VIEW_LABEL[v]}</b>
-            <Seg label={`${VIEW_LABEL[v]} view`}>
-              <button type="button" aria-pressed={config.views[v] === "off"} onClick={() => onView(v, "off")} data-testid={`qc-${v}-off`}>Off</button>
-              <button type="button" aria-pressed={config.views[v] === "embedded"} onClick={() => onView(v, "embedded")} data-testid={`qc-${v}-embedded`}>Embedded</button>
-              <button type="button" disabled title="Pop-out windows are a later step">Pop-out (later)</button>
-            </Seg>
-          </li>
-        ))}
-      </ul>
-      <p className="muted" data-testid="qc-rule">Only one diagram embeds at a time ({DIAGRAMS.map((d) => VIEW_LABEL[d]).join(", ")}): choosing Embedded on another one, or clicking its tab, moves the current one to Off. Tokens always may embed.</p>
       <div className="qc__grid">
         <div className="qc__item">
           <p className="kicker">Text size</p>

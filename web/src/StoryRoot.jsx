@@ -19,6 +19,10 @@ export default function StoryRoot({ mode, ready = true, onExit, prefix = "spiffe
   useEffect(() => {
     let live = true;
     let parts = null;
+    // The shared agent column docks and shows each step while Story runs (criterion 24); it hears that only through story:view, so every way
+    // Story starts (the toggle, ?story=1, a remembered choice) says so, and the teardown (Exit, Start over, Story off) says it ended.
+    const view = (on) => { try { window.dispatchEvent(new CustomEvent("story:view", { detail: { on } })); } catch { /* no window events */ } };
+    view(true);
     document.documentElement.classList.add("story-on");
     fetch("/api/story/wording", { headers: { Accept: "application/json" } })
       .then(async (r) => {
@@ -39,6 +43,7 @@ export default function StoryRoot({ mode, ready = true, onExit, prefix = "spiffe
       .catch((e) => { if (live) setError(e.message || "The Story wording could not be loaded."); });
     return () => {
       live = false;
+      view(false);
       document.documentElement.classList.remove("story-on");
       if (parts) {
         const { s, host, overlay } = parts;

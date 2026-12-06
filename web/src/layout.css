@@ -51,21 +51,9 @@
   .shell-bar:not(:has(.top-menu__signin-slot)) .shell-brand { flex: 0 0 auto; }
   .shell-bar:not(:has(.top-menu__signin-slot)) .shell-brand__tag { position: static; width: auto; height: auto; overflow: visible; clip: auto; white-space: normal; }
 }
-.lab-evidence-slot { flex: 999 1 360px; min-width: 0; max-width: 100%; }
-/* The pinned agent owns its scroll, dock and viewport height. Do not combine it with the old tall sticky column. */
-.work > .agentcol { height: auto; position: sticky; max-height: calc(100dvh - 2 * var(--s-4)); }
-.agentcol__compose { position: static; }
-.lab-evidence-slot > .evcol { height: auto; }
-/* Narrow evidence tables wrap their origin/outcome words instead of crossing the page edge. */
-.lab-evidence .ro-table .ro-chip { white-space: normal; overflow-wrap: anywhere; }
-/* The evidence itself scrolls in its own canvas and scrollable widgets, never the document. */
-.lab-evidence-slot { overflow-x: hidden; }
-.lab-evidence .evcol__canvas, .lab-evidence .reel-vertical, .lab-evidence .reel-main { min-width: 0; overflow-x: auto; }
-.evcol__canvas > .sq-scroll { min-width: 0; overflow-x: auto; }
+/* The agent and evidence columns are the shared kit's (agent-run.css); this sheet never restyles .agentcol, .evcol, .turn or .composer. */
 @media (min-width: 900px) {
   .work { flex-wrap: nowrap; }
-  /* The pinned agent column keeps its clamp(380px, 30vw, 470px) flex basis. */
-  .lab-evidence-slot { flex: 999 1 360px; }
 }
 .lab-step-detail__actions { display: flex; justify-content: flex-end; margin-bottom: 4px; }
 /* Sign in shares the normal row; never reserve a second header row for it. */
@@ -241,22 +229,6 @@
 
 .work { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; min-width: 0; }
 
-/* the narrow agent column */
-.agentcol { flex: 1 1 clamp(380px, 30vw, 470px); min-width: 0; max-width: 100%; display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
-.agentcol__head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--border); }
-.agentcol__who { margin: 0; flex: 1 1 200px; min-width: 0; font-size: 13px; color: var(--text-body); }
-.agentcol__scroll { padding: 12px; min-height: 0; overflow-wrap: anywhere; }
-.agentcol__foot { padding: 10px 12px 0; border-top: 1px solid var(--border); }
-.agentcol__compose { padding: 8px 12px 10px; }
-@media (min-width: 900px) {
-  /* Twice as tall as before (owner, 2026-11-16). It was capped at the window height minus 196px and stuck to the top of the window; that cap, doubled, is more than the
-     window, so the column now scrolls with the page and the message box is pinned to the window's bottom edge while the column is in view: it never leaves the screen.
-     The transcript still scrolls inside the column (components/AgentColumn.jsx scrolls it to the newest turn). */
-  .agentcol { height: max(840px, calc(200vh - 392px)); }
-  .agentcol__scroll { flex: 1 1 auto; overflow-y: auto; }
-  .agentcol__compose { position: sticky; bottom: 0; background: var(--surface); border-top: 1px solid var(--border); border-bottom-left-radius: 10px; border-bottom-right-radius: 10px; } /* only the message box is pinned; the prompt chips stay under the chat */
-  .agentcol .turn { scroll-margin-bottom: 96px; } /* the newest turn stops above the pinned message box (follow.js) */
-}
 .avatar { display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; width: 28px; height: 28px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2); color: var(--text); font-size: 10px; font-weight: 800; }
 .avatar--agent { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
 .avatar--big { width: 52px; height: 52px; font-size: 18px; }
@@ -268,17 +240,7 @@
 .starter { display: grid; gap: 6px; justify-items: start; width: 100%; height: 100%; padding: 12px; text-align: left; }
 .starter b { font-size: 15px; color: var(--text); }
 
-.turns { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; font-size: 1.0625rem; line-height: 1.5; } /* the chat text is larger (owner, 2026-11-18: "make font bigger"); the Text size control still scales it */
-.turn { display: grid; gap: 10px; }
-.turn__you, .turn__agent { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 10px; align-items: start; }
-.turn__said { margin: 3px 0 0; font-weight: 700; color: var(--text); }
-.turn__body { display: grid; gap: 8px; min-width: 0; }
-.turn__body p { margin: 0; }
-.turn__refused { color: var(--danger-text); }
-.turn__answer { display: grid; gap: 6px; justify-items: start; }
-.turn__who { margin: 3px 0 0; }
 .narrowed { margin: -6px 0 0 38px; }
-.turn__ev { justify-self: start; min-height: 32px; padding: 0; border: 0; background: none; color: var(--muted); font-size: 0.875rem; text-decoration: underline; }
 .steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 15px; }
 /* "Where each hop ran": 17+ short rows, so flow them into as many 220px columns as fit (reads down, then across). Owner, 2026-11-16. */
 .steps--cols { display: block; column-width: 220px; column-gap: 20px; }
@@ -294,12 +256,9 @@
 .wtt { margin: 0 0 8px; }
 .wtt .kicker { margin-top: 0; }
 .wtt__groups { display: grid; gap: 4px; max-height: 132px; overflow-y: auto; }
-.agentcol[data-talking] .wtt__groups { max-height: 92px; } /* once the chat has turns, the prompts give the reply more room (still visible, scrolls) */
 .wtt__list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
 .wtt__group { margin: 4px 0 0; font-size: 0.8125rem; font-weight: 700; color: var(--muted); }
 .wtt__chip { min-height: 34px; padding: 4px 12px; border-radius: 999px; font-size: 0.875rem; text-align: left; }
-.composer { display: flex; gap: 8px; }
-.composer input { flex: 1 1 auto; min-width: 0; font-size: 1rem; }
 
 /* hand-off card; go deeper (a box in the evidence column) */
 .handoff { display: grid; gap: 6px; }
@@ -309,12 +268,9 @@
 .deeper .kicker { margin: 0; }
 .deeper p { margin: 0; }
 
-/* the wide evidence column */
-.evcol, .qc { flex: 999 1 360px; min-width: 0; max-width: 100%; display: grid; gap: 10px; align-content: start; padding: 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
-.evcol__head, .qc__head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.evcol__title { margin: 0; font-size: 18px; }
-.evtabs { display: flex; flex-wrap: wrap; gap: 6px; }
-.evcol__panel { display: grid; gap: 10px; min-width: 0; }
+/* Quick Config (it takes the evidence column's place while open) */
+.qc { flex: 999 1 360px; min-width: 0; max-width: 100%; display: grid; gap: 10px; align-content: start; padding: 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+.qc__head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .evsum { display: grid; gap: 10px; }
 .evwhy .kicker { margin-top: 0; }
 .evsum__carry { display: grid; gap: 12px; grid-template-columns: 1fr 1fr; }
@@ -351,16 +307,7 @@
 .app[data-text="130"] .content { zoom: 1.3; }
 .app[data-presenter] { font-size: 18px; }
 .app[data-presenter] .muted { font-size: 16px; }
-.turn--note { display: block; font-size: 0.9375rem; padding: 4px 0 4px 10px; border-left: 3px solid var(--focus); overflow-wrap: anywhere; }
 
-/* Composer: stands out from the column (owner 2026-11-13), and flashes when a prompt chip "sends". Tokens only.
-   Mock A look (demo-standard-mock-a.html): the input is accent-bordered like the mock's prompt-row, and the
-   sample pills sit tight beneath the composer like its .samples row. */
-.composer input { background: var(--surface-raised, var(--surface)); border-color: var(--accent); border-width: 2px; box-shadow: 0 1px 4px var(--line); }
-.composer--sending input { background: var(--accent-soft); border-color: var(--accent); }
-.composer--sending .primary { filter: brightness(1.25); transform: scale(1.03); }
-.composer .primary { transition: filter 0.15s ease, transform 0.15s ease; }
-.agentcol__compose { padding: 8px 12px 12px; }
 /* Prompt picker (UI standard amendment 2): one select, not a chip wall; the accent border matches the composer below it. */
 .wtt__picker select { width: 100%; min-height: 38px; padding: 4px 8px; font-size: 0.875rem; background: var(--surface-raised, var(--surface)); border-color: var(--accent); border-width: 2px; box-shadow: 0 1px 4px var(--line); color: var(--text); }
 .wtt__picker { margin: 0 0 8px; }

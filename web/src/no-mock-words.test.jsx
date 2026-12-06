@@ -14,7 +14,7 @@ import { BANNER_HOSTED_TEXT, BANNER_LOCAL_TEXT, FULL_INFO, INFO, denyBody, mockA
 
 const WORDS = /mock|simulat|offline|\bengine\b|scripted/i;
 // Actor names, lifelines and recorded filter stages are evidence data: a hop that says "Mock IdP" must not be rewritten.
-const EVIDENCE_DATA = [".sq-lbtn", ".sq-row", ".rl-f", ".sq-call", ".rl-f__call", ".sdp__stages", ".sdp__title", "[data-testid^='starter-actor-']", "[data-testid='step-detail-window'] .floating-dialog__title", "[aria-label='Short view'] button", ".sq-actors > button", ".ev-actorcard-dialog", ".ev-call", ".tp-node__name", ".ev-starter__cast", ".ev-tag[data-testid='mock-tag']", ".ev-tag[title='Produced by this lab']"];
+const EVIDENCE_DATA = [".sq-lbtn", ".sq-row", ".rl-f", ".sq-call", ".rl-f__call", ".sdp__stages", ".sdp__title", "[data-testid^='starter-actor-']", "[data-testid='step-detail-window'] .floating-dialog__title", "[aria-label='Short view'] button", ".sq-actors > button", ".ev-actorcard-dialog", ".ev-call", ".tp-node__name", ".ev-starter__cast", ".ev-tag[data-testid='mock-tag']", ".ev-tag[title='Produced by this lab']", ".rl2-route", ".rl2-thumb__r"];
 const DATA = [".mode-modal", '[data-testid="mode-seg"]', '[data-testid="story-simulated"]', ".jsonbox", ".json", ".jwire", ".http__url", ".http__line", ".fact__v", '[data-testid="claim-diff"]', '[data-testid="sdp-kv"]', ...EVIDENCE_DATA, "script", "style"];
 const RUN_TAGS = new Set(["lab-simulated", "MOCK", "MOCK engine"]);
 const EXCEPTIONS = [/lab-simulated/g, /\bScripted\b/g, /mock-authorize/g, /\bSimulate\b/g, /policy engine/gi];
@@ -62,7 +62,7 @@ describe("the walk itself", () => {
 });
 
 describe("no mock, simulated, offline, engine or scripted word on any page", () => {
-  test("Agent page: a run, the Why list, all four evidence tabs, a step detail, Quick Config and the Demo guide (opened on the lab's own engine)", async () => {
+  test("Agent page: a run, the Why list, all five evidence views, a step detail, Quick Config and the Demo guide (opened on the lab's own engine)", async () => {
     const u = await boot();
     expect(screen.queryByTestId("banner")).toBeNull();
     expect(screen.getByTestId("mode-mock")).toHaveTextContent("Mock");
@@ -71,7 +71,7 @@ describe("no mock, simulated, offline, engine or scripted word on any page", () 
     walk("after a run");
     await u.click(screen.getByTestId("row-1"));
     walk("step detail");
-    for (const tab of ["reel", "topology", "tokens", "sequence"]) { await u.click(screen.getByTestId(`evtab-${tab}`)); walk(`${tab} tab`); }
+    for (const tab of ["reel", "topology", "tokens", "flow", "sequence"]) { await u.click(screen.getByTestId(`evtab-${tab}`)); walk(`${tab} tab`); }
     await u.click(screen.getByTestId("qc-open")); await screen.findByTestId("quick-config"); walk("Quick Config");
     await u.click(screen.getByTestId("qc-close"));
     await u.click(screen.getByTestId("help-link")); await screen.findByTestId("demo-guide"); walk("Demo guide");
