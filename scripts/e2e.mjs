@@ -225,8 +225,10 @@ const EXCEPTIONS = [/lab-simulated/gi, /\bScripted\b/g, /mock-authorize/g, /\bSi
 const SCAN = `(() => {
   const DATA = ['.jsonbox', '.json', '.jwire', '.http__url', '.http__line', '.fact__v', '[data-testid="claim-diff"]', '[data-testid="sdp-kv"]', 'script', 'style',
     // final UI: the required mode control and evidence actor/lifeline labels describe data, not the removed banner
-    '.mode-modal', '[data-testid="mode-seg"]', '.sq-lbtn', '.sq-row', '.sq-actors > button', '.rl-f', '.sq-call', '.rl-f__call', '.sq-bar > .ev-tag', '.sdp__stages', '.sdp__title', '.sdp__head .ev-tag',
+    '.mode-modal', '[data-testid="mode-seg"]', '.sq-lbtn', '.sq-row', '.sq-actors > button', '.rl-f', '.sq-call', '.rl-f__call', '.sq-bar > .ev-tag', '.sq-bar__main > .ev-tag', '.sdp__stages', '.sdp__title', '.sdp__head .ev-tag',
     '.ev-actorcard-dialog', '.ev-call', '.tp-node__name', '[data-testid^="starter-actor-"]', '.ev-starter__cast', '.rl2-route', '.rl2-thumb__r',
+    // the shared token chain's issuer, audience, tie details and decoded claims are the token's own data
+    '.tkc-card__who', '.tkc-tie', '[data-testid="tokens-detail"]',
     // the run-observability panel's own basis and origin markers: the shared panel's honesty words, vendor-fixed (not lab wording)
     '[data-testid="ro-basis"]', '.ro-chip[data-origin]', '.ro-chain-label', '[data-testid="run-lane-note"]',
     '[data-testid^="ro-coverage-"]', '[data-testid="ro-legend"]', '[data-testid^="ro-chain-"]', '[data-testid^="ro-"][data-outcome]', '[data-testid^="ro-"][data-origin]'];
@@ -651,20 +653,23 @@ try {
       check(idsShown.length === 0, `${tag}: no use-case id is shown anywhere on the page, only words (${idsShown.join(' | ')})`);
       check(await onlyReply() && (await lastTurn().getByTestId('turn-who').innerText()).toUpperCase() === 'AUTHORIZE' && (await lastTurn().getByTestId('turn-answer-text').innerText()).startsWith('Authorize refused this request'), `${tag}: the forged actor is Authorize's refusal in plain words`);
       await pick('UC1'); await page.getByTestId('turn').nth(2).getByTestId('turn-answer').waitFor(); await sleep(300);
+      await page.evaluate(() => window.scrollTo(0, 0)); await sleep(200); // the shared agent column is sticky: compare the tops at the top of the page
       const [side, agent, ev] = [await rect('.setup'), await rect('.agentcol'), await rect('.evcol')];
       check(Math.abs(side.t - agent.t) < 2 && Math.abs(agent.t - ev.t) < 2 && side.r <= agent.l && agent.r <= ev.l, `${tag}: sidebar | agent | evidence side by side (lefts ${Math.round(side.l)}, ${Math.round(agent.l)}, ${Math.round(ev.l)})`);
       check(agent.w >= 370 && agent.w <= 480 && ev.w > agent.w, `${tag}: agent column ${Math.round(agent.w)} px (380-470), evidence wider (${Math.round(ev.w)} px)`);
+      const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       const fit = () => page.evaluate(() => {
         const sc = document.querySelector('.sq-scroll'); const box = sc.getBoundingClientRect();
         const lanes = [...sc.querySelectorAll('.sq-lane')].map((g) => g.getBoundingClientRect());
         return { sw: sc.scrollWidth, cw: sc.clientWidth, zoom: document.querySelector('[data-testid="sequence-svg"]').getAttribute('data-zoom'), lanes: lanes.length, inside: lanes.every((r) => r.left >= box.left - 1 && r.right <= box.right + 1) };
       });
       let f = await fit();
-      check(f.zoom === 'fit' && f.sw <= f.cw && f.lanes >= 4 && f.inside, `${tag}: the embedded sequence fits at the default zoom (${f.lanes} lanes, ${f.sw} of ${f.cw} px, all in view)`);
+      // The Sequence standard (2026-12-06): the default zoom is Fit, and Fit never scales below natural size, so a wide run scrolls inside its own box, never the page.
+      check(f.zoom === 'fit' && f.lanes >= 4 && (await overflow()) <= 0, `${tag}: the embedded sequence opens at Fit and a wide run scrolls inside its box (${f.lanes} lanes, ${f.sw} of ${f.cw} px; page overflow ${await overflow()} px)`);
       await page.getByRole('button', { name: 'Zoom in' }).click(); await page.getByRole('button', { name: 'Zoom in' }).click();
       check((await page.getByTestId('sequence-svg').getAttribute('data-zoom')) !== 'fit', `${tag}: + overrides the fit`);
       await t('seq-fit').click(); f = await fit();
-      check(f.zoom === 'fit' && f.sw <= f.cw, `${tag}: Fit returns to the fitted view`);
+      check(f.zoom === 'fit', `${tag}: Fit returns to the fitted view`);
       check(await oneRow(), `${tag}: the shell bar is still one row with the More menu (${await t('nav-more').count()})`);
 
       // the actor card is a FloatingDialog (owner 2026-11-09): drag it by the title bar, it has Pop out, and the pop-out is a live same-origin window
@@ -737,7 +742,7 @@ try {
       await t('full-sequence').click(); await t('page-sequence').waitFor();
       if (!(await t('sequence-view').count())) { await page.getByTestId('uc-UC1').click(); await t('sequence-view').waitFor(); }
       f = await fit();
-      check(f.zoom === 'fit' && f.sw <= f.cw && f.inside, `${tag}: the full-page sequence fits at the default zoom (${f.sw} of ${f.cw} px)`);
+      check(f.zoom === 'fit' && (await overflow()) <= 0, `${tag}: the full-page sequence opens at Fit and scrolls inside its box (${f.sw} of ${f.cw} px)`);
       check(errors.length === 0, `${tag}: no unexpected console error (${errors.slice(0, 2).join(' | ')})`);
       await ctx.close();
     }

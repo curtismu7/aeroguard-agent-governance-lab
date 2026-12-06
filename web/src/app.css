@@ -175,6 +175,8 @@ summary { cursor: pointer; font-weight: 700; font-size: 14px; }
 @media (max-width: 900px) { .cases { grid-template-columns: minmax(0, 1fr); } }
 /* On a phone the shared dialog is a bottom sheet up to 85vh, which covers the wrapped nav; the Talk track's sheet stops short of it. */
 @media (max-width: 600px) { .fd-panel.talk-dialog[data-placement] { max-height: 60vh; } }
+/* On a phone the presenter window is a bottom sheet: it keeps the lower 40% so the chat and its composer stay usable above it. */
+@media (max-width: 600px) { .fd-panel.presenter-window[data-placement] { max-height: 40vh; } .app[data-presenter="true"] { padding-bottom: 40vh; } }
 
 /* The Run buttons in the talk track are real buttons (the global button style), a little smaller than a form button; the pressed one fills with the accent. */
 .talk__run { font-size: 13px; padding: 4px 12px; min-height: 32px; text-align: left; }
