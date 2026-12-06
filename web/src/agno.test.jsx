@@ -963,6 +963,32 @@ describe("Agent + Evidence standard", () => {
     expect(screen.queryByTestId("mp-deny")).toBeNull();
   });
 
+  for (const state of ["expired", "approved"]) {
+    test(`Start over keeps the page when the held call was not denied (the decision came back ${state})`, async () => {
+      const u = userEvent.setup();
+      await boot({ runAnswer: (id) => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(runBody(id, { outcome: "STEP_UP" })) }) });
+      const inner = A;
+      vi.stubGlobal("fetch", (url, opts = {}) => (String(url).split("?")[0] === "/api/approval/decide"
+        ? Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, approval: { id: "ap-1", state }, ...(state === "expired" ? { error: "no answer" } : {}) }) })
+        : inner(url, opts)));
+      await u.type(screen.getByTestId("composer-input"), "transfer $600 from checking to savings{Enter}");
+      await screen.findByTestId("mp-deny");
+      await waitFor(() => expect(screen.getByTestId("start-over").getAttribute("aria-disabled")).toBeNull());
+      await u.click(screen.getByTestId("start-over"));
+      await new Promise((r) => setTimeout(r, 200));
+      expect(screen.getAllByTestId("turn").length).toBeGreaterThan(0); // nothing cleared: the held call was not denied
+    });
+  }
+
+  test("presenter mode keeps the agent's instructions (Default and Poisoned presets) reachable, in the Presenter walkthrough window", async () => {
+    const u = userEvent.setup();
+    await boot();
+    await u.keyboard("p");
+    const dialog = await screen.findByRole("dialog", { name: "Presenter walkthrough" });
+    expect(within(dialog).getByTestId("instructions")).toBeTruthy();
+    expect(within(screen.getByTestId("agent-column")).queryByTestId("instructions")).toBeNull();
+  });
+
   test("no teaching in the agent column or above the evidence; presenter mode puts the walkthrough in its own dialog", async () => {
     const u = userEvent.setup();
     await boot();

@@ -415,7 +415,7 @@ export default function App() {
           ...(hold === "real" ? { challengeId: run.challenge } : {}),
           // Which service minted the challenge (the server's own words, a fixed pair): the phone answers it there.
           ...(hold === "real" && ["se", "local"].includes(run.provider) ? { provider: run.provider } : {}),
-        }).then((r) => { if (r.ok) setPhoneApproval(r.body.approval); }).catch(() => {});
+        }).then((r) => { if (r.ok && mine === runSeq.current) setPhoneApproval(r.body.approval); }).catch(() => {}); // a Start over or a newer run in between keeps the phone shut
       } else setPhoneApproval(null);
     }
   };
@@ -542,7 +542,8 @@ export default function App() {
     const p = phoneApproval;
     if (!p || p.state !== "pending") return true;
     const r = await postJson("/api/approval/decide", { id: p.id, approved: false }, {}).catch(() => ({ ok: false }));
-    if (!r.ok) return false;
+    // Only a confirmed denial counts: an approval that landed first, or a hold the service let expire, is not a denial (Start over then clears nothing).
+    if (!r.ok || r.body?.approval?.state !== "denied") return false;
     setPhoneApproval(null);
     return true;
   }, [phoneApproval]);
@@ -619,6 +620,8 @@ export default function App() {
           {error && <p className="app-error" role="alert">Could not load the lab ({error}). Is the server running?</p>}
           {/* Presenter mode's walkthrough, notes and hop caption float in their own window, never in the agent column or above the evidence (criterion 26). */}
           <PresenterDialog open={presenter} onClose={() => setPresenter(false)}>
+            {/* The Setup rail is hidden in presenter mode: the agent's instructions (Default and Poisoned presets, a demo beat) come along here. */}
+            {current === "agent" && !page && <AgentInstructions config={instrConfig} text={instrEdit} onText={setInstrEdit} />}
             <AgendaSteps step={agendaStep} onStep={(i) => setAgendaStep(Math.max(0, Math.min(DEMO_GUIDE.length - 1, i)))} onRun={guideRun} onCompare={guideCompare} activeUc={guideRunning} cast={cast} prompts={prompts} only={Boolean(demoIds)} />
             {sayNotes.length > 0 && (
               <aside className="say" data-testid="presenter-say" aria-label="Talk track">

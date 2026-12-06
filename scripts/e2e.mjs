@@ -459,7 +459,7 @@ try {
         await sheet.getByRole('button', { name: 'Close Gateway details' }).click();
       }
       await t('evtab-tokens').click();
-      check((await t('tokens-view').getByTestId('mock-tag').count()) === 0 && (await t('token-card-1').count()) === 1 && (await t('tokens-detail').innerText()).includes('sub'), `${tag}: the shared token chain lists the run's tokens, decoded, with no MOCK chip`);
+      check(!/\b(MOCK|REAL|LIVE)\b/.test(await t('tokens-view').innerText()) && (await t('token-card-1').count()) === 1 && /eyJ/.test(await t('tokens-detail').innerText()) && (await t('tokens-detail').innerText()).includes('sub'), `${tag}: the shared token chain shows the run's tokens raw and decoded, with no mode chip`);
       if (tag === 'desktop-light') await walk(page, `${tag}: the tokens tab after a run`);
       await t('evtab-sequence').click();
       if (tag === 'desktop-light') await walk(page, `${tag}: the agent page after a run`);
@@ -934,7 +934,7 @@ try {
       check((await t('outcome').innerText()) === 'LIVE_OK' && (await t('live-note-tag').count()) === 0 && (await t('matches').count()) === 0, `${tag}: UC7 here is LIVE_OK, with no source chip and no catalog-match claim`);
       check((await page.getByTestId(/^row-\d+$/).count()) === 2 && (await t('hop-source').count()) === 0 && (await t('hop-sources').count()) === 0 && liveRun?.hops?.map((h) => h.source).join() === 'real,real', `${tag}: two hops, no source chip on the page, and both hops are source real in the data`);
       await t('evtab-tokens').click();
-      check((await t('token-card-1').count()) === 1 && (await t('tokens-detail').innerText()).includes(CLIENT_ID), `${tag}: the shared token chain lists the token and decodes its claims (owner 2026-11-14: not redacted)`);
+      check((await t('token-card-1').count()) === 1 && (await t('tokens-detail').innerText()).replace(/\s+/g, '').includes(FAKE_TOKEN) && (await t('tokens-detail').innerText()).includes(CLIENT_ID), `${tag}: the shared token chain shows the token raw (owner 2026-11-14: not redacted) and decodes its claims`);
       const not = await t('not-run').innerText();
       check(not.startsWith('Not run (') && not.includes('authorize-decision') && not.includes('identity provider only') && (await t('not-run').getByRole("listitem").count()) >= 1, `${tag}: the steps that were not run are listed`);
       check((await extraNavCount(page, 'page-approval')) === 0, `${tag}: a live run of UC7 opens no extra page`);
@@ -1240,7 +1240,7 @@ try {
     await t('back-to-chat').click(); await t('evidence-column').waitFor();
     await t('evtab-tokens').click(); await sleep(300);
     await walk(page, `${tag}: its tokens`);
-    check((await t('token-card-1').count()) === 1 && (await t('tokens-detail').count()) === 1, `${tag}: the delegated token is in the shared token chain (a PingOne-issued JWT; the lab made no token)`);
+    check((await t('token-card-1').count()) === 1 && /eyJ[\w-]+\.[\w-]+\.[\w-]+/.test((await t('tokens-detail').innerText()).replace(/\s+/g, '')), `${tag}: the token chain shows a raw PingOne-issued JWT (the lab made no token)`);
     await t('evtab-sequence').click();
 
     // UC6: the lab's own refusal, labelled lab policy, not PingOne Authorize

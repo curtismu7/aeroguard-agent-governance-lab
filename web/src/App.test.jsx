@@ -191,7 +191,7 @@ describe("run view", () => {
     expect(text).not.toMatch(/verified(?! that)/i);
     expect(screen.getByTestId("guided-explain").textContent).toMatch(/did not run or verify/);
     await u.click(screen.getByTestId("evtab-tokens"));
-    expect(screen.getByTestId("tokens-view")).toBeTruthy();
+    expect(screen.getByTestId("tokens-empty")).toBeTruthy(); // a guided run carries no token
   });
 
   test("a computed run that differs from the catalog label says so", async () => {
