@@ -61,7 +61,7 @@ test('the compose file tells the guards the publish is loopback-only, opts in to
   assert.match(compose, /^      AAG_ALLOW_LIVE: \$\{AAG_ALLOW_LIVE:-\}$/m, 'AAG_ALLOW_LIVE is only the OFF switch (0) and defaults to empty');
   assert.match(compose, /^      AAG_DEPLOY_MODE: local$/m); assert.match(compose, /^      AAG_LIVE_FROM_ENV: "1"$/m);
   assert.doesNotMatch(compose.replace(/^\s*#.*$/gm, ''), /^\s+IDP:/m, 'IDP is not pinned: each mode uses its own IdP, so the toggle switches both ways');
-  assert.match(compose, /name: aeroguard-agent-governance-lab/);
+  assert.match(compose, /name: pingair-agent-governance-lab/);
   assert.match(compose, /AAG_BRAIN_URL: \$\{AAG_BRAIN_URL:-\}\n/, 'the llama.cpp brain is off by default in Docker (owner opt-in)');
 });
 

@@ -333,7 +333,7 @@ describe("hand-off and go deeper", () => {
     const card = within(turn).getByTestId("handoff-card");
     expect(card.textContent).not.toMatch(/named in lab entry|Carried|Never carried/);
     const summary = screen.getByTestId("handoff-summary");
-    expect([...summary.querySelectorAll("dt")].map((d) => `${d.textContent}=${d.nextElementSibling.textContent}`).join("")).toBe("from=aeroguard-agent-governanceuc=UC2.6vertical=airlinesuser=alex.morgan");
+    expect([...summary.querySelectorAll("dt")].map((d) => `${d.textContent}=${d.nextElementSibling.textContent}`).join("")).toBe("from=pingair-agent-governanceuc=UC2.6vertical=airlinesuser=alex.morgan");
     expect(summary.textContent).toMatch(/Never carried/);
     expect(within(screen.getByTestId("uc-UC2.6")).getByTestId("route-tag").getAttribute("title")).toMatch(/routing table: named in lab entry/);
     expect(within(card).getByTestId("handoff-open-shelf").textContent).toMatch(/Start a2a-lab from the Shelf/);
@@ -369,13 +369,13 @@ describe("hand-off and go deeper", () => {
   });
 
   test("under the lab proxy the Open button carries a relative path from the allow-list with ids only", async () => {
-    window.history.replaceState(null, "", "/aeroguard-agent-governance/");
+    window.history.replaceState(null, "", "/pingair-agent-governance/");
     await boot();
     const u = userEvent.setup();
     await u.click(screen.getByTestId("uc-UC2.6"));
     const open = screen.getByTestId("handoff-open");
     expect(open.textContent).toBe("Open a2a-lab");
-    expect(open.getAttribute("data-href")).toBe("../a2a-lab/?from=aeroguard-agent-governance&uc=UC2.6&vertical=airlines&user=alex.morgan");
+    expect(open.getAttribute("data-href")).toBe("../a2a-lab/?from=pingair-agent-governance&uc=UC2.6&vertical=airlines&user=alex.morgan");
     // the evidence summary lists exactly what the link carries, in order
     const summary = screen.getByTestId("handoff-summary");
     expect([...summary.querySelectorAll("dt")].map((d) => `${d.textContent}=${d.nextElementSibling.textContent}`)).toEqual([...new URLSearchParams(open.getAttribute("data-href").split("?")[1])].map(([k, v]) => `${k}=${v}`));
@@ -383,7 +383,7 @@ describe("hand-off and go deeper", () => {
     await screen.findByTestId("turn-answer");
     // go deeper lives in the evidence column for that run, not in the reply (owner, 2026-11-09)
     expect(within(screen.getAllByTestId("turn")[1]).queryByTestId("go-deeper")).toBeNull();
-    expect(within(screen.getByTestId("evidence-column")).getByTestId("deeper-open").getAttribute("data-href")).toBe("../delegation-lab/?from=aeroguard-agent-governance&uc=UC1&vertical=airlines&user=alex.morgan");
+    expect(within(screen.getByTestId("evidence-column")).getByTestId("deeper-open").getAttribute("data-href")).toBe("../delegation-lab/?from=pingair-agent-governance&uc=UC1&vertical=airlines&user=alex.morgan");
   });
 
   test("a Here + go deeper run names the deeper lab in the evidence column (not the reply); off the proxy it says to start it from the Shelf", async () => {
@@ -399,30 +399,30 @@ describe("hand-off and go deeper", () => {
     expect(deeper.textContent).toMatch(/Start delegation-lab from the Shelf/);
   });
 
-  test("handoffHref: only under /aeroguard-agent-governance/, only allow-listed apps, only id-shaped values, always relative", () => {
-    expect(handoffHref("a2a-lab", "UC2", "banking", "/aeroguard-agent-governance/")).toBe("../a2a-lab/?from=aeroguard-agent-governance&uc=UC2&vertical=banking");
-    expect(handoffHref("gateway-suite-lab", "UC-TOOL3", "retail", "/aeroguard-agent-governance/index.html")).toBe("../gateway-suite/?from=aeroguard-agent-governance&uc=UC-TOOL3&vertical=retail");
+  test("handoffHref: only under /pingair-agent-governance/, only allow-listed apps, only id-shaped values, always relative", () => {
+    expect(handoffHref("a2a-lab", "UC2", "banking", "/pingair-agent-governance/")).toBe("../a2a-lab/?from=pingair-agent-governance&uc=UC2&vertical=banking");
+    expect(handoffHref("gateway-suite-lab", "UC-TOOL3", "retail", "/pingair-agent-governance/index.html")).toBe("../gateway-suite/?from=pingair-agent-governance&uc=UC-TOOL3&vertical=retail");
     expect(handoffHref("a2a-lab", "UC2", "banking", "/")).toBeNull();
-    expect(handoffHref("a2a-lab", "UC2", "banking", "/other/aeroguard-agent-governance/")).toBeNull();
-    expect(handoffHref("cimd", "UC43", "banking", "/aeroguard-agent-governance/")).toBe("../cimd-lab/?from=aeroguard-agent-governance&uc=UC43&vertical=banking");
-    expect(handoffHref("pingfederate", "UC-LOGIN-PF", "banking", "/aeroguard-agent-governance/")).toBe("../pingfederate-lab/?from=aeroguard-agent-governance&uc=UC-LOGIN-PF&vertical=banking"); // owner confirmed 2026-11-09
-    expect(handoffHref("id-jag-standalone", "UC40", "banking", "/aeroguard-agent-governance/")).toBe("../id-jag-kit/?from=aeroguard-agent-governance&uc=UC40&vertical=banking");
-    expect(handoffHref("muse", "UC48", "banking", "/aeroguard-agent-governance/")).toBe("../muse/?from=aeroguard-agent-governance&uc=UC48&vertical=banking"); // routed 2026-11-09
-    expect(handoffHref("pingone-signin", "UC-LOGIN", "banking", "/aeroguard-agent-governance/")).toBe("../pingone-signin-lab/?from=aeroguard-agent-governance&uc=UC-LOGIN&vertical=banking");
-    expect(handoffHref("nowhere-lab", "UC1", "banking", "/aeroguard-agent-governance/")).toBeNull(); // not on the list
-    expect(handoffHref("a2a-lab", "UC2", "banking", "/aeroguard-agent-governance/", "alex.morgan")).toBe("../a2a-lab/?from=aeroguard-agent-governance&uc=UC2&vertical=banking&user=alex.morgan");
-    expect(handoffHref("a2a-lab", "UC2", "banking", "/aeroguard-agent-governance/", "a b&c=d")).toBe("../a2a-lab/?from=aeroguard-agent-governance&uc=UC2&vertical=banking"); // a user that is not an id is left out
-    expect(handoffCarry("UC2", "banking", "a b")).toEqual([["from", "aeroguard-agent-governance"], ["uc", "UC2"], ["vertical", "banking"]]);
+    expect(handoffHref("a2a-lab", "UC2", "banking", "/other/pingair-agent-governance/")).toBeNull();
+    expect(handoffHref("cimd", "UC43", "banking", "/pingair-agent-governance/")).toBe("../cimd-lab/?from=pingair-agent-governance&uc=UC43&vertical=banking");
+    expect(handoffHref("pingfederate", "UC-LOGIN-PF", "banking", "/pingair-agent-governance/")).toBe("../pingfederate-lab/?from=pingair-agent-governance&uc=UC-LOGIN-PF&vertical=banking"); // owner confirmed 2026-11-09
+    expect(handoffHref("id-jag-standalone", "UC40", "banking", "/pingair-agent-governance/")).toBe("../id-jag-kit/?from=pingair-agent-governance&uc=UC40&vertical=banking");
+    expect(handoffHref("muse", "UC48", "banking", "/pingair-agent-governance/")).toBe("../muse/?from=pingair-agent-governance&uc=UC48&vertical=banking"); // routed 2026-11-09
+    expect(handoffHref("pingone-signin", "UC-LOGIN", "banking", "/pingair-agent-governance/")).toBe("../pingone-signin-lab/?from=pingair-agent-governance&uc=UC-LOGIN&vertical=banking");
+    expect(handoffHref("nowhere-lab", "UC1", "banking", "/pingair-agent-governance/")).toBeNull(); // not on the list
+    expect(handoffHref("a2a-lab", "UC2", "banking", "/pingair-agent-governance/", "alex.morgan")).toBe("../a2a-lab/?from=pingair-agent-governance&uc=UC2&vertical=banking&user=alex.morgan");
+    expect(handoffHref("a2a-lab", "UC2", "banking", "/pingair-agent-governance/", "a b&c=d")).toBe("../a2a-lab/?from=pingair-agent-governance&uc=UC2&vertical=banking"); // a user that is not an id is left out
+    expect(handoffCarry("UC2", "banking", "a b")).toEqual([["from", "pingair-agent-governance"], ["uc", "UC2"], ["vertical", "banking"]]);
     expect(handoffCarry("UC2&x", "banking", "alex.morgan")).toBeNull();
     // doubled slashes: the prefix check folds them, and the link still resolves to the other app at the proxy root
-    for (const where of ["/aeroguard-agent-governance/", "/aeroguard-agent-governance/index.html", "/aeroguard-agent-governance//", "//aeroguard-agent-governance/", "/aeroguard-agent-governance//index.html"]) {
+    for (const where of ["/pingair-agent-governance/", "/pingair-agent-governance/index.html", "/pingair-agent-governance//", "//pingair-agent-governance/", "/pingair-agent-governance//index.html"]) {
       const href = handoffHref("a2a-lab", "UC2", "banking", where, "alex.morgan");
       expect(href, where).not.toBeNull();
       expect(new URL(href, `http://lab.example${where}`).pathname, where).toBe("/a2a-lab/");
     }
-    expect(handoffHref("__proto__", "UC2", "banking", "/aeroguard-agent-governance/")).toBeNull();
-    expect(handoffHref("a2a-lab", "UC2&evil=1", "banking", "/aeroguard-agent-governance/")).toBeNull();
-    expect(handoffHref("a2a-lab", "UC2", "//evil.example", "/aeroguard-agent-governance/")).toBeNull();
+    expect(handoffHref("__proto__", "UC2", "banking", "/pingair-agent-governance/")).toBeNull();
+    expect(handoffHref("a2a-lab", "UC2&evil=1", "banking", "/pingair-agent-governance/")).toBeNull();
+    expect(handoffHref("a2a-lab", "UC2", "//evil.example", "/pingair-agent-governance/")).toBeNull();
     for (const p of Object.values(PROXY_PATHS)) expect(p).toMatch(/^\/[a-z0-9-]+\/$/);
     const apps = new Set(Object.values(HANDOFF_DATA.routes).flatMap((r) => [r.app, r.also]).filter(Boolean));
     for (const id of Object.keys(PROXY_PATHS)) expect(apps.has(id), id).toBe(true);
@@ -430,12 +430,12 @@ describe("hand-off and go deeper", () => {
 
   test("a hand-off with a second app (UC39) offers both: two Open buttons under the proxy, two Shelf lines off it", () => {
     const uc = { id: "UC39", route: { route: "Hand off", app: "agent-kill-switch", also: "agent-registry-demo", basis: "owner decision 2026-11-09" } };
-    window.history.replaceState(null, "", "/aeroguard-agent-governance/");
+    window.history.replaceState(null, "", "/pingair-agent-governance/");
     render(<HandoffCard uc={uc} vertical="banking" userId="alex.morgan" />);
     expect(screen.getByTestId("turn-handoff-say").textContent).toBe("This is handled in agent-kill-switch or agent-registry-demo, its own app.");
-    expect(screen.getByTestId("handoff-open").getAttribute("data-href")).toBe("../agent-kill-switch/?from=aeroguard-agent-governance&uc=UC39&vertical=banking&user=alex.morgan");
+    expect(screen.getByTestId("handoff-open").getAttribute("data-href")).toBe("../agent-kill-switch/?from=pingair-agent-governance&uc=UC39&vertical=banking&user=alex.morgan");
     expect(screen.getByTestId("handoff-open-also").textContent).toBe("Or open agent-registry-demo");
-    expect(screen.getByTestId("handoff-open-also").getAttribute("data-href")).toBe("../agent-registry-demo/?from=aeroguard-agent-governance&uc=UC39&vertical=banking&user=alex.morgan");
+    expect(screen.getByTestId("handoff-open-also").getAttribute("data-href")).toBe("../agent-registry-demo/?from=pingair-agent-governance&uc=UC39&vertical=banking&user=alex.morgan");
     cleanup();
     window.history.replaceState(null, "", "/");
     render(<HandoffCard uc={uc} vertical="banking" userId="alex.morgan" />);
@@ -564,7 +564,7 @@ describe("the llama.cpp brain (Step 2)", () => {
 
 describe("Agent to agent page (owner, 2026-11-09: keep it)", () => {
   test("typing UC2's chip runs it here: the Agent to agent tab appears, #page-a2a shows UC2's delegation hops, and Go deeper points at a2a-lab", async () => {
-    window.history.replaceState(null, "", "/aeroguard-agent-governance/");
+    window.history.replaceState(null, "", "/pingair-agent-governance/");
     const kinds = ["sign-in", "actor-token", "consent", "a2a-exchange-1", "actor-token", "a2a-exchange-2", "a2a-agent-card", "a2a-protocol-message", "gateway-check", "authorize-decision", "tool-dispatched"];
     const json = (status, body) => Promise.resolve({ ok: status < 300, status, json: () => Promise.resolve(body) });
     await boot({ runAnswer: (id) => { const b = runBody(decodeURIComponent(id)); b.run.hops = kinds.map((kind, i) => ({ ...b.run.hops[0], n: i + 1, kind, label: kind, title: kind })); return json(200, b); } });
@@ -580,7 +580,7 @@ describe("Agent to agent page (owner, 2026-11-09: keep it)", () => {
     expect(within(turn).queryByTestId("go-deeper")).toBeNull();
     const ev = screen.getByTestId("evidence-column");
     expect(within(ev).getByTestId("go-deeper").textContent).toMatch(/Go deeper in a2a-lab/);
-    expect(within(ev).getByTestId("deeper-open").getAttribute("data-href")).toBe("../a2a-lab/?from=aeroguard-agent-governance&uc=UC2&vertical=airlines&user=alex.morgan");
+    expect(within(ev).getByTestId("deeper-open").getAttribute("data-href")).toBe("../a2a-lab/?from=pingair-agent-governance&uc=UC2&vertical=airlines&user=alex.morgan");
     expect(screen.getByTestId("nav-page-a2a").textContent).toBe("Agent to agent"); // the page's entry under More pages
     await u.selectOptions(screen.getByTestId("nav-more"), "page-a2a");
     expect(window.location.hash).toBe("#page-a2a");
@@ -898,7 +898,7 @@ describe("a chat turn is the message and one reply (owner, 2026-11-09)", () => {
   });
 
   test("a hand-off turn (UC2.6, UC2 runs here since #24) is one line plus the Open button and Preview here", async () => {
-    window.history.replaceState(null, "", "/aeroguard-agent-governance/");
+    window.history.replaceState(null, "", "/pingair-agent-governance/");
     await boot();
     const u = userEvent.setup();
     await u.type(screen.getByTestId("composer-input"), "simulate an agent identity mismatch{Enter}");

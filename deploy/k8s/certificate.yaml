@@ -2,10 +2,10 @@
 apiVersion: cert-manager.io/v1
 kind: Certificate
 metadata:
-  name: aeroguard-agent-governance-lab
-  labels: { app: aeroguard-agent-governance-lab }
+  name: pingair-agent-governance-lab
+  labels: { app: pingair-agent-governance-lab }
 spec:
-  secretName: aeroguard-agent-governance-lab-tls
+  secretName: pingair-agent-governance-lab-tls
   dnsNames:
     - __SE_HOST__
   issuerRef:

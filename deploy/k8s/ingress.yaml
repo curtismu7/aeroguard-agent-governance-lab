@@ -2,8 +2,8 @@
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
-  name: aeroguard-agent-governance-lab
-  labels: { app: aeroguard-agent-governance-lab }
+  name: pingair-agent-governance-lab
+  labels: { app: pingair-agent-governance-lab }
   annotations:
     nginx.ingress.kubernetes.io/ssl-redirect: "true"
     nginx.ingress.kubernetes.io/proxy-body-size: "16k"
@@ -14,9 +14,9 @@ spec:
   ingressClassName: __INGRESS_CLASS__
   tls:
     - hosts: [__SE_HOST__]
-      secretName: aeroguard-agent-governance-lab-tls
+      secretName: pingair-agent-governance-lab-tls
   rules:
     - host: __SE_HOST__
       http:
         paths:
-          - { path: /, pathType: Prefix, backend: { service: { name: aeroguard-agent-governance-lab, port: { name: http } } } }
+          - { path: /, pathType: Prefix, backend: { service: { name: pingair-agent-governance-lab, port: { name: http } } } }

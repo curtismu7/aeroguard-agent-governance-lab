@@ -1,7 +1,7 @@
 name: Image
 
 # The hosted build's image (rulebook section 6): the same Dockerfile as local Docker, built for linux/arm64 (the SE cluster's nodes are arm64) on a
-# GitHub-hosted arm64 runner. Pull requests build it without pushing; a push to main pushes ghcr.io/<owner>/aeroguard-agent-governance-lab:sha-<full commit>
+# GitHub-hosted arm64 runner. Pull requests build it without pushing; a push to main pushes ghcr.io/<owner>/pingair-agent-governance-lab:sha-<full commit>
 # with the workflow's own GITHUB_TOKEN (packages: write, no other secret). The tag is immutable; deploy/k8s/deploy.sh refuses mutable ones.
 on:
   workflow_dispatch:
@@ -30,7 +30,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Image name (lower case)
         id: name
-        run: echo "repo=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/aeroguard-agent-governance-lab" >> "$GITHUB_OUTPUT"
+        run: echo "repo=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/pingair-agent-governance-lab" >> "$GITHUB_OUTPUT"
       - uses: docker/build-push-action@v6
         with:
           context: .
@@ -45,12 +45,12 @@ jobs:
             org.opencontainers.image.revision=${{ github.sha }}
       - name: Smoke the built image in hosted mode before any push
         run: |
-          docker run -d --name cal -p 127.0.0.1:7814:7814 --read-only --tmpfs /tmp -e AAG_DEPLOY_MODE=hosted -e ALLOW_MOCK_SIGNIN=1 -e LAB_ALLOWED_HOSTS=aeroguard-agent-governance.lab.example cal-smoke
+          docker run -d --name cal -p 127.0.0.1:7814:7814 --read-only --tmpfs /tmp -e AAG_DEPLOY_MODE=hosted -e ALLOW_MOCK_SIGNIN=1 -e LAB_ALLOWED_HOSTS=pingair-agent-governance.lab.example cal-smoke
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:7814/api/health >/dev/null 2>&1 && break; sleep 1; done
           curl -fsS http://127.0.0.1:7814/api/health | grep -q '"schema":"demo-health/1"'
           curl -fsS http://127.0.0.1:7814/api/info | grep -q '"hosted":true'
           curl -fsS http://127.0.0.1:7814/ | grep -q 'data-state="hosted" data-testid="banner">Hosted copy\. The back-end platform, HIVE'
-          curl -fsS -H 'host: aeroguard-agent-governance.lab.example' -H 'x-forwarded-for: 203.0.113.7' -H 'content-type: application/json' -H 'x-workspace: w-smoke' \
+          curl -fsS -H 'host: pingair-agent-governance.lab.example' -H 'x-forwarded-for: 203.0.113.7' -H 'content-type: application/json' -H 'x-workspace: w-smoke' \
             --data '{"vertical":"banking"}' http://127.0.0.1:7814/api/run/UC1 | grep -q '"hops":\['
           test "$(curl -s -o /dev/null -w '%{http_code}' -H 'host: attacker.example' http://127.0.0.1:7814/api/health)" = 403
           docker logs cal

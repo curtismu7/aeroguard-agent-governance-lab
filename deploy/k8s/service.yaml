@@ -1,9 +1,9 @@
 apiVersion: v1
 kind: Service
 metadata:
-  name: aeroguard-agent-governance-lab
-  labels: { app: aeroguard-agent-governance-lab }
+  name: pingair-agent-governance-lab
+  labels: { app: pingair-agent-governance-lab }
 spec:
-  selector: { app: aeroguard-agent-governance-lab }
+  selector: { app: pingair-agent-governance-lab }
   ports:
     - { name: http, port: 80, targetPort: http }

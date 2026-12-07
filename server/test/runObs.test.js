@@ -9,7 +9,7 @@ import { createApp } from '../src/app.js';
 import { createWorkspaces } from '../src/workspaces.js';
 
 const WORDS = /refused|denied|rejected|forbidden|failed|invalid|expired|mismatch|token|audience|scope|served|unauthori[sz]ed|insufficient|not allowed/i;
-const LINE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z aeroguard-agent-governance-lab decision step=[A-Za-z0-9._:/@-]+ layer=[a-z]+ actor=[A-Za-z0-9._:/@-]+ result=(?:passed|stopped|unclear) run=[A-Za-z0-9._:/@-]+$/;
+const LINE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z pingair-agent-governance-lab decision step=[A-Za-z0-9._:/@-]+ layer=[a-z]+ actor=[A-Za-z0-9._:/@-]+ result=(?:passed|stopped|unclear) run=[A-Za-z0-9._:/@-]+$/;
 const PRODUCTS = [...new Set(layerMatchers.map((m) => m.product))];
 // No shared matcher reads a line, in any of the shapes a collector could hand it (the whole line: no field is cut out first).
 const noMatcherReads = (line) => {

@@ -1,16 +1,16 @@
 {
   "schema": "demo-content-pack/1",
-  "id": "aeroguard-agent-governance-lab",
+  "id": "pingair-agent-governance-lab",
   "title": "PingAir Agent Governance Demo Lab",
   "version": "0.1.0",
   "demo": {
-    "id": "aeroguard-agent-governance-lab",
+    "id": "pingair-agent-governance-lab",
     "name": "PingAir Agent Governance Demo Lab",
     "catalog": "D000",
     "baseUrl": "http://localhost:7814",
     "doctor": "/api/health",
     "tags": [
-      "aeroguard-agent-governance",
+      "pingair-agent-governance",
       "token-exchange",
       "act-claim",
       "authorize",
@@ -23,7 +23,7 @@
   },
   "glossary": [
     {
-      "id": "aeroguard-agent-governance",
+      "id": "pingair-agent-governance",
       "term": "Customer-facing agent",
       "definition": "An AI agent that acts for a customer: it asks for a list of trips, a flight booking, a flight status. The use case is from the AI-DEMO2 catalog; the amounts and events are lab-invented.",
       "aliases": [
@@ -134,7 +134,7 @@
         "href": "/#track-foundations"
       },
       "terms": [
-        "aeroguard-agent-governance"
+        "pingair-agent-governance"
       ],
       "story": "S01"
     },
@@ -148,7 +148,7 @@
         "href": "/#track-learn"
       },
       "terms": [
-        "aeroguard-agent-governance"
+        "pingair-agent-governance"
       ],
       "story": "S02"
     },
@@ -162,7 +162,7 @@
         "href": "/#track-controls"
       },
       "terms": [
-        "aeroguard-agent-governance"
+        "pingair-agent-governance"
       ],
       "story": "S03"
     },
@@ -176,7 +176,7 @@
         "href": "/#track-hitl"
       },
       "terms": [
-        "aeroguard-agent-governance"
+        "pingair-agent-governance"
       ],
       "story": "S04"
     },
@@ -190,7 +190,7 @@
         "href": "/#track-demo"
       },
       "terms": [
-        "aeroguard-agent-governance"
+        "pingair-agent-governance"
       ],
       "story": "S05"
     },
@@ -204,7 +204,7 @@
         "href": "/#track-attacks"
       },
       "terms": [
-        "aeroguard-agent-governance"
+        "pingair-agent-governance"
       ],
       "story": "S06"
     },
@@ -218,7 +218,7 @@
         "href": "/#track-tools"
       },
       "terms": [
-        "aeroguard-agent-governance"
+        "pingair-agent-governance"
       ],
       "story": "S07"
     },
@@ -232,7 +232,7 @@
         "href": "/#track-nhi"
       },
       "terms": [
-        "aeroguard-agent-governance"
+        "pingair-agent-governance"
       ],
       "story": "S08"
     },
@@ -302,7 +302,7 @@
         "href": "/#talk"
       },
       "terms": [
-        "aeroguard-agent-governance",
+        "pingair-agent-governance",
         "delegation",
         "authorize-decision"
       ]

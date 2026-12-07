@@ -1,7 +1,7 @@
 <!--
   THE OBSERVABILITY STORY (working title: "One run, six products, one pane")
 
-  The wording for the Observability Story in aeroguard-agent-governance-LAB — the hero lab for
+  The wording for the Observability Story in pingair-agent-governance-LAB — the hero lab for
   the cross-Ping observability demo. The lab serves this file at GET /api/story (the shared
   Story parser); the live Story and take.py both read it, and take.py fills in the live
   values (a verdict word, a tool count, a decision outcome) around whatever is written here;

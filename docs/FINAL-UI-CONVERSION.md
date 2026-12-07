@@ -1,5 +1,7 @@
 # Final UI conversion: aeroguard-agent-governance-LAB
 
+(Renamed pingair-agent-governance-LAB on 2026-12-07; this record keeps the name it was written under.)
+
 Date: 2026-12-05. Tier 2; owner visual acceptance received and normal merge of only PR #94 authorized after fresh final-head CI.
 
 ## Canonical and deviations

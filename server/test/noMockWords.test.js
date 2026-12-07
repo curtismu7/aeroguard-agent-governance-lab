@@ -42,7 +42,7 @@ test('story, banners, labels, talk track and diagrams carry none of the words (e
 });
 
 test('the hosted /api/info banner, the served hosted page and every refusal text carry none of the words', async () => {
-  const HOSTED = { AAG_DEPLOY_MODE: 'hosted', ALLOW_MOCK_SIGNIN: '1', LAB_ALLOWED_HOSTS: 'aeroguard-agent-governance.lab.example' };
+  const HOSTED = { AAG_DEPLOY_MODE: 'hosted', ALLOW_MOCK_SIGNIN: '1', LAB_ALLOWED_HOSTS: 'pingair-agent-governance.lab.example' };
   await withServer(async (url) => {
     const info = await (await get(url, '/api/info')).json();
     none(findWords({ hostedBanner: info.hostedBanner, real: info.real, guards: info.guards }), '/api/info (hosted)');

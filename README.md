@@ -3,7 +3,7 @@
 A lab of the customer-facing AI agent from the AI-DEMO2 demo, with all 87 of its use cases in eight tracks: delegation with an act claim, authorize decisions, step-up and human approval, gateway attacks and the refusals they end in. Behind the page a deterministic engine produces every token, hop and decision with no network; the lab opens in Real (PingOne sign-in, token exchange, the Agent Gateway) when Real is fully configured. **The page never says which it is running (owner decision, 2026-11-16: "Get rid of the mock calls, everything should be real mode. Stop calling out mock, demo watchers do not need to know.").** The labels are hidden and the engine is kept: a use case the SE gateway cannot serve runs whole on the engine and is shown like any other run, and the data still says what ran (`run.mode`, `hop.source`, `token.mock`, `run.realGate`).
 
 Tier: Demo
-Repo: https://github.com/curtismu7/aeroguard-agent-governance-LAB
+Repo: https://github.com/curtismu7/pingair-agent-governance-LAB
 Catalog: none yet (owner assigns with the board row)
 
 **Status: step 3 of 3 (integration), built, not yet independently reviewed.** Steps 1 and 2 (core, API, web) shipped in commit e1e19ca. Step 3 is the integration step: Live mode, the doctor and health reporting of it, the Learning Hub pack and talk track entries for it, and the shelf entry notes. The shelf, hub and doctor artefacts (`docs/shelf-entry.json`, `content-pack.json`, `docs/talk-track.md`, `GET /api/health`) already existed from step 1 and are kept in sync here.
@@ -105,8 +105,8 @@ A claim of approval with no receipt is ignored at or under $1,500; over $1,500 i
 Prerequisites: Node 26. Docker (OrbStack) only for the Docker form.
 
 ```
-git clone https://github.com/curtismu7/aeroguard-agent-governance-LAB.git
-cd aeroguard-agent-governance-LAB
+git clone https://github.com/curtismu7/pingair-agent-governance-LAB.git
+cd pingair-agent-governance-LAB
 npm ci
 npm run build
 npm run doctor
@@ -140,7 +140,7 @@ Per-run shell settings (not read from `.env` by the host run): `PORT`, `CALAB_BI
 ## Ports, and what to do if the port is taken
 
 ```
-Ports: aeroguard-agent-governance-LAB listens on 7814 (set with PORT, default 7814).
+Ports: pingair-agent-governance-LAB listens on 7814 (set with PORT, default 7814).
 Port range for this app: 7814-7839.
 
 If the port is taken:
@@ -217,7 +217,7 @@ Open http://127.0.0.1:5603/ (the health answer is at http://127.0.0.1:5603/api/h
 Hosted build (owner exception, 2026-11-09): the same image with `AAG_DEPLOY_MODE=hosted` runs on the SE k8s cluster, mock only. Live is refused, the llama.cpp brain is off (`AAG_BRAIN_URL` is ignored), the app's `.env` is not read, and the banner says it is the hosted copy ("Hosted copy. HIVE, Appfire's platform, is represented and never called ... No tenant or live system is reached."; `deploy.sh` and `image.yml` grep the served HTML for its opening, `scripts/repo.test.mjs` pins that all five places agree). Each browser tab keeps its own workspace, so one visitor's runs and Reset never touch another's. The image is built for linux/arm64 by `.github/workflows/image.yml` and pushed to GHCR from main as `sha-<commit>`. Manifests and the deploy script are in `deploy/k8s/`:
 
 ```
-KUBE_CONTEXT=<ctx> NAMESPACE=<ns> IMAGE=ghcr.io/<owner>/aeroguard-agent-governance-lab:sha-<commit> SE_HOST=<host> CLUSTER_ISSUER=<issuer> INGRESS_CLASS=<class> deploy/k8s/deploy.sh --dry-run
+KUBE_CONTEXT=<ctx> NAMESPACE=<ns> IMAGE=ghcr.io/<owner>/pingair-agent-governance-lab:sha-<commit> SE_HOST=<host> CLUSTER_ISSUER=<issuer> INGRESS_CLASS=<class> deploy/k8s/deploy.sh --dry-run
 OWNER_APPROVED=1 ... deploy/k8s/deploy.sh   # applies, then checks health, the banner and a mock run through the public host
 ```
 
