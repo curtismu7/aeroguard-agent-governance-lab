@@ -9,7 +9,7 @@ import { HandoffCard } from "./HandoffCard";
 // One exchange: what the visitor typed (or picked), then ONE reply: the agent's answer, or the refusal or hold as the system that answered gave it,
 // labelled with who answered. How the use case was chosen, the hops, the tokens, go deeper and the use case panel are in the evidence column, not
 // here (owner, 2026-11-09).
-export default function Turn({ turn, onHop, onPreview, userId, running }) {
+export default function Turn({ turn, onHop, onPreview, userId, running, stepsNode = null }) {
   const res = turn.result;
   const run = res?.ok ? res.body.run : null;
   const uc = turn.uc;
@@ -31,6 +31,7 @@ export default function Turn({ turn, onHop, onPreview, userId, running }) {
         <span className="avatar avatar--agent" aria-hidden="true">AI</span>
         <div className="turn__body" data-testid="turn-reply">
           {who && (run || handoff || guide) && <p className="turn__who kicker" data-testid="turn-who">{who}</p>}
+          {stepsNode}
           {turn.status === "nomatch" && turn.brainNote && <p className="muted" data-testid="turn-brain-note">{visible(turn.brainNote)}</p>}
           {turn.status === "nomatch" && (
             <p data-testid="turn-nomatch">I have no answer for that. Try one of the prompts under What to type, or pick a use case on the left. (The brain matches your words to a use case; it never makes an answer up.)</p>

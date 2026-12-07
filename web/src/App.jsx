@@ -9,6 +9,9 @@ import RunHistory from "./components/RunHistory";
 import TalkTrack from "./components/TalkTrack";
 import { casesFor } from "./demoCases";
 import AgentRunLayout from "./agent-run/AgentRunLayout.jsx";
+import { ConsumerBar, ConsumerStarter } from "./clean/Consumer.jsx"; // MOCK (mock/clean-first): one consumer-style agent in both views
+import TurnSteps from "./agent-run/TurnSteps.jsx";
+import { HiddenSteps } from "./agent-run/AgentColumn.jsx";
 import SharedAgentColumn from "./agent-run/AgentColumn.jsx";
 import useRevealedHops from "./agent-run/useRevealedHops.js";
 import { nowOf } from "./agent-run/nowLine.js";
@@ -162,6 +165,8 @@ export default function App() {
   const [qcOpen, setQcOpen] = useState(false);
   const [evView, setEvView] = useState("sequence"); // the evidence view on show: Sequence first (criterion 26), not remembered
   const [turns, setTurns] = useState(resumed?.turns || []);
+  // MOCK (mock/clean-first): the page opens on the clean chat; "Show details" shows today's agent UI on the same state. ?details=1 opens on the details.
+  const [clean, setClean] = useState(() => { try { return !new URLSearchParams(window.location.search).has("details"); } catch { return true; } });
   const [selHop, setSelHop] = useState(null);
   const [several, setSeveral] = useState(false);
   const [sessions, setSessions] = useState([]);
@@ -573,6 +578,45 @@ export default function App() {
   const verticalSelect = <VerticalSelect vertical={vertical} verticals={verticals} onChange={setVertical} />;
   const lastTurn = shownTurns[shownTurns.length - 1];
   const showHandoff = Boolean(uc && isHandoff(uc) && !evRun);
+  const consumerPrompts = promptsShown.filter((p) => !isHandoff(allUc.find((x) => x.id === p.uc) || {}));
+  const agentEl = (<SharedAgentColumn
+                  agent={{ initials: "AI", name: cast.castAgent || "agent", actingFor: `${userId || "the customer"} · ${cast.castBrand || verticalLabel}` }}
+                  now={nowOf(live)}
+                  status={busy ? "running" : phonePending ? "held" : statusOf(lastTurn)}
+                  starter={<ConsumerStarter user={userId} prompts={consumerPrompts} busy={busy} onPick={(text) => say(text, "starter")} />}
+                  turns={shownTurns.map((t) => ({ ...t, working: t.status === "running" }))}
+                  renderTurn={(t, { showSteps } = {}) => {
+                    const chip = t.result?.ok ? narrowedChip(t.result.body.run) : null; // fare: a narrowed booking is never silent
+                    const steps = t.status === "running" ? live.shown : t.result?.ok ? (t.result.body.run.hops || []).filter((h) => h.verdict !== "skip") : [];
+                    return (
+                      <React.Fragment key={t.id}>
+                        <Turn turn={t} onHop={onHop} onPreview={preview} userId={userId} running={busy} stepsNode={steps.length > 0 ? (showSteps ? <TurnSteps steps={steps} /> : <HiddenSteps steps={steps} />) : null} />
+                        {chip ? <li className="narrowed" data-testid="turn-narrowed"><Tag state="info">{chip}</Tag></li> : null}
+                      </React.Fragment>
+                    );
+                  }}
+                  scrollKey={shownTurns.map((t) => `${t.id}${t.status || ""}${t.result ? (t.result.ok ? "ok" : "err") : ""}`).join("|")}
+                  picker={stub || !wtGroupsAll.length ? null : {
+                    heading: wtStep ? `What to type · Step ${DEMO_GUIDE.findIndex((g) => g.id === wtStep.id) + 1} · ${wtStep.short} · ${verticalHeading(vertical, verticalLabel)}` : `What to type · ${verticalHeading(vertical, verticalLabel)}`,
+                    label: wtStep ? `Prompts for step ${DEMO_GUIDE.findIndex((g) => g.id === wtStep.id) + 1} (${wtMine.length})` : `Pick a prompt (${wtPickerList.length})`,
+                    groups: wtGroupsAll,
+                  }}
+                  foot={stub ? <p className="muted" data-testid="wtt-stub">{verticalHeading(vertical, verticalLabel)}: no demo pack yet. {pickFullPack(verticals)} to chat.</p> : null}
+                  composer={{ kind: "chat", onSubmit: (text) => say(text, "typed"), running: busy, maxLength: 400, placeholder: stub ? "No demo pack for this vertical yet" : `Type what a ${cast.castPerson || "customer"} would say` }} />);
+  const layoutProps = { labId: LAB_ID, onStartOver: startOver, denyHeld, heldAt: "the approval phone", onAnswer: () => document.querySelector('[data-testid="mp-allow"], [data-testid="mp-deny"]')?.focus() };
+  if (clean) {
+    // The same conversation, runs and approval phone as the details view, and the SAME agent element: only the page around it differs.
+    return (
+      <div className="app ca-page">
+        <ConsumerBar brand={cast.castBrand} modeLabel={mode ? (mode === "live" ? "Real" : "Mock") : null} theme={theme} onTheme={setTheme} onDetails={() => setClean(false)} />
+        <div className="ca" data-view="clean">
+          <AgentRunLayout {...layoutProps} agent={agentEl} evidence={null} />
+        </div>
+        <SignInDialog isOpen={signOpen} username={signin?.username} onClose={() => { setSignOpen(false); pendingRun.current = null; }} onSignedIn={afterSignIn} />
+        {phoneApproval && <MockPhone approval={phoneApproval} onDecided={onPhoneDecided} onClose={() => {}} approvedSentence={phoneApproval.kind !== "real" && last?.run?.fareRule ? FARE_PHONE_APPROVED : undefined} />}
+      </div>
+    );
+  }
   return (
     <div className="app" data-presenter={presenter ? "true" : undefined} data-text={cfg.text}>
       <button type="button" className="skip" onClick={() => document.getElementById("main")?.focus()} data-testid="skip">Skip to the main content</button>
@@ -597,7 +641,7 @@ export default function App() {
             signedIn={{ subject: signedIn ? (signin?.user?.name || "demo user") : null, onSignIn: () => setSignOpen(true), onSignOut: signOut }}
             extra={<VerifyMark id="pingair-agent-governance-lab" headers={() => ({ "x-workspace": workspaceId() })} />}
           >
-            {!presenter && <><AgentNav current={current} extraKey={extraKey} extraNav={extraNav} onSelect={select} /><span className="shell-lab-tools"><StoryToggle key={`sheet-${toggleKey}`} prefix={STORY_PREFIX} onChange={setStoryOn} /><button type="button" className="tbtn tbtn--icon" title="Quick Config" aria-label="Quick Config" aria-expanded={qcOpen} onClick={() => { setQcOpen((v) => !v); if (page || current !== "agent") select("agent"); }} data-testid="qc-open"><svg className="ic" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" width="1.25em" height="1.25em"><path d="M4 7h16M4 17h16M8 4v6m8 4v6" /></svg></button></span></>}
+            {!presenter && <><AgentNav current={current} extraKey={extraKey} extraNav={extraNav} onSelect={select} /><span className="shell-lab-tools"><button type="button" className="tbtn" onClick={() => setClean(true)} data-testid="clean-view" title="Back to the clean chat (same conversation)">Clean view</button><StoryToggle key={`sheet-${toggleKey}`} prefix={STORY_PREFIX} onChange={setStoryOn} /><button type="button" className="tbtn tbtn--icon" title="Quick Config" aria-label="Quick Config" aria-expanded={qcOpen} onClick={() => { setQcOpen((v) => !v); if (page || current !== "agent") select("agent"); }} data-testid="qc-open"><svg className="ic" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" width="1.25em" height="1.25em"><path d="M4 7h16M4 17h16M8 4v6m8 4v6" /></svg></button></span></>}
           </TopMenu>
           {storyOn ? (
             <StoryBoundary onExit={leaveStory}>
@@ -650,35 +694,10 @@ export default function App() {
                 </SetupSidebar>
                 </Rail>
               )}
+              <div className="ca" data-view="details" style={{ display: "contents" }}>
               <AgentRunLayout
-                labId={LAB_ID}
-                onStartOver={startOver}
-                denyHeld={denyHeld}
-                heldAt="the approval phone"
-                onAnswer={() => document.querySelector('[data-testid="mp-allow"], [data-testid="mp-deny"]')?.focus()}
-                agent={<SharedAgentColumn
-                  agent={{ initials: "AI", name: cast.castAgent || "agent", actingFor: `${userId || "the customer"} · ${cast.castBrand || verticalLabel}` }}
-                  now={nowOf(live)}
-                  status={busy ? "running" : phonePending ? "held" : statusOf(lastTurn)}
-                  starter={<Starters agent={cast.castAgent} brand={cast.castBrand} prompts={promptsShown} typeAndSend={(text, how) => say(text, how === "llm" ? "llm" : "starter")} stub={!promptsShown.length} step={wtStep} person={cast.castPerson} fare={Boolean(cast.castFareRule)} />}
-                  turns={shownTurns.map((t) => ({ ...t, working: t.status === "running" }))}
-                  renderTurn={(t) => {
-                    const chip = t.result?.ok ? narrowedChip(t.result.body.run) : null; // fare: a narrowed booking is never silent
-                    return (
-                      <React.Fragment key={t.id}>
-                        <Turn turn={t} onHop={onHop} onPreview={preview} userId={userId} running={busy} />
-                        {chip ? <li className="narrowed" data-testid="turn-narrowed"><Tag state="info">{chip}</Tag></li> : null}
-                      </React.Fragment>
-                    );
-                  }}
-                  scrollKey={shownTurns.map((t) => `${t.id}${t.status || ""}${t.result ? (t.result.ok ? "ok" : "err") : ""}`).join("|")}
-                  picker={stub || !wtGroupsAll.length ? null : {
-                    heading: wtStep ? `What to type · Step ${DEMO_GUIDE.findIndex((g) => g.id === wtStep.id) + 1} · ${wtStep.short} · ${verticalHeading(vertical, verticalLabel)}` : `What to type · ${verticalHeading(vertical, verticalLabel)}`,
-                    label: wtStep ? `Prompts for step ${DEMO_GUIDE.findIndex((g) => g.id === wtStep.id) + 1} (${wtMine.length})` : `Pick a prompt (${wtPickerList.length})`,
-                    groups: wtGroupsAll,
-                  }}
-                  foot={stub ? <p className="muted" data-testid="wtt-stub">{verticalHeading(vertical, verticalLabel)}: no demo pack yet. {pickFullPack(verticals)} to chat.</p> : null}
-                  composer={{ kind: "chat", onSubmit: (text) => say(text, "typed"), running: busy, maxLength: 400, placeholder: stub ? "No demo pack for this vertical yet" : `Type what a ${cast.castPerson || "customer"} would say` }} />}
+                {...layoutProps}
+                agent={agentEl}
                 evidence={qcOpen ? (
                   <QuickConfig id="quick-config" config={cfg}
                     brainInfo={brainInfo} onBrain={(b) => setCfg((c) => ({ ...c, brain: b }))} onRouting={(r) => setCfg((c) => ({ ...c, routing: r }))}
@@ -721,6 +740,7 @@ export default function App() {
                     {uc && <RunObs head={result ? headOf(result.body) : null} loading={busy} />}
                   </EvidenceColumn>
                 )} />
+              </div>
             </div>
           )}
           {current === "runs" && <RunHistory refresh={runCount} />}
