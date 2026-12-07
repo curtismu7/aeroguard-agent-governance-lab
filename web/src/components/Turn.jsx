@@ -1,5 +1,4 @@
 import { replyOf } from "../chat";
-import PingSpinner from "./PingSpinner";
 import { isHandoff, routeOf } from "../handoff";
 import { outcomeState } from "../lib";
 import { visible } from "../safeText";
@@ -9,7 +8,8 @@ import { HandoffCard } from "./HandoffCard";
 // One exchange: what the visitor typed (or picked), then ONE reply: the agent's answer, or the refusal or hold as the system that answered gave it,
 // labelled with who answered. How the use case was chosen, the hops, the tokens, go deeper and the use case panel are in the evidence column, not
 // here (owner, 2026-11-09).
-export default function Turn({ turn, onHop, onPreview, userId, running, stepsNode = null }) {
+// MOCK (mock/clean-first): `thinking` keeps the answer back while the run is still being revealed; the Ping mark (the avatar) dances meanwhile.
+export default function Turn({ turn, onHop, onPreview, userId, running, stepsNode = null, thinking = false }) {
   const res = turn.result;
   const run = res?.ok ? res.body.run : null;
   const uc = turn.uc;
@@ -28,7 +28,7 @@ export default function Turn({ turn, onHop, onPreview, userId, running, stepsNod
         <p className="turn__said" data-testid="turn-said">{visible(turn.said)}</p>
       </div>
       <div className="turn__agent">
-        <span className="avatar avatar--agent" aria-hidden="true">AI</span>
+        <span className={`avatar avatar--agent${thinking || turn.status === "running" ? " is-working" : ""}`} aria-hidden="true"><img className="avatar__mark" src="branding/ping-logo.png" alt="" /></span>
         <div className="turn__body" data-testid="turn-reply">
           {who && (run || handoff || guide) && <p className="turn__who kicker" data-testid="turn-who">{who}</p>}
           {stepsNode}
@@ -37,29 +37,32 @@ export default function Turn({ turn, onHop, onPreview, userId, running, stepsNod
             <p data-testid="turn-nomatch">I have no answer for that. Try one of the prompts under What to type, or pick a use case on the left. (The brain matches your words to a use case; it never makes an answer up.)</p>
           )}
           {handoff && <HandoffCard uc={uc} vertical={turn.vertical} userId={userId} canPreview={!uc.guided} onPreview={() => onPreview?.(turn)} previewing={running} />}
+          {restoredRun && turn.reply && (
+            <div className="turn__answer" data-testid="turn-answer"><p data-testid="turn-answer-text">{visible(turn.reply)}</p></div>
+          )}
           {restoredRun && (
-            <p className="muted" data-testid="turn-restored">
+            <p className="muted turn__restored-note" data-testid="turn-restored">
               {turn.refused ? "The server refused this run before you left." : <>From before you left{turn.outcome ? <>: <Tag state={outcomeState(turn.outcome)}>{turn.outcome}</Tag></> : ""}.</>}
               {" "}The evidence is not kept: run it again to see it.
             </p>
           )}
-          {turn.status === "running" && <p data-testid="turn-running"><PingSpinner size={36} label="Working on it" /></p>}
+          {(turn.status === "running" || thinking) && <p className="turn__thinking" role="status" data-testid="turn-running">Working on it…</p>}
           {res && !res.ok && <p className="turn__refused" data-testid="turn-refused">The server refused this run{res.status ? ` (HTTP ${res.status})` : " (no answer)"}: {visible(res.body?.detail || res.body?.message || "no reason given")}</p>}
           {run && guide && <p data-testid="turn-guide-say">This one is a guide: the learning pages and scripts cover it, and there is no lab for it yet.</p>}
-          {reply?.approval && (
+          {!thinking && reply?.approval && (
             <div className="approval card card--warn" data-testid="turn-approval">
               <p className="approval__head"><Tag state="warn">{run.outcome}</Tag> <b>{reply.approval.head}</b></p>
               {reply.approval.say && <p data-testid="turn-approval-say">{visible(reply.approval.say)}</p>}
               <p>{reply.approval.body}</p>
             </div>
           )}
-          {reply && !reply.approval && (
+          {!thinking && reply && !reply.approval && (
             <div className="turn__answer" data-testid="turn-answer">
               <p data-testid="turn-answer-text">{visible(reply.text)}</p>
               <span><Tag state={outcomeState(run.outcome)} testId="turn-outcome">{run.outcome}</Tag></span>
             </div>
           )}
-          {run && <button type="button" className="turn__ev" onClick={() => onHop?.(turn, null)} data-testid="turn-evidence">See evidence →</button>}
+          {run && !thinking && <button type="button" className="turn__ev" onClick={() => onHop?.(turn, null)} data-testid="turn-evidence">See evidence →</button>}
         </div>
       </div>
     </li>

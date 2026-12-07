@@ -8,6 +8,7 @@
 // Every read is checked field by field (anything unknown is dropped) and every access is guarded: storage can be missing or throw.
 
 import { PROXY_PATHS } from "./handoff";
+import { replyOf } from "./chat";
 
 const keyFor = (ws) => `cal.resume.${ws}`;
 const ID = /^[A-Za-z0-9.-]{1,40}$/;
@@ -33,6 +34,10 @@ export function slimTurn(t) {
   if (t.preview === true) out.preview = true;
   const outcome = t.result?.ok ? t.result.body?.run?.outcome : t.outcome;
   if (typeof outcome === "string" && OUTCOME.test(outcome)) out.outcome = outcome;
+  // MOCK (mock/clean-first): the reply text the page already showed, so a reload shows the answer (never the run, never a token).
+  let reply = t.reply;
+  try { if (t.result?.ok) reply = replyOf(t.result.body.run)?.text; } catch { /* no reply text */ }
+  if (typeof reply === "string" && reply) out.reply = str(reply, 1200);
   if (t.result && !t.result.ok) out.refused = true;
   else if (t.refused === true) out.refused = true;
   return out;

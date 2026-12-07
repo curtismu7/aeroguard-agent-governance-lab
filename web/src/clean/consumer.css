@@ -18,7 +18,7 @@
 /* ---------- the column, in both views ---------- */
 .ca .agentcol { border-radius: 20px; }
 .ca .agentcol__head { border: 0; background: transparent; padding: 10px 16px 4px; }
-.ca .agentcol__head .avatar--agent { background: var(--accent); color: var(--on-accent); border-radius: 50%; }
+.ca .agentcol__head .avatar--agent { background: transparent; padding: 0; border-radius: 7px; overflow: hidden; }
 .ca .agentcol__who { font-size: 13px; color: var(--muted); }
 .ca .agentcol__who b { color: var(--text); }
 .ca .agentcol__controls { border: 0; padding: 2px 16px 8px; }
@@ -31,8 +31,7 @@
 .ca .turn__you .avatar { display: none; }
 .ca .turn__said { margin: 0; max-width: 78%; background: var(--surface-2); color: var(--text); padding: 10px 16px; border-radius: 20px 20px 6px 20px; font-weight: 500; line-height: 1.5; }
 .ca .turn__agent { margin-top: 14px; }
-.ca .turn__agent > .avatar { background: var(--accent); color: var(--on-accent); border-radius: 50%; font-size: 0; }
-.ca .turn__agent > .avatar::after { content: ""; width: 10px; height: 10px; background: currentColor; clip-path: polygon(0 60%, 100% 0, 70% 100%, 55% 70%); }
+.ca .turn__agent > .avatar { background: transparent; padding: 0; border-radius: 8px; width: 32px; height: 32px; overflow: visible; }
 .ca .turn__who { display: none; }
 .ca .turn__answer { border: 0; background: transparent; padding: 0; display: grid; gap: 8px; }
 .ca .turn__answer p { margin: 0; font-size: 15px; line-height: 1.6; color: var(--text); }
@@ -137,3 +136,13 @@
 
 /* details view: the way back to the consumer assistant stands out in the lab header */
 .shell-bar .tbtn.ca-back, .shell-bar .tbtn.ca-back:hover { background: var(--accent); color: var(--on-accent); border-color: var(--accent); font-weight: 700; }
+
+/* the red Ping mark is the assistant: it dances while the agent works (the kit's ping-spinner motion, still under reduced motion) */
+.avatar__mark { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; transform-origin: center; }
+.avatar.is-working .avatar__mark { animation: ping-identity-dance-inside 1.8s cubic-bezier(.45, .05, .35, 1) infinite; filter: drop-shadow(0 6px 10px color-mix(in srgb, var(--accent) 35%, transparent)); }
+@media (prefers-reduced-motion: reduce) { .avatar.is-working .avatar__mark { animation: none; } }
+.turn__thinking { margin: 6px 0 0; color: var(--muted); font-size: 14px; }
+/* consumer views, steps off: no Now / Done line, no narrowed tag (the reply says it), no "from before" note */
+.ca[data-view="clean"] .agentcol--result-only .agentcol__now, .ca[data-view="panel"] .agentcol--result-only .agentcol__now,
+.ca[data-view="clean"] .narrowed, .ca[data-view="panel"] .narrowed,
+.ca[data-view="clean"] .turn__restored-note, .ca[data-view="panel"] .turn__restored-note { display: none; }

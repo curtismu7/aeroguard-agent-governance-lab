@@ -13,7 +13,6 @@ import { ConsumerBar, ConsumerStarter } from "./clean/Consumer.jsx"; // MOCK (mo
 import Site from "./clean/Site.jsx";
 import { readJSON, stepsKey, writeJSON } from "./agent-run/agentPlacement";
 import TurnSteps from "./agent-run/TurnSteps.jsx";
-import { HiddenSteps } from "./agent-run/AgentColumn.jsx";
 import SharedAgentColumn from "./agent-run/AgentColumn.jsx";
 import useRevealedHops from "./agent-run/useRevealedHops.js";
 import { nowOf } from "./agent-run/nowLine.js";
@@ -136,7 +135,8 @@ export default function App() {
   // Resume (sessionStorage per workspace, ids and shown text only; see resume.js), read once before the first render, and ONLY when the page
   // loads with a valid ?returned=<known app>&uc=<id> (Back from a hand-off). A plain load or reload starts fresh, as before.
   const [back] = useState(() => takeReturn());
-  const [resumed] = useState(() => (back ? loadResume(workspaceId()) : null));
+  // MOCK (mock/clean-first): a plain reload resumes the chat too (owner 2026-12-07); in Mock the last run is rebuilt for the evidence (below).
+  const [resumed] = useState(() => loadResume(workspaceId()));
   const [info, setInfo] = useState(null);
   const [story, setStory] = useState(null);
   const [mode, setMode] = useState(null);
@@ -381,8 +381,9 @@ export default function App() {
     if (!u || running) return;
     const mine = ++runSeq.current;
     const key = resultKey(u.id, vertical, who, mode);
-    const tid = turn ? ++turnSeq.current : null;
-    if (turn) setTurns((ts) => [...ts, { id: tid, uc: u, vertical, status: "running", ...turn }]);
+    const tid = turn?.reuseId ?? (turn ? ++turnSeq.current : null); // MOCK: reuseId rebuilds a restored turn's run in place
+    if (turn && !turn.reuseId) setTurns((ts) => [...ts, { id: tid, uc: u, vertical, status: "running", ...turn }]);
+    if (turn?.reuseId) patchTurn(tid, { status: "running", restored: false });
     setRunning(true);
     window.dispatchEvent(new CustomEvent("paad:run-start")); // Story's host watches these two events (shared story contract)
 
@@ -410,7 +411,7 @@ export default function App() {
     if (res.status === 403 && res.body?.error === "mock_in_real_refused") setModeMsg(res.body.detail);
     setResults((r) => ({ ...r, [key]: res }));
     setRunCount((n) => n + 1);
-    if (tid) patchTurn(tid, { status: "done", result: res });
+    if (tid) patchTurn(tid, { status: "done", result: res, restored: false });
     if (res.ok) {
       const run = res.body.run;
       setLast({ run, ucId: u.id });
@@ -432,6 +433,20 @@ export default function App() {
     }
   };
   const run = () => startRun(uc, { said: `Run “${uc?.title}” (picked from the list)`, how: "picked" });
+
+  // MOCK (mock/clean-first): after a reload, Mock only, the last restored turn runs again in place so Show details has its evidence. The run is never
+  // stored (resume.js); a Mock run is the lab's own deterministic engine. Real never re-runs (it would act again), and a hold is not re-opened.
+  const rebuilt = useRef(false);
+  useEffect(() => {
+    if (rebuilt.current || !mode || !catalog || running) return;
+    rebuilt.current = true;
+    if (mode === "live") return;
+    const t = turns[turns.length - 1];
+    if (!t?.restored || t.status !== "done" || t.refused || !t.ucId || t.vertical !== vertical) return;
+    if (["HITL_REQUIRED", "STEP_UP", "REAL_HOLD"].includes(t.outcome)) return;
+    const u = allUc.find((x) => x.id === t.ucId);
+    if (u && !isHandoff(u)) startRun(u, { reuseId: t.id, said: t.said, how: t.how, source: t.source });
+  }, [mode, catalog, running]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The mock phone decided. On a REAL approval, retry the held use case with the approved session id — the server
   // swaps in the gateway challenge and the verified receipt discharges the consent obligation.
@@ -587,17 +602,19 @@ export default function App() {
   const showHandoff = Boolean(uc && isHandoff(uc) && !evRun);
   const consumerPrompts = promptsShown.filter((p) => !isHandoff(allUc.find((x) => x.id === p.uc) || {}));
   const agentEl = (<SharedAgentColumn
-                  agent={{ initials: "AI", name: cast.castAgent || "agent", actingFor: `${userId || "the customer"} · ${cast.castBrand || verticalLabel}` }}
+                  agent={{ initials: <img className="avatar__mark" src="branding/ping-logo.png" alt="" />, name: cast.castAgent || "agent", actingFor: `${userId || "the customer"} · ${cast.castBrand || verticalLabel}` }}
                   now={nowOf(live)}
                   status={busy ? "running" : phonePending ? "held" : statusOf(lastTurn)}
                   starter={<ConsumerStarter user={userId} prompts={consumerPrompts} busy={busy} onPick={(text) => say(text, "starter")} />}
                   turns={shownTurns.map((t) => ({ ...t, working: t.status === "running" }))}
                   renderTurn={(t, { showSteps } = {}) => {
-                    const chip = t.result?.ok ? narrowedChip(t.result.body.run) : null; // fare: a narrowed booking is never silent
+                    // MOCK: with the steps off the turn acts like a consumer assistant: the Ping mark dances until the run is revealed, then the answer.
+                    const thinking = !showSteps && t.id === shownTurns[shownTurns.length - 1]?.id && Boolean(t.result?.ok) && live.playing;
+                    const chip = t.result?.ok && !thinking ? narrowedChip(t.result.body.run) : null; // fare: a narrowed booking is never silent
                     const steps = t.status === "running" ? live.shown : t.result?.ok ? (t.result.body.run.hops || []).filter((h) => h.verdict !== "skip") : [];
                     return (
                       <React.Fragment key={t.id}>
-                        <Turn turn={t} onHop={onHop} onPreview={preview} userId={userId} running={busy} stepsNode={steps.length > 0 ? (showSteps ? <TurnSteps steps={steps} /> : <HiddenSteps steps={steps} />) : null} />
+                        <Turn turn={t} onHop={onHop} onPreview={preview} userId={userId} running={busy} stepsNode={showSteps && steps.length > 0 ? <TurnSteps steps={steps} /> : null} thinking={thinking} />
                         {chip ? <li className="narrowed" data-testid="turn-narrowed"><Tag state="info">{chip}</Tag></li> : null}
                       </React.Fragment>
                     );
