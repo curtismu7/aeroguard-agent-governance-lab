@@ -135,6 +135,8 @@ const nav = async (page, id) => {
       if (sheetCopy) { if (selected) return selected.checkVisibility() && selected.getAttribute('aria-current') === 'page'; document.querySelector('[data-testid="menu-button"]')?.click(); return false; }
       return selected?.getAttribute('aria-current') === 'page' && selected.checkVisibility() && location.hash === `#${wanted}`;
     }, { wanted: id, sheetCopy: inSheet }, { timeout: 5000 });
+    // The assertion above reopens a removed sheet; leave the destination uncovered afterwards.
+    if (inSheet && await sheet.isVisible().catch(() => false)) await page.getByTestId('menu-button').click();
   } catch (error) {
     console.log(`INFO  navigation could not select ${id}:`, JSON.stringify(await page.evaluate((wanted) => {
       const box = (el) => { if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height, scroll: el.scrollLeft, scrollWidth: el.scrollWidth, hit: document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.outerHTML.slice(0, 220) }; };
