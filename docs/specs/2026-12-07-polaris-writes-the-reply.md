@@ -1,6 +1,6 @@
 # Polaris writes the agent's reply in Real spec
 
-**Status:** draft (owner answers Q1 to Q4 below before any build)   **Owner:** curtismu7   **Tier:** 2 (colleagues demo this lab in Real; it carries an agent key)
+**Status:** agreed 2026-12-07 (owner answered Q1 to Q4; build waits for the owner's go)   **Owner:** curtismu7   **Tier:** 2 (colleagues demo this lab in Real; it carries an agent key)
 
 ## Goal
 
@@ -11,7 +11,7 @@ Today `server/src/real.js` writes every Real reply from a template (`replies.js`
 ## Design
 
 1. **One shared writer, no lab copy (one change, one file).** Add `writeReply({ said, facts, draft, cfg, fetchImpl, timeoutMs })` to `shared/chat-agent/chatAgent.js` in its own meta PR, next to the existing Polaris leg (#1060). It reuses `agentConfig` (provider choice, `origin`, the model default `anthropic.Polaris.Model.Smart.Medium`) and the same `POST <base>/chat/completions` call, with **no tools**. The lab vendors `shared/chat-agent` byte for byte and pins it.
-2. **When it runs.** Only in Real, only when `agentConfig` reports Polaris configured, and only for a turn whose tool ran and answered: `REAL_PERMIT`, `REAL_CONSTRAINED` and (per Q1) `REAL_TOOL_ERROR`. A refusal, hold or token failure (PingOne, Gateway, Authorize or Tool server) keeps the answering system's own words, because who refused is the lesson.
+2. **When it runs.** Only in Real, only when `agentConfig` reports Polaris configured, and only for a turn whose tool ran and answered: `REAL_PERMIT`, `REAL_CONSTRAINED` and (Q1) `REAL_TOOL_ERROR`. A refusal, hold or token failure (PingOne, Gateway, Authorize or Tool server) keeps the answering system's own words, because who refused is the lesson.
 3. **What is sent (allow-list, never a token).**
    - What the visitor typed, capped at 400 characters.
    - The tool name, and the outcome word.
@@ -53,12 +53,12 @@ Today `server/src/real.js` writes every Real reply from a template (`replies.js`
 - A double submit or Start over during the call: the writer's answer for a run that is no longer current is dropped (same rule as the run itself).
 - An empty or whitespace reply: template.
 
-## Owner questions (answer before the build; recommendation first)
+## Owner decisions (2026-12-07, binding)
 
-- **Q1.** Does Polaris also write `REAL_TOOL_ERROR` replies ("the tool answered with an error")? Recommended: yes, with the error text as the only fact. Refusals and holds stay in the system's words either way.
-- **Q2.** On a guard failure, use the template quietly with the reason in the evidence (recommended), or show the visitor an error?
-- **Q3.** Video takes and golden tests in Real: run them with `AAG_REPLY_WRITER=template`, so the wording is stable (recommended)? The model's wording varies from run to run.
-- **Q4.** Does the consumer view show who wrote the reply, for example a small "written by Polaris" line under the answer? Recommended: no, details page only (criterion 29 keeps the consumer turn clean).
+- **Q1. Tool errors: yes.** Polaris also writes `REAL_TOOL_ERROR` replies, with the error text as the only fact. Refusals and holds stay in the system's words.
+- **Q2. Guard failure: template.** The visitor gets the template reply; the `llm-reply` hop says which check failed. No error is shown to the visitor.
+- **Q3. Takes and goldens: Polaris off.** Video takes and golden tests in Real run with `AAG_REPLY_WRITER=template`, so the wording is stable.
+- **Q4. Byline: details page only.** The consumer turn shows no "written by" line (criterion 29 keeps it clean); the details page's step detail says who wrote it.
 
 ## Out of scope
 
