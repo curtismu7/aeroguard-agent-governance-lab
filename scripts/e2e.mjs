@@ -752,7 +752,7 @@ try {
   {
     const tag = 'demo-set';
     const ctx = await defaultContext({ viewport: { width: 1280, height: 900 } });
-    await ctx.addInitScript(() => { try { window.localStorage.setItem("aag.setup", "0"); window.sessionStorage.setItem("cal.workspace", "w-eeeeeeeeeeeeeeee"); window.sessionStorage.setItem('aag-mode-seen-mock', '1'); window.sessionStorage.setItem('aag-mode-seen-real', '1'); } catch { /* storage blocked */ } });   // the sidebar opens collapsed: this block drives its picker
+    await ctx.addInitScript(() => { try { if (window.sessionStorage.getItem('aag-view') === null) window.sessionStorage.setItem('aag-view', 'details'); window.localStorage.setItem("aag.setup", "0"); window.sessionStorage.setItem("cal.workspace", "w-eeeeeeeeeeeeeeee"); window.sessionStorage.setItem('aag-mode-seen-mock', '1'); window.sessionStorage.setItem('aag-mode-seen-real', '1'); } catch { /* storage blocked */ } });   // the sidebar opens collapsed: this block drives its picker
     const page = await ctx.newPage();
     const t = (id) => page.getByTestId(id);
     await page.goto(`${base}/`); await t('uc-UC1').waitFor(); // on All use cases the first track is open and the others are folded
