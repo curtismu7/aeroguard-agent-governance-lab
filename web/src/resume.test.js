@@ -17,6 +17,20 @@ describe("what resume stores", () => {
     expect(JSON.parse(s)).toMatchObject({ v: 1, selectedId: "UC1", vertical: "banking", persona: "standard" });
   });
 
+  test("the reply the page showed is kept as text, round-trips, and still no run or token is stored", () => {
+    const said = "Booked: a business seat on PGA214 from ORD to Denver on Friday for $380.";
+    const replyTurn = { ...runTurn, result: { ok: true, status: 200, body: { run: { outcome: "PERMIT", narration: "n", tokens: [{ label: "agent", raw: jwt, mock: true }],
+      hops: [{ n: 1, request: { headers: { authorization: `Bearer ${jwt}` } } }, { n: 2, kind: "agent-reply", response: { status: 200, body: { reply: said } } }] } } } };
+    expect(slimTurn(replyTurn).reply).toBe(said);
+    saveResume("w-a", { turns: [replyTurn], vertical: "banking" });
+    expect(window.sessionStorage.getItem("cal.resume.w-a")).not.toMatch(/eyJ|Bearer|hops|tokens|authorization/);
+    const back = loadResume("w-a").turns[0];
+    expect(back).toMatchObject({ reply: said, outcome: "PERMIT", restored: true });
+    expect(back.result).toBeUndefined();
+    expect(slimTurn(back).reply).toBe(said); // a restored turn saved again keeps its reply
+    expect(slimTurn({ said: "x", reply: "y".repeat(5000) }).reply).toHaveLength(1200);
+  });
+
   test("a refused run is stored as refused, a running one as done without an outcome, a note as its text", () => {
     expect(slimTurn({ said: "x", uc: { id: "UC5" }, status: "done", result: { ok: false, status: 409, body: { detail: "nope" } } })).toMatchObject({ refused: true, ucId: "UC5" });
     expect(slimTurn({ said: "x", uc: { id: "UC5" }, status: "running" })).toEqual({ said: "x", status: "done", ucId: "UC5" });
@@ -32,7 +46,7 @@ describe("what resume stores", () => {
   });
 
   test("hand-edited or hostile storage is cleaned field by field", () => {
-    window.sessionStorage.setItem("cal.resume.w-a", JSON.stringify({ selectedId: "../x", vertical: "<b>", persona: 5, turns: [{ said: "ok", ucId: "UC1 ", status: "evil", how: "x", outcome: "<img>", result: { ok: true, body: { run: { outcome: "PERMIT" } } } }, null, 7, { status: "note" }] }));
+    window.sessionStorage.setItem("cal.resume.w-a", JSON.stringify({ selectedId: "../x", vertical: "<b>", persona: 5, turns: [{ said: "ok", reply: { html: "<img>" }, ucId: "UC1 ", status: "evil", how: "x", outcome: "<img>", result: { ok: true, body: { run: { outcome: "PERMIT" } } } }, null, 7, { status: "note" }] }));
     const r = loadResume("w-a");
     expect(r).toMatchObject({ selectedId: null, vertical: null, persona: null });
     expect(r.turns).toEqual([{ id: 1, said: "ok", status: "done", outcome: "PERMIT", restored: true }]);

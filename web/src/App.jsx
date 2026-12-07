@@ -168,7 +168,16 @@ export default function App() {
   const [evView, setEvView] = useState("sequence"); // the evidence view on show: Sequence first (criterion 26), not remembered
   const [turns, setTurns] = useState(resumed?.turns || []);
   // MOCK (mock/clean-first): the page opens on the clean chat; "Show details" shows today's agent UI on the same state. ?details=1 opens on the details.
-  const [clean, setClean] = useState(() => { try { return !new URLSearchParams(window.location.search).has("details"); } catch { return true; } });
+  // The start view is a build setting (VITE_START_VIEW=details opens on the details; the tests set it), then the tab remembers the visitor's choice.
+  const [clean, setClean] = useState(() => {
+    const start = import.meta.env.VITE_START_VIEW === "details" ? "details" : "clean";
+    try {
+      if (new URLSearchParams(window.location.search).has("details")) return false;
+      const kept = window.sessionStorage.getItem("aag-view");
+      return (kept === "clean" || kept === "details" ? kept : start) === "clean";
+    } catch { return start === "clean"; }
+  });
+  useEffect(() => { try { window.sessionStorage.setItem("aag-view", clean ? "clean" : "details"); } catch { /* storage blocked: the view lasts for this page only */ } }, [clean]);
   // MOCK: the clean side opens on the airline's site with the agent docked in a corner; Expand = the full-page clean chat. ?full=1 opens on that.
   const [look, setLook] = useState(() => { try { return new URLSearchParams(window.location.search).has("full") ? "full" : "site"; } catch { return "site"; } });
   const [panelOpen, setPanelOpen] = useState(true);
@@ -605,7 +614,8 @@ export default function App() {
                   agent={{ initials: <img className="avatar__mark" src="branding/ping-logo.png" alt="" />, name: cast.castAgent || "agent", actingFor: `${userId || "the customer"} · ${cast.castBrand || verticalLabel}` }}
                   now={nowOf(live)}
                   status={busy ? "running" : phonePending ? "held" : statusOf(lastTurn)}
-                  starter={<ConsumerStarter user={userId} prompts={consumerPrompts} busy={busy} onPick={(text) => say(text, "starter")} />}
+                  starter={clean ? <ConsumerStarter user={userId} prompts={consumerPrompts} busy={busy} onPick={(text) => say(text, "starter")} />
+                    : <Starters agent={cast.castAgent} brand={cast.castBrand} prompts={promptsShown} typeAndSend={(text, how) => say(text, how === "llm" ? "llm" : "starter")} stub={!promptsShown.length} step={wtStep} person={cast.castPerson} fare={Boolean(cast.castFareRule)} />}
                   turns={shownTurns.map((t) => ({ ...t, working: t.status === "running" }))}
                   renderTurn={(t, { showSteps } = {}) => {
                     // MOCK: with the steps off the turn acts like a consumer assistant: the Ping mark dances until the run is revealed, then the answer.

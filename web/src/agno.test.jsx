@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import userEvent from "@testing-library/user-event";
 import App from "./App";
 import { forgetWorkspace, workspaceId } from "./workspace";
+import { saveResume } from "./resume";
 import { catalog, mockApi, RAW, runBody } from "./testFixtures";
 import { matchPrompt, normalize } from "./chat";
 import { handoffCarry, handoffHref, PROXY_PATHS } from "./handoff";
@@ -164,7 +165,7 @@ describe("What to type and the Scripted brain", () => {
     await u.type(screen.getByTestId("composer-input"), "<img src=x onerror=alert(1)> what is the meaning of life{Enter}");
     await screen.findByTestId("turn-nomatch");
     expect(A.calls.filter((c) => c.method === "POST" && c.path.startsWith("/api/run/"))).toHaveLength(1);
-    expect(document.querySelector("img")).toBeNull();
+    expect(document.querySelector('img[src="x"]')).toBeNull(); // typed markup is never rendered (the Ping mark avatar is the only img)
     expect(screen.getAllByTestId("turn-said")[1].textContent).toMatch(/^<img src=x/);
   });
 
@@ -738,23 +739,34 @@ describe("resume after a hand-off", () => {
     expect(A.calls.filter((c) => c.method === "POST" && c.path.startsWith("/api/run/"))).toHaveLength(0); // nothing re-ran by itself
   });
 
-  test("a plain reload starts fresh; a second Back for the same return adds no second note", async () => {
+  test("a plain reload resumes the chat and, in Mock, rebuilds the last run in place (no new turn); a second Back adds no second note", async () => {
     await boot();
     const u = userEvent.setup();
     await pickPrompt("UC1");
     await screen.findByTestId("turn-answer");
     await stored();
-    cleanup(); await boot(); // plain reload: no ?returned
-    expect(screen.queryAllByTestId("turn")).toHaveLength(0);
-    await pickPrompt("UC1");
+    const posts = () => A.calls.filter((c) => c.method === "POST" && c.path.startsWith("/api/run/")).length;
+    cleanup(); await boot(); // plain reload: no ?returned (boot starts a fresh call log)
+    await waitFor(() => expect(posts()).toBe(1)); // the Mock rebuild, once
     await screen.findByTestId("turn-answer");
+    expect(screen.getAllByTestId("turn")).toHaveLength(1);
+    expect(screen.getByTestId("turn-said").textContent).toBe("show my balance");
     await stored();
     for (let i = 0; i < 2; i++) { cleanup(); window.history.replaceState(null, "", "/?returned=a2a-lab&uc=UC1"); await boot(); }
     expect(screen.getAllByTestId("turn")).toHaveLength(1);
     expect(screen.getAllByTestId("turn-note")).toHaveLength(1);
   });
 
-  test("an unknown returned app restores nothing and adds no note; Reset clears the stored chat", async () => {
+  test("Real never re-runs a resumed turn on reload (it would act again): the chat and its reply come back as text, nothing is posted", async () => {
+    saveResume(workspaceId(), { turns: [{ said: "show my balance", uc: { id: "UC1" }, vertical: "banking", how: "exact", status: "done", outcome: "PERMIT", reply: "Your balance is $1,200." }], vertical: "banking", persona: "standard" });
+    await boot({ mode: "live", live: "allowed" });
+    await screen.findByText("Your balance is $1,200.");
+    await new Promise((r) => setTimeout(r, 300)); // give a would-be rebuild its chance
+    expect(A.calls.filter((c) => c.method === "POST" && c.path.startsWith("/api/run/"))).toHaveLength(0);
+    expect(screen.getAllByTestId("turn")).toHaveLength(1);
+  });
+
+  test("an unknown returned app adds no note (the chat resumes as on any reload); Reset clears the stored chat", async () => {
     await boot();
     const u0 = userEvent.setup();
     await pickPrompt("UC1");
@@ -764,7 +776,7 @@ describe("resume after a hand-off", () => {
     window.history.replaceState(null, "", "/?returned=evil-app&uc=UC1");
     await boot();
     expect(screen.queryByTestId("turn-note")).toBeNull();
-    expect(screen.queryAllByTestId("turn")).toHaveLength(0);
+    expect(screen.queryAllByTestId("turn")).toHaveLength(1);
     expect(window.location.search).toBe("");
     const u = userEvent.setup();
     await pickPrompt("UC1");

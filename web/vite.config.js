@@ -11,5 +11,5 @@ export default defineConfig({
   // order "pre": filled before Vite's own %ENV% replacement, which would otherwise warn that LAB_TITLE is not an env variable.
   plugins: [react(), { name: "lab-title", transformIndexHtml: { order: "pre", handler: (html) => html.replaceAll("%LAB_TITLE%", LAB_TITLE) } }],
   server: { host: "127.0.0.1", port: Number(process.env.VITE_PORT) || 7812, strictPort: true, proxy: { "/api": api } },
-  test: { environment: "jsdom", globals: true, setupFiles: "./src/testSetup.js", testTimeout: 30000 },
+  test: { environment: "jsdom", globals: true, setupFiles: "./src/testSetup.js", testTimeout: 30000, env: { VITE_START_VIEW: "details" } }, // the existing suites test the details view
 });

@@ -1,9 +1,10 @@
 // Resume: the chat, the selected use case, the vertical and the persona are kept in sessionStorage per workspace, so a visitor who hands a use
-// case off to another app (same tab) and comes Back finds the conversation where it was. They are restored only on a load with a valid
-// ?returned=<known app>&uc=<id>; a plain load or reload starts fresh. Reset clears the stored chat.
+// case off to another app (same tab) and comes Back finds the conversation where it was. MOCK (mock/clean-first): they are restored on every load
+// of the tab, a plain reload included (App.jsx); Reset and Start over clear the stored chat.
 //
 // What is stored (the safe option): ids and the text the page already shows. Each turn keeps what was said, the use case id, the vertical, how it
-// was chosen, its status, the brain note and, for a finished run, only its outcome word (for example PERMIT). The run itself (its tokens, hops,
+// was chosen, its status, the brain note and, for a finished run, only its outcome word (for example PERMIT) and the reply text the page already
+// showed. The run itself (its tokens, hops,
 // requests and responses) is NEVER stored: a restored turn says "run it again to see the evidence". No token of any kind, mock or live, is written.
 // Every read is checked field by field (anything unknown is dropped) and every access is guarded: storage can be missing or throw.
 
