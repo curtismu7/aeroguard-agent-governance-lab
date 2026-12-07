@@ -10,6 +10,7 @@ import RunRecord, { outcomeOf } from "./RunRecord";
 import SequenceView from "./SequenceView";
 import CallLine from "./CallLine";
 import StepDetailPanel from "./StepDetailPanel";
+import { setJsonView } from "../components/JsonPane";
 
 const css = () => fs.readFileSync(path.join(process.cwd(), "src", "evidence", "evidence.css"), "utf8");
 const motion = (reduce) => vi.stubGlobal("matchMedia", (q) => ({ matches: reduce && /reduce/.test(q), media: q, addEventListener() {}, removeEventListener() {} }));
@@ -396,5 +397,121 @@ describe("round 2 (mock v2 acceptance)", () => {
     const rules = flat();
     expect(rules).toMatch(/\.sdp__cols\[data-rfc="on"\] \{ grid-template-columns: minmax\(0, 1fr\) minmax\(0, 1\.5fr\); \}/);
     expect(rules).toMatch(/\.sdp__rfc \{[^}]*grid-column: 1 \/ -1/);
+  });
+});
+
+// Kit round 5 (owner 2026-12-07, option A): the shared panel carries the step's key facts and decodes each token under its raw value; the
+// round-4 lab slot (stepExtra) is gone.
+describe("round 5: shared step facts and per-token decoding", () => {
+  const b64 = (o) => btoa(JSON.stringify(o)).replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_");
+  const jwt = (claims) => [b64({ alg: "RS256", typ: "JWT" }), b64(claims), "c2lnbmF0dXJlLXNpZw"].join(".");
+  const facts = () => screen.queryByTestId("sdp-facts");
+  const fact = (k) => screen.queryByTestId(`sdp-fact-${k}`);
+  const call = (n, extra = {}) => H(n, { from: "agent", to: "gateway", request: { method: "POST", url: "https://gw.example/mcp" }, ...extra });
+  afterEach(() => setJsonView("form"));
+
+  test("Answered by names the actor that answered a recorded call (the receiver), Decided by names decision.by", () => {
+    const hop = call(1, { response: { status: 403 }, verdict: "deny", decision: { outcome: "DENY", by: "  authorize policy  " } });
+    render(<StepDetailPanel hops={[hop]} selected={1} onSelect={() => {}} />);
+    const box = facts();
+    expect(box).toHaveAttribute("aria-label", "Key facts of this step");
+    expect(fact("answered")).toHaveTextContent(/^Answered by:\s*Gateway$/);
+    expect(fact("decided")).toHaveTextContent(/^Decided by:\s*authorize policy$/);
+    // after the call line, before the columns
+    const sdp = screen.getByTestId("step-detail");
+    const order = [screen.getByTestId("step-call"), box, sdp.querySelector(".sdp__cols")];
+    for (let i = 1; i < order.length; i += 1) expect(order[i - 1].compareDocumentPosition(order[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  test("an answer hop is answered by its sender; the server's own answeredBy wins over the actor", () => {
+    const hops = [call(1), H(2, { from: "gateway", to: "agent", answers: 1, response: { status: 200 } })];
+    render(<StepDetailPanel hops={hops} selected={2} onSelect={() => {}} />);
+    expect(fact("answered")).toHaveTextContent(/Gateway$/);
+    expect(fact("decided")).toBeNull();
+    cleanup();
+    render(<StepDetailPanel hops={[call(1, { response: { status: 200 }, answeredBy: "tool server (local)" })]} selected={1} onSelect={() => {}} />);
+    expect(fact("answered")).toHaveTextContent(/tool server \(local\)$/);
+  });
+
+  test("review fixes: an answer that records its own request is answered by its sender; a call answered by a later hop names its receiver; pairing by actors and Real labels", () => {
+    const own = [call(2), H(3, { from: "mcp", to: "gateway", answers: 2, request: { method: "POST", url: "https://gw.example/answer" }, response: { status: 200 } })];
+    render(<StepDetailPanel hops={own} selected={3} onSelect={() => {}} />);
+    expect(fact("answered")).toHaveTextContent(/MCP tool$/);
+    cleanup();
+    const later = [call(1), H(2, { from: "gateway", to: "agent", answers: 1, response: { status: 200 } })];
+    render(<StepDetailPanel hops={later} selected={1} onSelect={() => {}} />);
+    expect(fact("answered")).toHaveTextContent(/Gateway$/);
+    cleanup();
+    const paired = [call(1, { from: "agent", to: "idp" }), H(2, { from: "idp", to: "agent", response: { status: 200 } })];
+    render(<StepDetailPanel hops={paired} selected={2} onSelect={() => {}} />);
+    expect(fact("answered")).toHaveTextContent(/Mock IdP$/);
+    cleanup();
+    const real = paired.map((h) => ({ ...h, source: "real", mock: false }));
+    render(<StepDetailPanel hops={real} selected={2} onSelect={() => {}} />);
+    expect(fact("answered")).toHaveTextContent(/Identity provider$/);
+    cleanup();
+    // a hold the gateway answered (428 step-up) was answered: the gateway said "not yet"
+    render(<StepDetailPanel hops={[call(1, { verdict: "held", response: { status: 428 } })]} selected={1} onSelect={() => {}} />);
+    expect(fact("answered")).toHaveTextContent(/Gateway$/);
+  });
+
+  test("a fact the hop does not have is not shown, and with none the box is absent (never undefined, never a guess)", () => {
+    const none = [
+      call(1), // a call with no answer yet
+      call(1, { verdict: "held", response: undefined }),
+      H(1, { from: "agent", to: "agent", response: { status: 200 } }), // a note
+      H(1, { request: { body: { text: "hello" } }, response: { status: 200 } }), // a chat message: no API call
+      call(1, { response: { status: 200 }, verdict: "skip", source: "not-run", answeredBy: "tool server (local)" }),
+      call(1, { response: { status: 502 }, verdict: "error", answeredBy: "tool server (local)" }),
+      call(1, { decision: { outcome: "PERMIT", by: {} } }),
+      call(1, { decision: { outcome: "PERMIT", by: "   " }, answeredBy: 7 }),
+    ];
+    for (const hop of none) {
+      render(<StepDetailPanel hops={[hop]} selected={1} onSelect={() => {}} />);
+      expect(facts()).toBeNull();
+      expect(screen.getByTestId("step-detail").textContent).not.toMatch(/undefined|Answered by|Decided by/);
+      cleanup();
+    }
+    render(<StepDetailPanel hops={[call(1, { decision: { outcome: "PERMIT", by: "lab policy (local)" } })]} selected={1} onSelect={() => {}} />);
+    expect(fact("answered")).toBeNull();
+    expect(fact("decided")).toHaveTextContent(/lab policy \(local\)$/);
+  });
+
+  test("each token is decoded once, right under the raw value that carries it (request under Request, response under Response)", () => {
+    setJsonView("raw");
+    const reqTok = jwt({ sub: "user-req", aud: "gw" });
+    const resTok = jwt({ sub: "user-res", act: { sub: "agent-1" } });
+    const hop = call(1, { request: { method: "POST", url: "https://gw.example/token", headers: { "x-subject": `Bearer ${reqTok}` }, body: { subject_token: reqTok } }, response: { status: 200, body: { access_token: resTok } } });
+    render(<StepDetailPanel hops={[hop]} selected={1} onSelect={() => {}} />);
+    const cards = screen.getAllByTestId("decoded-token");
+    expect(cards).toHaveLength(2);
+    expect(cards[0].textContent).toMatch(/user-req/);
+    expect(cards[1].textContent).toMatch(/user-res/);
+    const sdp = screen.getByTestId("step-detail");
+    const heads = [...sdp.querySelectorAll("h4")];
+    const reqHead = heads.find((h) => h.textContent === "Request"), resHead = heads.find((h) => h.textContent === "Response");
+    const after = (a, b) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(after(reqHead, cards[0]) && after(cards[0], resHead)).toBe(true);
+    expect(after(resHead, cards[1])).toBe(true);
+    expect(screen.getByRole("group", { name: "Step 1 request decoded tokens" })).toContainElement(cards[0]);
+    expect(screen.getByRole("group", { name: "Step 1 response decoded tokens" })).toContainElement(cards[1]);
+  });
+
+  test("a hidden value is never decoded: a token under a secret name stays <hidden>", () => {
+    const tok = jwt({ sub: "secret-holder" });
+    render(<StepDetailPanel hops={[call(1, { request: { method: "POST", url: "https://gw.example/x", headers: { Authorization: `Bearer ${tok}` } }, response: { status: 200 } })]} selected={1} onSelect={() => {}} />);
+    expect(screen.queryByTestId("decoded-token")).toBeNull();
+    expect(screen.getByTestId("step-detail").textContent).not.toMatch(/secret-holder/);
+  });
+
+  test("the lab slot is gone: stepExtra adds nothing and the stylesheet has no .sdp__extra", () => {
+    const stepExtra = vi.fn(() => <p>lab extra</p>);
+    render(<StepDetailPanel hops={[call(1)]} selected={1} onSelect={() => {}} stepExtra={stepExtra} />);
+    expect(stepExtra).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("sdp-extra")).toBeNull();
+    expect(screen.queryByText("lab extra")).toBeNull();
+    expect(css()).not.toMatch(/sdp__extra/);
+    const src = fs.readFileSync(path.join(process.cwd(), "src", "evidence", "StepDetailPanel.jsx"), "utf8");
+    expect(src).not.toMatch(/stepExtra/);
   });
 });

@@ -14,7 +14,8 @@ import { BANNER_HOSTED_TEXT, BANNER_LOCAL_TEXT, FULL_INFO, INFO, denyBody, mockA
 
 const WORDS = /mock|simulat|offline|\bengine\b|scripted/i;
 // Actor names, lifelines and recorded filter stages are evidence data: a hop that says "Mock IdP" must not be rewritten.
-const EVIDENCE_DATA = [".sq-lbtn", ".sq-row", ".rl-f", ".sq-call", ".rl-f__call", ".sdp__stages", ".sdp__title", "[data-testid^='starter-actor-']", "[data-testid='step-detail-window'] .floating-dialog__title", "[aria-label='Short view'] button", ".sq-actors > button", ".ev-actorcard-dialog", ".ev-call", ".tp-node__name", ".ev-starter__cast", ".ev-tag[data-testid='mock-tag']", ".ev-tag[title='Produced by this lab']", ".rl2-route", ".rl2-thumb__r"];
+// The shared step detail's "Answered by" / "Decided by" values are actor names too (evidence kit round 5, 2026-12-07); their labels are still checked.
+const EVIDENCE_DATA = ["[data-testid='sdp-fact-answered'] dd", "[data-testid='sdp-fact-decided'] dd", ".sq-lbtn", ".sq-row", ".rl-f", ".sq-call", ".rl-f__call", ".sdp__stages", ".sdp__title", "[data-testid^='starter-actor-']", "[data-testid='step-detail-window'] .floating-dialog__title", "[aria-label='Short view'] button", ".sq-actors > button", ".ev-actorcard-dialog", ".ev-call", ".tp-node__name", ".ev-starter__cast", ".ev-tag[data-testid='mock-tag']", ".ev-tag[title='Produced by this lab']", ".rl2-route", ".rl2-thumb__r"];
 const DATA = [".mode-modal", '[data-testid="mode-seg"]', '[data-testid="story-simulated"]', ".jsonbox", ".json", ".jwire", ".http__url", ".http__line", ".fact__v", '[data-testid="claim-diff"]', '[data-testid="sdp-kv"]', ...EVIDENCE_DATA, "script", "style"];
 const RUN_TAGS = new Set(["lab-simulated", "MOCK", "MOCK engine"]);
 const EXCEPTIONS = [/lab-simulated/g, /\bScripted\b/g, /mock-authorize/g, /\bSimulate\b/g, /policy engine/gi];

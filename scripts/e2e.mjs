@@ -224,8 +224,8 @@ const EXCEPTIONS = [/lab-simulated/gi, /\bScripted\b/g, /mock-authorize/g, /\bSi
   /Simulated: the lab's mock computed these rows\. None of them was read from a product log\./gi];
 const SCAN = `(() => {
   const DATA = ['.jsonbox', '.json', '.jwire', '.http__url', '.http__line', '.fact__v', '[data-testid="claim-diff"]', '[data-testid="sdp-kv"]', 'script', 'style',
-    // final UI: the required mode control and evidence actor/lifeline labels describe data, not the removed banner
-    '.mode-modal', '[data-testid="mode-seg"]', '.sq-lbtn', '.sq-row', '.sq-actors > button', '.rl-f', '.sq-call', '.rl-f__call', '.sq-bar > .ev-tag', '.sq-bar__main > .ev-tag', '.sdp__stages', '.sdp__title', '.sdp__head .ev-tag',
+    // final UI: the required mode control and evidence actor/lifeline labels (and the step detail's Answered by / Decided by values, kit round 5) describe data, not the removed banner
+    '.mode-modal', '[data-testid="mode-seg"]', '[data-testid="sdp-fact-answered"] dd', '[data-testid="sdp-fact-decided"] dd', '.sq-lbtn', '.sq-row', '.sq-actors > button', '.rl-f', '.sq-call', '.rl-f__call', '.sq-bar > .ev-tag', '.sq-bar__main > .ev-tag', '.sdp__stages', '.sdp__title', '.sdp__head .ev-tag',
     '.ev-actorcard-dialog', '.ev-call', '.tp-node__name', '[data-testid^="starter-actor-"]', '.ev-starter__cast', '.rl2-route', '.rl2-thumb__r',
     // the shared token chain's issuer, audience, tie details and decoded claims are the token's own data
     '.tkc-card__who', '.tkc-tie', '[data-testid="tokens-detail"]',
