@@ -366,10 +366,44 @@ describe("round 2 (mock v2 acceptance)", () => {
     // leftward: ends just left of the sender's lifeline, text aligned to it
     expect(Number(fo[1].getAttribute("x")) + Number(fo[1].getAttribute("width"))).toBeLessThan(gw);
     expect(fo[1].querySelector(".sq-call").dataset.dir).toBe("left");
-    // below the arrowhead (9 px tall, centred on the arrow)
+    // below the arrowhead (centred on the arrow)
     const arrowY = Number(container.querySelector('[data-testid="row-1"] .sq-msg').getAttribute("y1"));
     expect(Number(fo[0].getAttribute("y"))).toBeGreaterThanOrEqual(arrowY + 5);
     expect(flat()).toMatch(/\.sq-call \.ev-call--compact \{[^}]*background: var\(--surface\)/);
+  });
+
+  test("11: the arrowhead never touches its label box or its call line (owner 2026-12-07: arrows crammed against the box)", () => {
+    const hops = [H(1, { from: "agent", to: "gateway", request: { method: "POST", url: "https://gw.example/a" } }), H(2, { from: "gateway", to: "agent", answers: 1, response: { status: 200 } }), H(3, { from: "agent", to: "gateway", request: { method: "GET", url: "https://gw.example/b" } })];
+    const { container } = render(<SequenceView hops={hops} selected={2} onSelect={() => {}} />);
+    // arrowheads are sized in pixels, not by line width (a 9-unit head on a 2.5 px line drew 22 px tall, 36 px when selected)
+    const marks = [...container.querySelectorAll("marker")];
+    expect(marks.length).toBeGreaterThan(0);
+    for (const m of marks) {
+      expect(m.getAttribute("markerUnits")).toBe("userSpaceOnUse");
+      expect(Number(m.getAttribute("markerHeight"))).toBeLessThanOrEqual(12);
+    }
+    const half = Math.max(...marks.map((m) => Number(m.getAttribute("markerHeight")))) / 2;
+    const rows = [1, 2, 3].map((n) => {
+      const g = container.querySelector(`[data-testid="row-${n}"]`);
+      const box = g.querySelector(".sq-albox"), fo = g.querySelector("foreignObject");
+      return { y: Number(g.querySelector(".sq-msg").getAttribute("y1")), boxTop: Number(box.getAttribute("y")), boxBottom: Number(box.getAttribute("y")) + Number(box.getAttribute("height")), callTop: Number(fo.getAttribute("y")), callBottom: Number(fo.getAttribute("y")) + Number(fo.getAttribute("height")) };
+    });
+    for (const r of rows) {
+      expect(r.y - r.boxBottom).toBeGreaterThanOrEqual(half + 4); // at least 4 px of air between the label box and the arrowhead
+      expect(r.callTop - r.y).toBeGreaterThanOrEqual(half + 2); // the call line starts below the arrowhead
+    }
+    for (let i = 1; i < rows.length; i++) expect(rows[i].boxTop).toBeGreaterThan(rows[i - 1].callBottom); // air between a row's label and the call line above it
+  });
+
+  test("11: the first row clears the top actor boxes, also when a name wraps onto two lines", () => {
+    const hops = [H(1, { from: "agent", to: "privilege", title: "A step with a long label", request: { method: "POST", url: "https://gw.example/a" } })];
+    const { container } = render(<SequenceView hops={hops} selected={null} onSelect={() => {}} />);
+    const bottoms = [...container.querySelectorAll('.sq-lane .sq-lbox')].filter((b) => Number(b.getAttribute("y")) < 40).map((b) => Number(b.getAttribute("y")) + Number(b.getAttribute("height")));
+    expect(Math.max(...bottoms)).toBe(50); // "Privilege gateway" wraps, so the top boxes are 46 tall
+    const g = container.querySelector('[data-testid="row-1"]');
+    const outline = Math.max(...bottoms) + 2; // half of the 4 px agent outline
+    expect(Number(g.querySelector(".sq-albox").getAttribute("y"))).toBeGreaterThan(outline);
+    expect(Number(g.querySelector(".sq-hit").getAttribute("y"))).toBeGreaterThan(outline);
   });
 
   test("11: one wording everywhere for a step that is no API call (a chat message), and its answer is a reply to that step", () => {

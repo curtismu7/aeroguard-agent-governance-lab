@@ -65,7 +65,7 @@ describe("the walk itself", () => {
 describe("no mock, simulated, offline, engine or scripted word on any page", () => {
   test("Agent page: a run, the Why list, all five evidence views, a step detail, Quick Config and the Demo guide (opened on the lab's own engine)", async () => {
     const u = await boot();
-    expect(screen.queryByTestId("banner")).toBeNull();
+    expect(screen.getAllByTestId("banner")).toHaveLength(1);
     expect(screen.getByTestId("mode-mock")).toHaveTextContent("Mock");
     walk("before a run");
     await runUc(u, "UC1");
@@ -75,7 +75,7 @@ describe("no mock, simulated, offline, engine or scripted word on any page", () 
     for (const tab of ["reel", "topology", "tokens", "flow", "sequence"]) { await u.click(screen.getByTestId(`evtab-${tab}`)); walk(`${tab} tab`); }
     await u.click(screen.getByTestId("qc-open")); await screen.findByTestId("quick-config"); walk("Quick Config");
     await u.click(screen.getByTestId("qc-close"));
-    await u.click(screen.getByTestId("help-link")); await screen.findByTestId("demo-guide"); walk("Demo guide");
+    await u.click(screen.getByTestId("help-menu")); await u.click(screen.getByTestId("help-link")); await screen.findByTestId("demo-guide"); walk("Demo guide");
   });
 
   test("a held use case: the approval card, and the phone with its dialog open", async () => {
@@ -134,7 +134,7 @@ describe("no mock, simulated, offline, engine or scripted word on any page", () 
   test("Compare, Run history, Diagram, Talk track, Presenter mode and an extra page", async () => {
     const u = await boot();
     await runUc(u, "UC7");
-    await u.selectOptions(screen.getByTestId("nav-more"), "page-approval"); walk("extra page");
+    await u.click(screen.getByTestId("nav-page-approval")); walk("extra page");
     await u.click(screen.getByTestId("nav-agent"));
     await u.click(screen.getByTestId("open-compare")); await waitFor(() => expect(screen.getAllByTestId("decision-card")).toHaveLength(2)); walk("Compare");
     await u.click(screen.getByTestId("back-to-chat"));
@@ -147,7 +147,7 @@ describe("no mock, simulated, offline, engine or scripted word on any page", () 
 
   test("the hosted copy: no old React banner or mode control, and a run", async () => {
     const u = await boot({}, { hosted: true });
-    expect(screen.queryByTestId("banner")).toBeNull();
+    expect(screen.getAllByTestId("banner")).toHaveLength(1);
     expect(screen.queryByTestId("mode-seg")).toBeNull();
     await runUc(u, "UC1");
     walk("hosted run");

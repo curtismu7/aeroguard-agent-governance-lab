@@ -377,7 +377,7 @@ try {
   const originalNewContext = browser.newContext;
   browser.newContext = async (o) => {
     const c = await originalNewContext(o);
-    await c.addInitScript(() => { try { if (window.localStorage.getItem('aag.set') === null) window.localStorage.setItem('aag.set', 'all'); } catch { /* storage blocked */ } });
+    await c.addInitScript(() => { try { if (window.localStorage.getItem('aag.set') === null) window.localStorage.setItem('aag.set', 'all'); if (window.sessionStorage.getItem('agent-run.view:/pingair-agent-governance/') === null) window.sessionStorage.setItem('agent-run.view:/pingair-agent-governance/', 'details'); } catch { /* storage blocked */ } });
     return c;
   };
   const defaultContext = (o) => rawContext({ ...o, reducedMotion: 'reduce' });

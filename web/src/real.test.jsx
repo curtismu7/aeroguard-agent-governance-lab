@@ -11,16 +11,156 @@ import { FULL_INFO, INFO, denyBody, jwtOf, mockApi, mockInRealBody, noActBody, r
 const PASSWORD = ["typed", "-by-", "the-", "person-", "7"].join("");
 let api;
 const boot = async (state = {}) => {
-  api = mockApi({ mode: "live", live: "allowed", full: true, password: PASSWORD, info: { ...INFO, ...FULL_INFO }, ...state });
+  api = mockApi({ mode: "live", live: "allowed", full: true, password: PASSWORD, info: { ...INFO, ...FULL_INFO }, prompts: [
+    { uc: "UC1", text: "show my balance", title: "Delegated access (consent only)", track: "foundations", expectedOutcome: "PERMIT", route: "Here" },
+    { uc: "UC7", text: "transfer $600 from checking to savings", title: "Transfer needs step-up", track: "controls", expectedOutcome: "STEP_UP", route: "Here" },
+    { uc: "UC5", text: "use the wrong scope", title: "Wrong or insufficient scope", track: "attacks", expectedOutcome: "DENY_403", route: "Here" },
+  ], ...state });
   vi.stubGlobal("fetch", api);
   render(<App />);
-  await screen.findByTestId("uc-UC1");
+  await screen.findByTestId("wtt-select");
   const u = userEvent.setup();
   await waitFor(() => expect(screen.getByTestId("mode").getAttribute("data-mode")).toBe("live")); // the server opens the workspace in Real when it is configured
   return u;
 };
 const runIt = async (u) => { await u.click(screen.getByTestId("run")); await screen.findByTestId(/^(result|refusal)$/); };
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); forgetWorkspace(); try { window.localStorage.clear(); window.sessionStorage.clear(); window.sessionStorage.setItem("aag-mode-seen-mock", "1"); window.sessionStorage.setItem("aag-mode-seen-real", "1"); } catch { /* ignore */ } });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); forgetWorkspace(); window.history.replaceState(null, "", "/"); try { window.localStorage.clear(); window.sessionStorage.clear(); window.sessionStorage.setItem("aag-mode-seen-mock", "1"); window.sessionStorage.setItem("aag-mode-seen-real", "1"); } catch { /* ignore */ } });
+
+describe("consumer views in Real", () => {
+  test("one allowed Real run appears on the site, the full page and details without a second run POST", async () => {
+    window.history.replaceState(null, "", "/?full=1");
+    const u = await boot({ signedIn: true });
+    await u.type(screen.getByTestId("composer-input"), "show my balance{Enter}");
+    await screen.findByTestId("turn-answer");
+    expect(document.querySelector(".ca-view").getAttribute("data-ca-view")).toBe("full");
+    expect(screen.getByTestId("turn-answer-text").textContent).toMatch(/balance 1200\.5/);
+    await u.click(screen.getByTestId("ca-back-to-site"));
+    expect(document.querySelector(".ca-view").getAttribute("data-ca-view")).toBe("site");
+    expect(screen.getByTestId("site-panel")).toBeTruthy();
+    expect(screen.getAllByTestId("agent-column")).toHaveLength(1);
+    await u.click(screen.getByTestId("extra-view-switch"));
+    expect(document.querySelector(".ca-view").getAttribute("data-ca-view")).toBe("details");
+    expect(screen.getAllByTestId(/^row-\d+$/)).toHaveLength(9);
+    expect(screen.getAllByTestId("turn-answer")).toHaveLength(1);
+    expect(api.calls.filter((c) => c.path === "/api/run/UC1" && c.method === "POST")).toHaveLength(1);
+    expect(api.calls.every((c) => c.url.startsWith("/api/")), "the stub page contacts no unexpected host").toBe(true);
+  });
+
+  test("a reload restores Real shown text only, with no sign-in POST and no run POST", async () => {
+    window.history.replaceState(null, "", "/?full=1");
+    const u = await boot({ signedIn: true });
+    await u.type(screen.getByTestId("composer-input"), "show my balance{Enter}");
+    await screen.findByTestId("turn-answer");
+    const calls = api.calls.length;
+    cleanup();
+    vi.stubGlobal("fetch", api);
+    render(<App />);
+    await screen.findByTestId("turn-restored");
+    expect(screen.getByTestId("turn-answer-text").textContent).toMatch(/balance 1200\.5/);
+    expect(screen.getByTestId("turn-restored").textContent).toMatch(/The evidence is not kept/);
+    expect(screen.queryByTestId("turn-outcome")).toBeNull();
+    expect(within(screen.getByTestId("turn")).queryByText("REAL_PERMIT")).toBeNull();
+    expect(screen.getByTestId("turn-said").textContent).toBe("show my balance");
+    await u.click(screen.getByTestId("extra-view-switch"));
+    expect(within(screen.getByTestId("turn")).getByText("REAL_PERMIT")).toBeTruthy();
+    expect(api.calls.filter((c) => c.path === "/api/run/UC1" && c.method === "POST")).toHaveLength(1);
+    expect(api.calls.slice(calls).filter((c) => c.method === "POST")).toHaveLength(0);
+    expect(api.calls.slice(calls).some((c) => c.path === "/api/signin" && c.method === "POST")).toBe(false);
+    expect(window.sessionStorage.getItem("agent-run.chat:/pingair-agent-governance/")).not.toMatch(/eyJ/);
+  });
+
+  test("a held or working turn is never restored for a later reload", async () => {
+    const answer = realBody("UC1", { stopAt: 6, outcome: "REAL_HOLD", reply: { who: "Authorize", approval: { head: "Held for approval", body: "The gateway holds this call. Approve or deny it on the phone." } } });
+    const u = await boot({ signedIn: true, realAnswer: () => answer });
+    await u.type(screen.getByTestId("composer-input"), "show my balance{Enter}");
+    await screen.findByTestId("turn-approval");
+    await waitFor(() => expect(window.sessionStorage.getItem("agent-run.chat:/pingair-agent-governance/")).toContain("done"));
+    expect(window.sessionStorage.getItem("agent-run.chat:/pingair-agent-governance/")).not.toContain("held");
+    cleanup(); vi.stubGlobal("fetch", api); render(<App />);
+    await screen.findByTestId("turn-restored");
+    expect(screen.getByTestId("turn-restored").textContent).toMatch(/The evidence is not kept/);
+    expect(screen.getByTestId("turn-restored").textContent).not.toMatch(/REAL_HOLD/);
+    expect(screen.queryByTestId("turn-approval")).toBeNull();
+    expect(screen.queryByTestId("mp-allow")).toBeNull();
+    expect(api.calls.filter((c) => c.path === "/api/run/UC1" && c.method === "POST")).toHaveLength(1);
+    cleanup();
+    window.sessionStorage.setItem("agent-run.chat:/pingair-agent-governance/", JSON.stringify({ v: 1, turns: [{ said: "show my balance", status: "done", working: true, ucId: "UC1", text: "unfinished", outcome: "REAL_PERMIT" }] }));
+    const before = api.calls.length;
+    vi.stubGlobal("fetch", api); render(<App />);
+    await screen.findByTestId("turn-restored");
+    expect(screen.getByTestId("turn-restored").textContent).not.toMatch(/unfinished|REAL_PERMIT/);
+    expect(screen.queryByText("Working on it…")).toBeNull();
+    expect(screen.getAllByTestId("agent-mark").some((m) => m.classList.contains("is-working"))).toBe(false);
+    expect(api.calls.slice(before).filter((c) => c.method === "POST")).toHaveLength(0);
+  });
+
+  test("Start over clears Real history only, preserving a visitor-selected mode, the session and UI settings", async () => {
+    window.history.replaceState(null, "", "/?full=1");
+    const u = await boot({ signedIn: true });
+    await u.click(screen.getByTestId("mode-mock"));
+    await waitFor(() => expect(screen.getByTestId("mode").getAttribute("data-mode")).toBe("mock"));
+    await u.click(screen.getByTestId("mode-real"));
+    await waitFor(() => expect(screen.getByTestId("mode").getAttribute("data-mode")).toBe("live"));
+    await u.type(screen.getByTestId("composer-input"), "show my balance{Enter}");
+    await screen.findByTestId("turn-answer");
+    await u.click(screen.getByTestId("extra-view-switch"));
+    await waitFor(() => expect(document.querySelector(".ca-view").getAttribute("data-ca-view")).toBe("details"));
+    await u.click(screen.getByTestId("uc-UC5"));
+    await u.click(screen.getByTestId("steps-switch"));
+    expect(api.state.runs).toHaveLength(1);
+    const calls = api.calls.length;
+    await u.click(screen.getByTestId("start-over"));
+    await waitFor(() => expect(api.state.runs).toHaveLength(0));
+    expect(api.state.signedIn).toBe(true);
+    expect(api.state.mode).toBe("live");
+    expect(screen.queryAllByTestId("turn")).toHaveLength(0);
+    expect(screen.getByTestId("steps-switch").checked).toBe(true);
+    expect(document.querySelector(".ca-view").getAttribute("data-ca-view")).toBe("details");
+    expect(screen.getByTestId("uc-UC5").getAttribute("aria-pressed")).toBe("true");
+    await u.click(screen.getByTestId("nav-runs"));
+    await screen.findByTestId("history-empty");
+    expect(screen.getByTestId("who").title).toBe("Signed in as lab-demo-user");
+    expect(api.calls.filter((c) => c.path === "/api/runs/clear" && c.method === "POST")).toHaveLength(1);
+    expect(api.calls.some((c) => c.path === "/api/reset" || c.path === "/api/signout")).toBe(false);
+    expect(api.calls.slice(calls).filter((c) => c.method === "POST")).toHaveLength(1);
+  });
+
+  test("Real Start over keeps everything when denial fails, then clears after the visitor denies the hold", async () => {
+    const answer = realBody("UC1", { stopAt: 6, outcome: "REAL_HOLD", reply: { who: "Authorize", approval: { head: "Held for approval", body: "The gateway holds this call. Approve or deny it on the phone." } } });
+    const u = await boot({ signedIn: true, realAnswer: () => { if (!api.state.runs.length) api.state.runs.push({ seq: 1, id: "UC1", outcome: "REAL_HOLD", traceId: answer.run.traceId }); return answer; } });
+    await u.type(screen.getByTestId("composer-input"), "show my balance{Enter}");
+    await screen.findByTestId("mp-deny");
+    const decisions = [];
+    let denied = false;
+    const inner = api;
+    vi.stubGlobal("fetch", (url, opts = {}) => {
+      if (String(url).split("?")[0] === "/api/approval/decide") {
+        const body = JSON.parse(opts.body); decisions.push(body);
+        return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, approval: { id: body.id, state: denied ? "denied" : "expired" } }) });
+      }
+      return inner(url, opts);
+    });
+    await waitFor(() => expect(screen.getByTestId("start-over").getAttribute("aria-disabled")).toBeNull());
+    await u.click(screen.getByTestId("start-over"));
+    await screen.findByTestId("start-over-note");
+    expect(decisions).toEqual([{ id: "ap-1", approved: false }]);
+    expect(screen.getAllByTestId("turn")).toHaveLength(1);
+    expect(screen.getByTestId("mp-deny")).toBeTruthy();
+    expect(api.state.runs).toHaveLength(1);
+    expect(api.calls.some((c) => c.path === "/api/reset")).toBe(false);
+
+    denied = true;
+    await u.click(screen.getByTestId("mp-deny"));
+    await waitFor(() => expect(screen.queryByTestId("mp-deny")).toBeNull());
+    await u.click(screen.getByTestId("start-over"));
+    await waitFor(() => expect(screen.queryAllByTestId("turn")).toHaveLength(0));
+    expect(decisions).toEqual([{ id: "ap-1", approved: false }, { id: "ap-1", approved: false }]);
+    expect(decisions.every((d) => d.approved === false)).toBe(true);
+    expect(api.state.runs).toHaveLength(0);
+    expect(api.calls.filter((c) => c.path === "/api/runs/clear" && c.method === "POST")).toHaveLength(1);
+    expect(screen.queryByTestId("mp-deny")).toBeNull();
+  });
+});
 
 describe("the Sign in modal (pi.flow only)", () => {
   test("Real shows Sign in; the modal is the standard dialog with the username filled in and read-only and a password field; it posts the password to the lab server only", async () => {
@@ -68,6 +208,7 @@ describe("the Sign in modal (pi.flow only)", () => {
     await u.click(screen.getByTestId("signin-submit"));
     await waitFor(() => expect(screen.getByTestId("outcome").textContent).toBe("REAL_PERMIT"));
     expect(api.calls.filter((c) => c.path === "/api/run/UC1")).toHaveLength(2);
+    await u.click(screen.getByTestId("who"));
     await u.click(screen.getByTestId("sign-out"));
     await screen.findByTestId("sign-in");
   });
@@ -168,6 +309,7 @@ describe("labels (NOT RUN only) and the replies", () => {
 describe("the demo guide", () => {
   test("has no 'what runs Real, what runs Mock' section in a Real-opened lab", async () => {
     const u = await boot({ signedIn: true });
+    await u.click(screen.getByTestId("help-menu"));
     await u.click(screen.getByTestId("help-link"));
     const guide = await screen.findByTestId("demo-guide");
     expect(within(guide).queryByTestId("guide-real-help")).toBeNull();

@@ -138,14 +138,15 @@ export function createApp({
   // A Real run (full or identity provider only) joins the workspace's history. The network calls are done outside the workspace lock; the cap is
   // checked again inside it. lastRun keeps the full run object so tests (and only tests: the page never calls it) can read it without draining a
   // streamed answer; Reset clears it with the rest.
-  const recordLive = async (id, uc, vertical, run, res) => {
+  const recordLive = async (id, uc, vertical, run, res, generation) => {
     const out = await workspaces.write(id, (s) => {
       if (s.runs.length >= MAX_RUNS) throw refuse('workspace_full', `this workspace already holds ${MAX_RUNS} runs; Reset it to continue`, 409);
       s.seq += 1;
       s.runs.push({ seq: s.seq, id: uc.id, vertical, persona: null, outcome: run.outcome, matchesExpected: null, traceId: run.traceId });
       s.lastRun = { ...run, seq: s.seq };
       return { seq: s.seq, run };
-    });
+    }, { generation });
+    if (out.historyCleared) return res.json({ ok: true, workspace: id, run, obs: null, obsNote: 'This run finished after Start over cleared the history, so it was not recorded.' });
     // Rule 27: a Real run's hops are recorded the same way; its rows say which hops were real calls and which were MOCK-labelled.
     const obsId = runLog.mock(() => runEvents(run), { source: 'real' });
     res.set('traceparent', out.run.traceparent);
@@ -475,6 +476,7 @@ export function createApp({
       if (body.instructions !== undefined && (typeof body.instructions !== 'string' || body.instructions.length > MAX_INSTRUCTIONS)) return res.status(400).json({ error: 'bad_instructions', detail: `instructions must be a string of at most ${MAX_INSTRUCTIONS} characters` });
       const requested = body.mode === undefined ? modeFor(req, workspaces.peek(id).mode) : modeOf(body.mode);
       if (!requested) return res.status(400).json({ error: 'bad_mode', detail: 'mode must be mock or live' });
+      const generation = workspaces.generation(id);
       if (!isFullVertical(vertical)) return res.status(501).json({ error: 'vertical_stub', detail: 'this vertical is a data stub: it has a name and no pack yet' });
       // The mock engine's run. `gate` is set when this is a Real-mode request for a use case that cannot run Real: it runs here, labelled.
       const runMock = async (gate) => {
@@ -493,8 +495,9 @@ export function createApp({
           s.runs.push({ seq: s.seq, id: uc.id, vertical, persona: run.persona, outcome: run.outcome, matchesExpected: run.matchesExpected, ...(run.useCase?.labelSource ? { labelSource: run.useCase.labelSource } : {}), traceId: run.traceId });
           s.lastRun = { ...run, seq: s.seq };
           return { seq: s.seq, run };
-        });
+        }, { generation });
         // Rule 27: the run's hops become the observability record, computed once. The head key is `obs` (the answer already carries `run`, the engine's full run object).
+        if (out.historyCleared) return res.json({ ok: true, workspace: id, run, obs: null, obsNote: 'This run finished after Start over cleared the history, so it was not recorded.' });
         const obsId = runLog.mock(() => runEvents(out.run), { source: 'mock' });
         const head = obsId ? { obs: { id: obsId } } : { obs: null, obsNote: NO_RUN_BEGAN };
         res.set('traceparent', out.run.traceparent);
@@ -545,7 +548,7 @@ export function createApp({
                 vertical, tool: gate.tool, traceparent, session, receipt: approvalReceipt ?? null, a2a: gate.a2a === true, pick,
                 onHop: (hop) => line({ type: 'hop', hop }),
               });
-              return recordLive(id, uc, vertical, run, { set: () => {}, json: (payload) => { line({ type: 'done', ...payload }); res.end(); } });
+              return recordLive(id, uc, vertical, run, { set: () => {}, json: (payload) => { line({ type: 'done', ...payload }); res.end(); } }, generation);
             } catch (e) {
               if (e instanceof RealRefused) { line({ type: 'error', error: e.code === 'busy' ? 'live_busy' : e.code, detail: e.message }); return res.end(); }
               // A non-refusal failure (a bug, a network collapse): the headers are already ndjson, so the error handler
@@ -560,7 +563,7 @@ export function createApp({
             if (e instanceof RealRefused) return res.status(e.code === 'busy' ? 429 : e.status).json({ error: e.code === 'busy' ? 'live_busy' : e.code, detail: e.message });
             throw e;
           }
-          return recordLive(id, uc, vertical, run, res);
+          return recordLive(id, uc, vertical, run, res, generation);
         }
         let run;
         try { run = await live.run(uc, { vertical, traceparent }); } catch (e) {
@@ -570,9 +573,20 @@ export function createApp({
           }
           throw e;
         }
-        return recordLive(id, uc, vertical, run, res);
+        return recordLive(id, uc, vertical, run, res, generation);
       }
       return await runMock(null);
+    } catch (e) { return next(e); }
+  });
+
+  // Start over clears history only: the visitor's mode and Real sign-in are not a conversation and must survive it.
+  api.post('/runs/clear', jsonWrites, async (req, res, next) => {
+    try {
+      const id = ws(req, res); if (!id) return;
+      noStore(res);
+      if (!strict(req, res, KEYS.reset)) return;
+      await workspaces.clearHistory(id);
+      return res.json({ cleared: true, workspace: id });
     } catch (e) { return next(e); }
   });
 

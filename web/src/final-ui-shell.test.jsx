@@ -1,9 +1,7 @@
 import { beforeEach, afterEach, expect, test } from "vitest";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { useState } from "react";
-import { renderToString } from "react-dom/server";
-import App, { AgentNav } from "./App.jsx";
+import App from "./App.jsx";
 import { mockApi } from "./testFixtures.js";
 import { forgetWorkspace } from "./workspace.js";
 
@@ -27,7 +25,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 test("canonical shell: shared nav slot, Mock | Real, one View menu and no React banner", async () => {
   await boot();
-  expect(document.querySelector(".top-menu__row > .shell-nav")).not.toBeNull();
+  expect(document.querySelector(".shell-bar > .shell-bar__in > .shell-bar__nav")).not.toBeNull();
   expect(document.querySelectorAll(".shell-bar .shell-right")).toHaveLength(1);
   expect(screen.getByTestId("mode-seg")).toHaveAttribute("aria-label", "Mode");
   expect(screen.getByTestId("mode-mock")).toHaveTextContent("Mock");
@@ -35,7 +33,7 @@ test("canonical shell: shared nav slot, Mock | Real, one View menu and no React 
   expect(screen.getByTestId("mode-real")).toHaveAttribute("aria-disabled", "true");
   expect(screen.queryByTestId("mode-select")).toBeNull();
   expect(screen.queryByTestId("mode-real-btn")).toBeNull();
-  expect(screen.queryByTestId("banner")).toBeNull();
+  expect(screen.getAllByTestId("banner")).toHaveLength(1);
   expect(screen.getByTestId("view-menu")).toBeInTheDocument();
 });
 
@@ -101,38 +99,30 @@ test("mode controls wait for the server answer, and a failed answer makes no Moc
   expect(screen.getByTestId("mode")).toHaveAttribute("data-mode", "");
 });
 
-test("navigation copies have unique ids before a layout effect runs", () => {
-  function InitialCopies() {
-    useState(null); // Match App's preceding hook so React's SSR useId stays stable.
-    return <><AgentNav current="agent" extraKey="" extraNav={[]} onSelect={() => {}} /><AgentNav current="agent" extraKey="" extraNav={[]} onSelect={() => {}} /></>;
-  }
-  const error = vi.spyOn(console, "error").mockImplementation(() => {});
-  let html;
-  try { html = renderToString(<InitialCopies />); } finally { error.mockRestore(); }
-  const ids = [...html.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]);
-  expect(new Set(ids).size).toBe(ids.length);
-  const initial = ids.filter((id) => id.startsWith("initial-tab-") && id.endsWith("-agent"));
-  expect(initial).toHaveLength(2);
+test("ShellBar navigation has one landmark and identifies every destination", async () => {
+  await boot();
+  const nav = screen.getByRole("navigation", { name: "Lab sections" });
+  const links = within(nav).getAllByRole("link");
+  expect(links).toHaveLength(4);
+  expect(links.map((link) => link.getAttribute("href"))).toEqual(["#agent", "#runs", "#diagram", "#talk"]);
+  expect(screen.getByTestId("nav-agent")).toHaveAttribute("aria-current", "page");
+  expect(screen.getByTestId("agent-column")).toHaveAccessibleName("Agent");
 });
 
-test("the phone sheet gets distinct tab relationships, closes on navigation, and keeps one Shelf URL", async () => {
+test("the phone sheet closes on navigation and keeps one Shelf URL in each placement", async () => {
   await boot({ info: { shelfUrl: "http://shelf.example" } });
   const user = userEvent.setup();
   await user.click(screen.getByTestId("mode-modal-ok"));
   await user.click(screen.getByTestId("menu-button"));
   const sheet = screen.getByTestId("menu-sheet");
-  const selected = within(sheet).getByRole("tab", { selected: true });
-  expect(selected).toHaveAttribute("aria-controls", "agent-tabpanel");
-  expect(selected.id).not.toBe(document.querySelector(".top-menu__row > .shell-nav [aria-selected='true']").id);
-  expect(selected.id.startsWith("phone-tab-")).toBe(true);
-  expect(screen.getByRole("tabpanel")).toHaveAttribute("aria-labelledby", "tab-agent");
+  expect(within(sheet).getByTestId("sheet-nav-agent")).toHaveAttribute("aria-current", "page");
+  expect(within(sheet).getByTestId("sheet-nav-agent").getAttribute("href")).toBe("#agent");
   const ids = [...document.querySelectorAll("[id]")].map((n) => n.id);
   expect(new Set(ids).size).toBe(ids.length);
   expect(document.querySelectorAll('a[href="http://shelf.example"]')).toHaveLength(2); // desktop and open-sheet placements
-  await user.click(within(sheet).getByTestId("nav-diagram"));
-  const diagramTab = await screen.findByTestId("nav-diagram");
-  expect(diagramTab).toHaveAttribute("aria-selected", "true");
-  expect(screen.queryByTestId("menu-sheet")).toBeNull();
+  await user.click(within(sheet).getByTestId("sheet-nav-diagram"));
+  expect(screen.getByTestId("nav-diagram")).toHaveAttribute("aria-current", "page");
+  await waitFor(() => expect(screen.queryByTestId("menu-sheet")).toBeNull());
   expect(document.activeElement).toBe(screen.getByRole("main"));
 });
 
@@ -144,7 +134,7 @@ test("theme and text size are operated only through the shared View menu", async
   const view = screen.getByTestId("view-pop");
   await user.click(within(view).getByTestId("view-theme-dark"));
   expect(document.documentElement).toHaveAttribute("data-theme", "dark");
-  await user.click(within(view).getByRole("button", { name: "A+, larger text" }));
+  await user.click(within(view).getByTestId("view-font-L"));
   expect(window.localStorage.getItem("aag-font-step")).toBe("L");
   expect(screen.queryByTestId("theme-select")).toBeNull();
   expect(screen.queryByTestId("font-stepper")).toBeNull();

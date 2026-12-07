@@ -32,19 +32,33 @@ export function createWorkspaces({ max = 500, ttlMs = 60 * 60 * 1000, now = Date
   };
   return {
     // Runs fn(state) after every earlier write of this workspace has finished. The state is the live object; fn must be synchronous in effect.
-    async write(id, fn) {
+    async write(id, fn, { allowCleared = false, generation: claimed } = {}) {
       const v = touch(id);
-      const result = v.tail.then(() => fn(v));
+      const generation = claimed ?? (v.generation || 0);
+      const result = v.tail.then(() => {
+        if (!allowCleared && (v.generation || 0) !== generation) return { historyCleared: true };
+        return fn(v);
+      });
       v.tail = result.catch(() => {});
       return result;
     },
     // Read-only look: the state if the workspace exists, else a fresh default that is not stored.
     peek(id) { sweep(); const v = map.get(id); return v ? { mode: v.mode, seq: v.seq, runs: v.runs, lastRun: v.lastRun ?? null } : { mode: defaultMode, seq: 0, runs: [], lastRun: null }; },
+    // Claim the current generation before a run makes its external calls; clearHistory invalidates it even though recording happens later.
+    generation(id) { return touch(id).generation || 0; },
+    // Start over clears history only. Invalidate an in-flight run before waiting for the write lock: its late answer is not recorded.
+    async clearHistory(id) {
+      const v = map.get(id);
+      if (!v) return;
+      v.generation = (v.generation || 0) + 1;
+      await this.write(id, (w) => { w.seq = 0; w.runs = []; delete w.lastRun; }, { allowCleared: true });
+    },
     // Clears this workspace's state in place, after any write already queued for it. A workspace that does not exist is left alone (nothing is created).
     async reset(id) {
       const v = map.get(id);
       if (!v) return;
-      await this.write(id, (w) => { w.mode = defaultMode; w.seq = 0; w.runs = []; delete w.lastRun; });
+      v.generation = (v.generation || 0) + 1;
+      await this.write(id, (w) => { w.mode = defaultMode; w.seq = 0; w.runs = []; delete w.lastRun; }, { allowCleared: true });
     },
     size() { return map.size; },
   };

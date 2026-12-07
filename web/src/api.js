@@ -62,3 +62,4 @@ export async function postJsonStream(url, payload, headers = {}, onHop = null) {
 }
 
 export const resetWorkspace = () => workspaceFetch("/api/reset", { method: "POST", body: "{}" }).then((r) => r.ok);
+export const clearRunHistory = () => workspaceFetch("/api/runs/clear", { method: "POST", body: "{}" }).then((r) => r.ok);

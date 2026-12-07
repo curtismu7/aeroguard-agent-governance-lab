@@ -15,7 +15,8 @@ import { DEFAULTS, cleanConfig, chooseTab, setView } from "./quickConfig";
 import PROMPTS_DATA from "../../data/prompts.json";
 import HANDOFF_DATA from "../../data/handoff.json";
 import { AIRLINE } from "./brand/airlineBrand.js";
-import { LAB_NAME, LAB_TAG, LAB_TITLE } from "./labTitle.js";
+import { LAB_TITLE } from "./labTitle.js";
+import { site } from "./site.js";
 
 // The fixture catalog plus the routes and prompts the Step 1 UI reads. UC2.6 is a computed hand-off, UC-LEARN2 a guided one. UC2 runs here and
 // opens the Agent to agent page; its route is the real one from data/handoff.json (owner, 2026-11-09: keep #page-a2a).
@@ -24,6 +25,8 @@ const A2A_UC = { id: "UC2", track: "foundations", title: "A2A delegation", buyer
 const HANDOFF_UC = { id: "UC2.6", track: "foundations", title: "A2A generalist mismatch", buyerStory: "b", pingOneSolution: "s", trigger: { type: "chip", text: "simulate an agent identity mismatch" }, expectedOutcome: "PERMIT", evidence: { tokenChain: [], activity: [] }, maturity: "works", productRoles: {}, primaryTool: null, needs: [], flag: null, opens: "none", linkOut: null, tool: null, live: { status: "idp-only", message: "m" }, guided: false, labInputs: {}, route: { route: "Hand off", app: "a2a-lab", basis: "named in lab entry" } };
 const PROMPTS = [
   { uc: "UC1", text: "show my balance", title: "Delegated access (consent only)", track: "foundations", expectedOutcome: "PERMIT", route: "Here + go deeper" },
+  { uc: "UC3", text: "show my upcoming trips", title: "Delegated access (consent only)", track: "foundations", expectedOutcome: "PERMIT", route: "Here" },
+  { uc: "UC4", text: "what is the status of my flight to Denver", title: "Delegated access (consent only)", track: "foundations", expectedOutcome: "PERMIT", route: "Here" },
   { uc: "UC7", text: "transfer $600 from checking to savings", title: "Transfer needs step-up", track: "controls", expectedOutcome: "STEP_UP", route: "Here + go deeper" },
   { uc: "UC5", text: "use the wrong scope", title: "Wrong or insufficient scope", track: "attacks", expectedOutcome: "DENY_403", route: "Here" },
   { uc: "UC2", text: "hand off to a specialist", title: "A2A delegation", track: "foundations", expectedOutcome: "PERMIT", route: HANDOFF_DATA.routes.UC2.route },
@@ -56,12 +59,12 @@ let A;
 const boot = async (state) => {
   A = api(state); vi.stubGlobal("fetch", A);
   const view = render(<App />);
-  await screen.findByTestId("uc-UC1");
   await screen.findByTestId("wtt-select");
   await waitFor(() => expect(screen.getByTestId("agent-column").textContent).toMatch(/triage-agent/));
   return view;
 };
 const posts = (id) => A.calls.filter((c) => c.method === "POST" && c.path === `/api/run/${id}`);
+const CHAT = "agent-run.chat:/pingair-agent-governance/";
 // The prompt picker (UI standard amendment 2): a select, not chips. fireEvent.change with the option's value is how a pick happens.
 const pickPrompt = async (uc) => {
   const sel = screen.getByTestId("wtt-select");
@@ -81,20 +84,123 @@ const onlyReply = (turn) => {
 beforeEach(() => { window.location.hash = ""; window.sessionStorage.clear(); window.sessionStorage.setItem("aag-mode-seen-mock", "1"); window.sessionStorage.setItem("aag-mode-seen-real", "1"); window.localStorage.clear(); forgetWorkspace(); document.documentElement.removeAttribute("data-theme"); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); window.history.replaceState(null, "", "/"); });
 
+describe("consumer-first views (B6)", () => {
+  test("the site's own text is content only and every prompt it sends is in the airline What to type list", () => {
+    expect(site.nav).toHaveLength(2);
+    expect(site.cards).toHaveLength(3);
+    const airline = PROMPTS_DATA.verticals.airlines.map((p) => p.text);
+    for (const prompt of [...site.nav, ...site.cards]) expect(airline).toContain(prompt.prompt);
+    expect(site.fine).toContain("made up for this lab");
+  });
+
+  test("the site opens with the docked panel; a site button sends exactly its prompt, then Expand, back, details and Consumer view keep the one run with no new POST", async () => {
+    window.history.replaceState(null, "", "/"); // no view query: explicitly choose the site (the suite's build default is details)
+    window.sessionStorage.setItem("agent-run.view:/pingair-agent-governance/", "site");
+    await boot({ prompts: [
+      ...PROMPTS.filter((p) => p.uc !== "UC7"),
+      { uc: "UC7", text: "book a business seat to Denver for $380", title: "Book a domestic seat", track: "foundations", expectedOutcome: "PERMIT", route: "Here" },
+    ] });
+    expect(document.querySelector(".ca-view").getAttribute("data-ca-view")).toBe("site");
+    expect(screen.getByTestId("site-panel")).toBeTruthy();
+    expect(screen.getAllByTestId("shell-bar")).toHaveLength(1);
+    expect(screen.getAllByTestId("agent-column")).toHaveLength(1);
+    const u = userEvent.setup();
+    await u.click(screen.getByTestId("site-ask-book"));
+    const turn = await screen.findByTestId("turn");
+    await within(turn).findByTestId("turn-answer");
+    expect(screen.getByTestId("turn-said").textContent).toBe("book a business seat to Denver for $380");
+    expect(posts("UC7")).toHaveLength(1);
+    expect(screen.getByTestId("turn-answer-text").textContent).toContain("alex.morgan asks triage-agent");
+    await u.click(screen.getByTestId("site-expand"));
+    expect(document.querySelector(".ca-view").getAttribute("data-ca-view")).toBe("full");
+    expect(screen.getAllByTestId("turn")).toHaveLength(1);
+    expect(screen.getByTestId("turn-said").textContent).toBe("book a business seat to Denver for $380");
+    expect(screen.getByTestId("turn-answer-text").textContent).toContain("alex.morgan asks triage-agent");
+    await u.click(screen.getByTestId("ca-back-to-site"));
+    expect(document.querySelector(".ca-view").getAttribute("data-ca-view")).toBe("site");
+    await u.click(screen.getByTestId("extra-view-switch"));
+    expect(document.querySelector(".ca-view").getAttribute("data-ca-view")).toBe("details");
+    expect(screen.getByTestId("sequence-view")).toBeTruthy();
+    expect(screen.getAllByTestId("shell-bar")).toHaveLength(1);
+    expect(screen.getAllByTestId("agent-column")).toHaveLength(1);
+    await u.click(screen.getByTestId("extra-view-switch"));
+    expect(document.querySelector(".ca-view").getAttribute("data-ca-view")).toBe("site");
+    expect(screen.getAllByTestId("turn")).toHaveLength(1);
+    expect(posts("UC7")).toHaveLength(1);
+  });
+
+  test("consumer turns hide steps, outcome and Now with Show each step off; the Ping mark works only while the run is pending", async () => {
+    window.history.replaceState(null, "", "/?full=1");
+    await boot({ runAnswer: () => new Promise((resolve) => { setTimeout(() => resolve({ ok: true, status: 200, json: () => Promise.resolve(runBody("UC1")) }), 35); }) });
+    const u = userEvent.setup();
+    await u.click(screen.getByTestId("ca-chip-UC1"));
+    expect(screen.getAllByTestId("agent-mark").some((m) => m.classList.contains("is-working"))).toBe(true);
+    await screen.findByTestId("turn-answer");
+    const column = screen.getByTestId("agent-column");
+    expect(within(column).queryByTestId("turn-outcome")).toBeNull();
+    expect(within(column).queryByTestId("turn-steps")).toBeNull();
+    expect(within(column).queryByTestId("now-line")).toBeNull();
+    expect(within(column).queryByTestId("turn-evidence")).toBeNull();
+    expect(screen.getByRole("switch", { name: "Show each step" })).not.toBeChecked();
+    expect(screen.getAllByTestId("agent-mark").some((m) => m.classList.contains("is-working"))).toBe(false);
+    await u.click(screen.getByTestId("extra-view-switch"));
+    await u.click(screen.getByRole("switch", { name: "Show each step" }));
+    expect(screen.getByRole("switch", { name: "Show each step" })).toBeChecked();
+    await u.click(screen.getByTestId("extra-view-switch"));
+    expect(screen.getByRole("switch", { name: "Show each step" })).toBeChecked(); // one choice and one mounted agent survives the view switch
+  });
+
+  test("Quick Config opens in Details from Site or Full and the same conversation stays mounted", async () => {
+    await boot({ extraUc: [{ ...A2A_UC, id: "UC3", title: "Show upcoming trips", opens: "none", route: { route: "Here", app: null, basis: null } }] });
+    expect(document.querySelector(".ca-view").getAttribute("data-ca-view")).toBe("details");
+    const u = userEvent.setup();
+    await u.click(screen.getByTestId("extra-view-switch"));
+    expect(document.querySelector(".ca-view").getAttribute("data-ca-view")).toBe("site");
+    await u.click(screen.getByTestId("site-ask-trips"));
+    await screen.findByTestId("turn-answer");
+    expect(posts("UC3")).toHaveLength(1);
+    await u.click(screen.getByTestId("site-expand"));
+    await u.click(screen.getByTestId("qc-open"));
+    await screen.findByTestId("quick-config");
+    expect(document.querySelector(".ca-view").getAttribute("data-ca-view")).toBe("details");
+    expect(screen.getAllByTestId("turn")).toHaveLength(1);
+    expect(posts("UC3")).toHaveLength(1);
+    await u.click(screen.getByTestId("extra-view-switch"));
+    expect(screen.queryByTestId("quick-config")).toBeNull();
+    await u.click(screen.getByTestId("qc-open"));
+    await screen.findByTestId("quick-config");
+    expect(screen.getAllByTestId("turn")).toHaveLength(1);
+  });
+
+  // BLOCKED: kit -- chatResume must keep and validate the vertical so a mixed-vertical restore never relabels or rebuilds a same-id use case.
+
+  test("Start over clears the stored chat; a reload after it starts empty", async () => {
+    await boot();
+    await pickPrompt("UC1");
+    await screen.findByTestId("turn-answer");
+    await waitFor(() => expect(window.sessionStorage.getItem(CHAT)).toContain("UC1"));
+    const u = userEvent.setup();
+    await u.click(screen.getByTestId("start-over"));
+    await waitFor(() => expect(window.sessionStorage.getItem(CHAT)).toBeNull());
+    cleanup(); await boot();
+    expect(screen.queryByTestId("turn")).toBeNull();
+    expect(A.calls.filter((c) => c.method === "POST" && c.path.startsWith("/api/run/"))).toHaveLength(0);
+  });
+});
+
 describe("Agno layout: setup sidebar, agent column, evidence column", () => {
   test("the shell bar holds the app name, shared nav, Quick Config, Reset, Present, View and Mock | Real; no old banner", async () => {
     await boot();
     const bar = document.querySelector(".shell-bar");
-    expect(within(bar).getByRole("heading", { level: 1 }).textContent).toBe(LAB_TITLE);
-    // The header standard's brand markup: the name, then "Demo Lab" as the tagline, and a mark built from the name (not a typed "AG").
-    const h1 = within(bar).getByRole("heading", { level: 1 });
-    expect(h1.querySelector(".shell-brand__name").textContent).toBe(LAB_NAME);
-    expect(h1.querySelector(".shell-brand__tag").textContent).toBe(LAB_TAG);
-    expect(within(bar).getByTestId("brand-mark").textContent).toBe("PAG");
-    for (const id of ["nav", "top-menu", "qc-open", "reset", "presenter", "view-menu", "mode-seg"]) expect(within(bar).getByTestId(id)).toBeTruthy();
-    expect(bar.nextElementSibling).toHaveClass("statusline");
-    expect(screen.queryByTestId("banner")).toBeNull();
-    expect(bar.querySelector(".top-menu__row > .shell-nav")).not.toBeNull();
+    expect(within(bar).getByTestId("shell-brand").textContent).toBe(`PAG${LAB_TITLE}`);
+    expect(within(bar).getByTestId("nav-agent")).toHaveAttribute("aria-current", "page");
+    expect(bar.nextElementSibling.querySelector(".statusline")).not.toBeNull();
+    expect(screen.getAllByTestId("banner")).toHaveLength(1);
+    expect(within(bar).getByRole("navigation", { name: "Lab sections" })).toBeTruthy();
+    expect(screen.getAllByTestId("shell-bar")).toHaveLength(1);
+    const u = userEvent.setup();
+    await u.click(within(bar).getByTestId("view-menu"));
+    expect(within(screen.getByTestId("view-pop")).getAllByRole("group", { name: "Theme" })).toHaveLength(1);
   });
 
   test("the sidebar has New chat, the gateway line, One agent | Several, agent, brain (llama.cpp off when not configured), vertical, the use cases with route tags, and sessions", async () => {
@@ -164,7 +270,7 @@ describe("What to type and the Scripted brain", () => {
     await u.type(screen.getByTestId("composer-input"), "<img src=x onerror=alert(1)> what is the meaning of life{Enter}");
     await screen.findByTestId("turn-nomatch");
     expect(A.calls.filter((c) => c.method === "POST" && c.path.startsWith("/api/run/"))).toHaveLength(1);
-    expect(document.querySelector("img")).toBeNull();
+    expect(document.querySelector('img[src="x"]')).toBeNull(); // typed markup is inert; the Ping avatar is an intentional img
     expect(screen.getAllByTestId("turn-said")[1].textContent).toMatch(/^<img src=x/);
   });
 
@@ -223,6 +329,7 @@ describe("What to type and the Scripted brain", () => {
   test("the demo guide's words come from the cast and the typed prompts of the vertical on screen, not from banking", async () => {
     await boot();
     const u = userEvent.setup();
+    await u.click(screen.getByTestId("help-menu"));
     await u.click(screen.getByTestId("help-link"));
     const guide = await screen.findByTestId("demo-guide");
     const start = within(guide).getByTestId("guide-step-start").textContent;
@@ -582,7 +689,7 @@ describe("Agent to agent page (owner, 2026-11-09: keep it)", () => {
     expect(within(ev).getByTestId("go-deeper").textContent).toMatch(/Go deeper in a2a-lab/);
     expect(within(ev).getByTestId("deeper-open").getAttribute("data-href")).toBe("../a2a-lab/?from=pingair-agent-governance&uc=UC2&vertical=airlines&user=alex.morgan");
     expect(screen.getByTestId("nav-page-a2a").textContent).toBe("Agent to agent"); // the page's entry under More pages
-    await u.selectOptions(screen.getByTestId("nav-more"), "page-a2a");
+    await u.click(screen.getByTestId("nav-page-a2a"));
     expect(window.location.hash).toBe("#page-a2a");
     const page = await screen.findByTestId("extra-a2a");
     expect(within(page).getByRole("heading", { level: 2 }).textContent).toBe("Agent to agent");
@@ -673,7 +780,7 @@ describe("evidence views, Quick Config and the full-page diagrams", () => {
     const u = userEvent.setup();
     await screen.findByTestId("page-sequence");
     expect(screen.queryByTestId("agent-column")).toBeNull();
-    expect(screen.getByTestId("nav-agent").getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByTestId("nav-agent").getAttribute("aria-current")).toBe("page");
     expect(screen.getByTestId("full-empty")).toBeTruthy();
     await u.type(screen.getByTestId("search"), "inspector");
     expect(screen.queryByTestId("uc-UC-LEARN2")).toBeNull(); // guided: no diagram here
@@ -709,68 +816,68 @@ describe("quickConfig rules", () => {
   });
 });
 
-describe("resume after a hand-off", () => {
-  // The turn shows in the DOM before the passive save effect (App.jsx:112) has written it, so wait for the stored outcome before the tab "goes away".
-  const stored = () => waitFor(() => expect(JSON.parse(window.sessionStorage.getItem(`cal.resume.${workspaceId()}`)).turns[0].outcome).toBe("PERMIT"));
-  test("Back from a2a-lab restores the chat (words and outcomes, not the run), adds a note, selects the use case and cleans the address bar", async () => {
-    await boot();
-    const u = userEvent.setup();
-    await pickPrompt("UC1");
-    await within(await screen.findByTestId("turn")).findByTestId("turn-answer");
-    await pickPrompt("UC2.6");
-    await waitFor(() => expect(screen.getAllByTestId("turn")).toHaveLength(2));
-    // The chip's turn is added from a timer (typeAndSend, 260 ms), outside act, so the save effect (App.jsx:112) can run a tick after the turn shows: wait for it.
-    const saved = () => window.sessionStorage.getItem(`cal.resume.${workspaceId()}`);
-    await waitFor(() => expect(JSON.parse(saved()).turns.map((t) => [t.ucId, t.status, t.outcome])).toEqual([["UC1", "done", "PERMIT"], ["UC2.6", "handoff", undefined]]));
-    expect(saved()).not.toMatch(/eyJ|"hops"|"tokens"|"raw"/);
-    cleanup(); // the tab goes to the other app ...
-    window.history.replaceState(null, "", "/?returned=a2a-lab&uc=UC2.6"); // ... and comes Back
-    await boot();
-    const turns = screen.getAllByTestId("turn");
-    expect(turns).toHaveLength(2);
-    expect(within(turns[0]).getByTestId("turn-said").textContent).toBe("show my balance");
-    expect(within(turns[0]).getByTestId("turn-restored").textContent).toMatch(/From before you left: PERMIT\. The evidence is not kept: run it again to see it\./);
-    expect(within(turns[0]).queryByTestId("turn-tokens")).toBeNull();
-    expect(within(turns[1]).getByTestId("handoff-card")).toBeTruthy();
-    expect(screen.getByTestId("turn-note").textContent).toBe("Back from a2a-lab");
-    expect(window.location.search).toBe("");
-    expect(screen.getByTestId("uc-UC2.6").getAttribute("aria-pressed")).toBe("true");
-    expect(A.calls.filter((c) => c.method === "POST" && c.path.startsWith("/api/run/"))).toHaveLength(0); // nothing re-ran by itself
-  });
-
-  test("a plain reload starts fresh; a second Back for the same return adds no second note", async () => {
+describe("resume and hand-off", () => {
+  const CHAT = "agent-run.chat:/pingair-agent-governance/";
+  const stored = () => waitFor(() => expect(JSON.parse(window.sessionStorage.getItem(CHAT)).turns[0].outcome).toBe("PERMIT"));
+  test("a reload restores shown text only and Mock rebuilds one last run in place; a second Back adds no second note", async () => {
     await boot();
     const u = userEvent.setup();
     await pickPrompt("UC1");
     await screen.findByTestId("turn-answer");
     await stored();
-    cleanup(); await boot(); // plain reload: no ?returned
-    expect(screen.queryAllByTestId("turn")).toHaveLength(0);
-    await pickPrompt("UC1");
+    const saved = window.sessionStorage.getItem(CHAT);
+    expect(saved).not.toMatch(/eyJ|"hops"|"tokens"|"raw"|authorization/);
+    cleanup(); await boot();
+    await waitFor(() => expect(A.calls.filter((c) => c.method === "POST" && c.path.startsWith("/api/run/"))).toHaveLength(1));
     await screen.findByTestId("turn-answer");
-    await stored();
-    for (let i = 0; i < 2; i++) { cleanup(); window.history.replaceState(null, "", "/?returned=a2a-lab&uc=UC1"); await boot(); }
     expect(screen.getAllByTestId("turn")).toHaveLength(1);
+    expect(screen.getByTestId("turn-said").textContent).toBe("show my balance");
+    expect(screen.getByTestId("turn-answer-text").textContent).toBe(JSON.parse(saved).turns[0].text);
+    await stored(); // wait for the in-place rebuild's completed turn before remounting again
+    for (let i = 0; i < 2; i++) { cleanup(); window.history.replaceState(null, "", "/?returned=a2a-lab&uc=UC1"); await boot(); await screen.findByTestId("turn-note"); await stored(); }
+    expect(screen.getAllByTestId("turn")).toHaveLength(1);
+    expect(within(screen.getByTestId("turn")).getByTestId("turn-answer-text").textContent).toBe(JSON.parse(saved).turns[0].text); // the note is last, so the kit deliberately does not rebuild the earlier turn
+    expect(A.calls.filter((c) => c.method === "POST" && c.path.startsWith("/api/run/"))).toHaveLength(0); // text survives without a second run
     expect(screen.getAllByTestId("turn-note")).toHaveLength(1);
   });
 
-  test("an unknown returned app restores nothing and adds no note; Reset clears the stored chat", async () => {
+  test("a reload never restores a held or working turn as a hold or a spinner", async () => {
+    await boot({ runAnswer: (id) => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(runBody(id, { outcome: "STEP_UP", hops: [...runBody().run.hops.slice(0, 3), { ...runBody().run.hops[0], n: 4, kind: "tool-held", label: "tool-held", verdict: "held", response: { status: 202, body: { dispatched: false, waiting_for: "STEP_UP", proposed: "I am ready to transfer $600." } } }] })) }) });
+    const u = userEvent.setup();
+    await pickPrompt("UC7");
+    await screen.findByTestId("turn-approval");
+    await waitFor(() => expect(JSON.parse(window.sessionStorage.getItem(CHAT)).turns[0].status).toBe("done"));
+    expect(window.sessionStorage.getItem(CHAT)).not.toContain("STEP_UP");
+    cleanup(); await boot();
+    await screen.findByTestId("turn");
+    expect(screen.queryByTestId("turn-approval")).toBeNull();
+    expect(screen.getByTestId("turn").textContent).not.toMatch(/STEP_UP/);
+    expect(A.calls.filter((c) => c.method === "POST" && c.path.startsWith("/api/run/"))).toHaveLength(1);
+    cleanup();
+    window.sessionStorage.setItem(CHAT, JSON.stringify({ v: 1, turns: [{ said: "show my balance", status: "done", working: true, ucId: "UC1", text: "unfinished", outcome: "PERMIT" }] }));
     await boot();
-    const u0 = userEvent.setup();
+    await screen.findByTestId("turn");
+    expect(screen.getByTestId("turn").textContent).not.toMatch(/unfinished/);
+    expect(screen.queryByText("Working on it…")).toBeNull();
+    expect(screen.getAllByTestId("agent-mark").some((m) => m.classList.contains("is-working"))).toBe(false);
+    expect(A.calls.filter((c) => c.method === "POST" && c.path.startsWith("/api/run/"))).toHaveLength(1); // a working turn does not run again
+  });
+
+  test("Start over clears storage and a reload stays empty; an unknown return adds no note", async () => {
+    await boot();
+    const u = userEvent.setup();
     await pickPrompt("UC1");
     await screen.findByTestId("turn-answer");
     await stored();
+    await u.click(screen.getByTestId("start-over"));
+    await waitFor(() => expect(window.sessionStorage.getItem(CHAT)).toBeNull());
     cleanup();
     window.history.replaceState(null, "", "/?returned=evil-app&uc=UC1");
     await boot();
     expect(screen.queryByTestId("turn-note")).toBeNull();
     expect(screen.queryAllByTestId("turn")).toHaveLength(0);
     expect(window.location.search).toBe("");
-    const u = userEvent.setup();
-    await pickPrompt("UC1");
-    await screen.findByTestId("turn-answer");
-    await u.click(screen.getByTestId("reset"));
-    await waitFor(() => expect(JSON.parse(window.sessionStorage.getItem(`cal.resume.${workspaceId()}`)).turns).toEqual([]));
+    expect(window.sessionStorage.getItem(CHAT)).toBeNull();
   });
 });
 
@@ -930,7 +1037,7 @@ describe("Agent + Evidence standard", () => {
     expect(screen.queryByTestId("run-record")).toBeNull();
   });
 
-  test("Start over is aria-disabled before a run, then clears the chat and the evidence and puts the cursor in the type box", async () => {
+  test("Start over is aria-disabled before a run, then clears server history, chat and evidence, keeps UI settings and focuses the type box", async () => {
     const u = userEvent.setup();
     await boot();
     expect(screen.getByTestId("start-over").getAttribute("aria-disabled")).toBe("true");
@@ -938,10 +1045,29 @@ describe("Agent + Evidence standard", () => {
     await waitFor(() => expect(screen.getAllByTestId("turn").length).toBe(1));
     await waitFor(() => expect(screen.queryByTestId("evidence-starter")).toBeNull());
     await waitFor(() => expect(screen.getByTestId("start-over").getAttribute("aria-disabled")).toBeNull());
+    await u.click(screen.getByTestId("steps-switch"));
+    expect(A.state.runs).toHaveLength(1);
     await u.click(screen.getByTestId("start-over"));
+    await waitFor(() => expect(A.state.runs).toHaveLength(0));
     await waitFor(() => expect(screen.queryAllByTestId("turn")).toHaveLength(0));
     expect(screen.getByTestId("evidence-starter")).toBeTruthy();
+    expect(screen.getByTestId("steps-switch").checked).toBe(true);
+    expect(A.calls.filter((c) => c.path === "/api/runs/clear" && c.method === "POST")).toHaveLength(1);
     expect(document.activeElement).toBe(screen.getByTestId("composer-input"));
+  });
+
+  test("Start over says honestly when the server history could not be cleared", async () => {
+    const u = userEvent.setup();
+    await boot();
+    await u.type(screen.getByTestId("composer-input"), "show my balance{Enter}");
+    await screen.findByTestId("turn-answer");
+    const inner = A;
+    vi.stubGlobal("fetch", (url, opts = {}) => String(url).split("?")[0] === "/api/runs/clear"
+      ? Promise.resolve({ ok: false, status: 500, json: () => Promise.resolve({ error: "no" }) })
+      : inner(url, opts));
+    await u.click(screen.getByTestId("start-over"));
+    expect(await screen.findByTestId("start-over-status")).toHaveTextContent("Start over: server-side history could not be cleared. The visible conversation was cleared; try Start over again.");
+    expect(screen.queryAllByTestId("turn")).toHaveLength(0);
   });
 
   test("Start over during a phone hold denies the held call first, never approves", async () => {

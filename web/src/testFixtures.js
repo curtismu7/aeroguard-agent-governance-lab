@@ -221,7 +221,7 @@ export const RUNS = { workspace: "w-test", mode: "mock", count: 0, max: 100, run
 export function mockApi(state = {}) {
   const s = { mode: "mock", live: "refused", liveReason: "Real is not configured: fill PINGONE_ENVIRONMENT_ID, PINGONE_CLIENT_ID, PINGONE_CLIENT_SECRET in this app's .env beside docker-compose.yml (copy .env.example; PINGONE_REGION is com, eu, ca or asia), then start the lab again (Docker: docker compose up -d).", runs: [], runAnswer: null, ...state };
   const opening = s.mode; // what the server derives on a fresh workspace: Reset returns to it
-  const calls = [];
+  const calls = s.calls || [];
   const json = (status, body) => Promise.resolve({ ok: status >= 200 && status < 300, status, json: () => Promise.resolve(body) });
   const fn = (url, opts = {}) => {
     const method = opts.method || "GET";
@@ -253,6 +253,7 @@ export function mockApi(state = {}) {
     if (path === "/api/diagram") return json(200, DIAGRAM);
     if (path === "/api/shelf") return json(200, { shelfUrl: null }); // ShelfLink: null -> the button renders nothing
     if (path === "/api/runs") return json(200, { ...RUNS, count: s.runs.length, runs: s.runs });
+    if (path === "/api/runs/clear") { if (s.clearFails) return json(500, { error: "server_error" }); s.runs = []; return json(200, { cleared: true, workspace: "w-test" }); }
     if (path === "/api/reset") { s.runs = []; s.mode = opening; s.signedIn = false; return json(200, { reset: "ok", workspace: "w-test" }); }
     if (path.startsWith("/api/run/")) {
       // postJsonStream (owner 2026-11-28): the page asks for a stream; the fixture's runAnswer stands in for the whole

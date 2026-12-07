@@ -80,6 +80,40 @@ test('a full workspace refuses a live run (409) before any call is made, and Res
   } finally { await fake.close(); }
 });
 
+test('clear history preserves mode and sign-in, and a Real run that finishes afterwards is not recorded', async () => {
+  let release;
+  let calls = 0;
+  const real = {
+    configured: () => false, wanted: () => false, missing: () => [], problem: () => null,
+    signOut: () => { throw new Error('history clear must not sign out'); },
+  };
+  const live = {
+    configured: () => true, problem: () => null, origin: () => 'http://127.0.0.1:1',
+    run: async () => {
+      calls += 1;
+      if (calls > 1) await new Promise((resolve) => { release = resolve; });
+      return { mode: 'live', outcome: 'LIVE_OK', traceId: 'stubbed', traceparent: TP, hops: [], tokens: [] };
+    },
+  };
+  await withServer(async (url) => {
+    await put(url, '/api/mode', { mode: 'live' }, W('one'));
+    assert.equal((await run(url, 'UC1', {}, W('one'))).status, 200);
+    const late = post(url, '/api/run/UC1', {}, W('one'));
+    for (let i = 0; i < 50 && calls < 2; i += 1) await new Promise((resolve) => setTimeout(resolve, 5));
+    assert.equal(calls, 2);
+    const cleared = await post(url, '/api/runs/clear', {}, W('one'));
+    assert.equal(cleared.status, 200);
+    assert.deepEqual(await cleared.json(), { cleared: true, workspace: 'one' });
+    assert.equal((await (await get(url, '/api/mode', W('one'))).json()).mode, 'live');
+    release();
+    const lateResponse = await late;
+    assert.equal(lateResponse.status, 200);
+    assert.match((await lateResponse.json()).obsNote, /cleared/);
+    assert.equal((await (await get(url, '/api/runs', W('one'))).json()).count, 0);
+    assert.equal((await post(url, '/api/runs/clear', { extra: true }, W('one'))).status, 400);
+  }, { env: { ...LIVE_ENV, ALLOW_MOCK_SIGNIN: '1' }, live, real, providers: { snapshot: () => ({}), choose: async () => null } });
+});
+
 test('live runs in parallel from one workspace all land in its history in order, and two workspaces do not see each other\'s', async () => {
   await withLive(async (url) => {
     const out = await Promise.all([1, 2].map(() => run(url, 'UC1', { mode: 'live' }, W('live-a'))));

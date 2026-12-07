@@ -12,31 +12,30 @@ import AgentRunLayout from "./agent-run/AgentRunLayout.jsx";
 import SharedAgentColumn from "./agent-run/AgentColumn.jsx";
 import useRevealedHops from "./agent-run/useRevealedHops.js";
 import { nowOf } from "./agent-run/nowLine.js";
-import { governanceOf } from "./agent-run/governance.js";
-import AgentColumn, { Starters, statusOf } from "./components/AgentColumn";
+import { Starters, statusOf } from "./components/AgentColumn";
 import EvidenceColumn from "./agent-run/EvidenceColumn.jsx";
 import FullPageEvidence from "./components/FullPageEvidence";
 import QuickConfig from "./components/QuickConfig";
 import { SET_KEY, activeSet, promptsInSet, savedSet } from "./demoSet";
 import SetupSidebar, { VerticalSelect } from "./components/SetupSidebar";
 import Rail from "./rail/Rail";
-import { getJson, postJson, postJsonStream, resetWorkspace } from "./api";
-import { LAB_MARK, LAB_NAME, LAB_TAG } from "./labTitle.js";
-import { DEFAULT_VERTICAL, EXTRAS, OWN_TOOL_VERTICALS, focusHop, holdWords, newTraceparent, notRunText, pickFullPack, ranCount, setUseCaseTitles, titleOfUc } from "./lib";
-import { matchPrompt, pickStands, reasoningOf } from "./chat";
+import { clearRunHistory, getJson, postJson, postJsonStream, resetWorkspace } from "./api";
+import { LAB_MARK, LAB_TITLE } from "./labTitle.js";
+import { BANNER_LOCAL, DEFAULT_VERTICAL, EXTRAS, OWN_TOOL_VERTICALS, focusHop, holdWords, newTraceparent, notRunText, pickFullPack, ranCount, setUseCaseTitles, titleOfUc } from "./lib";
+import { matchPrompt, pickStands, reasoningOf, replyOf } from "./chat";
 import { isHandoff } from "./handoff";
 const opensApp = (p) => p.route === "Hand off";
 import { decisionOf } from "./decision";
-import { narrowedChip } from "./fare";
+import { narrowedChip, FARE_PHONE_APPROVED } from "./fare";
 import { plainHops, plainRun } from "./plainTitles";
 import { Tag } from "./evidence/Tag";
 import { verticalHeading } from "./components/AgentColumn";
-import { FARE_PHONE_APPROVED } from "./fare";
 import { cleanConfig, loadConfig, saveConfig } from "./quickConfig";
 import { workspaceId } from "./workspace";
-import { loadResume, saveResume, takeReturn } from "./resume";
-import "./top-menu/top-menu.css";
-import VerifyMark from "./components/VerifyMark.jsx";
+import { takeReturn } from "./return";
+import ConsumerViews from "./agent-run/ConsumerViews.jsx";
+import useChatResume from "./agent-run/useChatResume.js";
+import { site } from "./site.js";
 import DemoGuide from "./components/DemoGuide";
 import AgendaSteps from "./components/AgendaSteps";
 import ComparePage from "./components/ComparePage";
@@ -52,8 +51,8 @@ import PresenterDialog from "./components/PresenterDialog";
 import { DEMO_GUIDE, promptGroups, promptsOfStep } from "./demoGuide";
 import MockPhone from "./components/MockPhone";
 import SignInDialog from "./components/SignInDialog";
-import TopMenu, { applyFontSize } from "./top-menu/TopMenu.jsx";
-import StoryToggle, { storyKey } from "./story/StoryToggle.jsx";
+import { applyFontSize } from "./top-menu/TopMenu.jsx";
+import { storyKey } from "./story/StoryToggle.jsx";
 import ModeModal from "./mode-modal/ModeModal.jsx";
 // Story mode is loaded only when the viewer switches it on, so the page in Demo mode does not pay for it.
 const StoryRoot = lazy(() => import("./StoryRoot.jsx"));
@@ -103,50 +102,25 @@ export const MODE_LINES = {
   hosted: "Mock (hosted copy): HIVE is represented and never called, thresholds, personas and amounts are lab-invented, and no tenant or live system is reached.",
 };
 
-export function AgentNav({ current, extraKey, extraNav, onSelect }) {
-  const generated = useId().replace(/[^a-zA-Z0-9]/g, "");
-  const navRef = useRef(null);
-  // Before the sheet parent is detected, each copy has its generated id; afterwards the desktop's public
-  // aria-labelledby stays `tab-*` and the phone copy keeps its unique prefix. No duplicate ids on first render.
-  const [phone, setPhone] = useState(null);
-  useLayoutEffect(() => { setPhone(Boolean(navRef.current?.closest(".sheet"))); }, []);
-  const id = phone === null ? `initial-tab-${generated}` : phone ? `phone-tab-${generated}` : "tab";
-  const keyNav = (e, i) => {
-    const forward = e.key === "ArrowDown" || e.key === "ArrowRight";
-    if (!forward && e.key !== "ArrowUp" && e.key !== "ArrowLeft") return;
-    e.preventDefault();
-    const next = BASE_NAV[(i + (forward ? 1 : BASE_NAV.length - 1)) % BASE_NAV.length];
-    onSelect(next.id);
-    e.currentTarget.closest(".shell-nav__list")?.querySelector(`[data-nav="${next.id}"]`)?.focus();
-  };
-  return <nav ref={navRef} className="shell-nav" aria-label="Agent areas">
-    <div role="tablist" aria-orientation="horizontal" className="shell-nav__list" data-testid="nav">
-      {BASE_NAV.map((n, i) => <button key={n.id} id={`${id}-${n.id}`} data-nav={n.id} role="tab" type="button" aria-selected={current === n.id} aria-controls={current === n.id ? "agent-tabpanel" : undefined} tabIndex={current === n.id || (extraKey && i === 0) ? 0 : -1} onClick={() => onSelect(n.id)} onKeyDown={(e) => keyNav(e, i)} data-testid={`nav-${n.id}`}>{n.label}</button>)}
-    </div>
-    {extraNav.length > 0 && <label className="shell-more"><span className="sr-only">More pages</span><select id={`${id}-more`} value={extraKey ? current : ""} aria-controls={extraKey ? "agent-tabpanel" : undefined} onChange={(e) => { if (e.target.value) onSelect(e.target.value); }} data-testid="nav-more"><option value="">More ({extraNav.length})</option>{extraNav.map((n) => <option key={n.id} value={n.id} data-testid={`nav-${n.id}`}>{n.label}</option>)}</select></label>}
-  </nav>;
-}
-
 export default function App() {
-  // Resume (sessionStorage per workspace, ids and shown text only; see resume.js), read once before the first render, and ONLY when the page
-  // loads with a valid ?returned=<known app>&uc=<id> (Back from a hand-off). A plain load or reload starts fresh, as before.
+  // Back from a hand-off adds one note to the resumed chat. The chat itself comes from the shared text-only store, on every reload.
   const [back] = useState(() => takeReturn());
-  const [resumed] = useState(() => (back ? loadResume(workspaceId()) : null));
+  const [hasServedBanner] = useState(() => Boolean(document.querySelector('[data-testid="banner"]')));
   const [info, setInfo] = useState(null);
   const [story, setStory] = useState(null);
   const [mode, setMode] = useState(null);
   const [modeSettings, setModeSettings] = useState(null);
   const [modeMsg, setModeMsg] = useState("");
   const [modeFailed, setModeFailed] = useState(false);
-  const [vertical, setVertical] = useState(resumed?.vertical || DEFAULT_VERTICAL);
-  const [persona, setPersona] = useState(resumed?.persona || "standard");
+  const [vertical, setVertical] = useState(DEFAULT_VERTICAL);
+  const [persona, setPersona] = useState("standard");
   const [catalog, setCatalog] = useState(null);
   const [prompts, setPrompts] = useState([]);
   const [setChoice, setSetChoiceState] = useState(savedSet); // "demo": only the eight cases of today's demo; "all": every use case (the whole catalog stays loaded either way)
   const setSetChoice = (c) => { setSetChoiceState(c); try { window.localStorage.setItem(SET_KEY, c); } catch { /* storage blocked */ } };
   const [instrConfig, setInstrConfig] = useState(null); // the default instructions, the presets and the override phrases (GET /api/instructions)
   const [instrEdit, setInstrEdit] = useState(null); // the edited instructions, or null while the default is in use
-  const [selectedId, setSelectedId] = useState(resumed?.selectedId ?? null);
+  const [selectedId, setSelectedId] = useState(null);
   const [results, setResults] = useState({});
   const [running, setRunning] = useState(false);
   const [opened, setOpened] = useState({});
@@ -160,8 +134,14 @@ export default function App() {
   useEffect(() => { applyFontSize(fontStep); try { window.localStorage.setItem(FONT_KEY, fontStep); } catch { /* storage blocked */ } }, [fontStep]);
   const [cfg, setCfg] = useState(() => loadConfig(workspaceId()));
   const [qcOpen, setQcOpen] = useState(false);
+  useEffect(() => {
+    if (!qcOpen) return undefined;
+    const close = (event) => { if (event.target.closest?.('[data-testid="extra-view-switch"], [data-testid="extra-view-switch-sheet"]')) setQcOpen(false); };
+    document.addEventListener("click", close, true);
+    return () => document.removeEventListener("click", close, true);
+  }, [qcOpen]);
   const [evView, setEvView] = useState("sequence"); // the evidence view on show: Sequence first (criterion 26), not remembered
-  const [turns, setTurns] = useState(resumed?.turns || []);
+  const [turns, setTurns] = useState([]);
   const [selHop, setSelHop] = useState(null);
   const [several, setSeveral] = useState(false);
   const [sessions, setSessions] = useState([]);
@@ -185,14 +165,14 @@ export default function App() {
   const pendingRun = useRef(null);
   const runRef = useRef(null);
   const runSeq = useRef(0);
-  const turnSeq = useRef(resumed?.turns.length || 0);
-  useEffect(() => { saveResume(workspaceId(), { turns, selectedId, vertical, persona }); }, [turns, selectedId, vertical, persona]);
+  const turnSeq = useRef(0);
   // Back from a hand-off: the chat above is already restored and the address bar cleaned (takeReturn); select the use case and add a short
   // note, unless the last turn is already that same note.
   useEffect(() => {
     if (!back) return;
     setSelectedId(back.uc);
     const said = `Back from ${back.app}`;
+    setTurns((ts) => ts.map((t) => (t.status === "note" ? { ...t, ucId: null, vertical: null, text: "", runStatus: null, hopCount: null, held: null } : t)));
     setTurns((ts) => (ts.length && ts[ts.length - 1].status === "note" && ts[ts.length - 1].said === said ? ts : [...ts, { id: ++turnSeq.current, status: "note", said }]));
   }, [back]);
 
@@ -278,7 +258,7 @@ export default function App() {
   const nav = [...BASE_NAV, ...extraNav];
   const page = FULL_PAGES.includes(view) ? view : null;
   const current = page ? "agent" : nav.some((n) => n.id === view) ? view : "agent"; // a hash for a page that is not open falls back to the agent
-  const select = (id) => { const sheetOpen = document.querySelector('[data-testid="menu-button"][aria-expanded="true"]'); sheetOpen?.click(); setView_(id); try { window.history.replaceState(null, "", `#${id}`); } catch { /* ignore */ } if (sheetOpen) queueMicrotask(() => document.getElementById("main")?.focus()); };
+  const select = (id) => { const sheetOpen = document.querySelector('[data-testid="menu-sheet"]'); setView_(id); try { window.history.replaceState(null, "", `#${id}`); } catch { /* ignore */ } if (sheetOpen) queueMicrotask(() => document.getElementById("main")?.focus()); };
   // The talk track floats over every tab (owner 2026-11-13): selecting the talk tab opens it; it stays open across
   // tabs while you demo, until the dialog itself is closed.
   useEffect(() => { if (current === "talk") setTalkOpen(true); }, [current]);
@@ -286,7 +266,7 @@ export default function App() {
   const allUc = catalog?.tracks.flatMap((t) => t.usecases) || [];
   setUseCaseTitles(allUc); // the words for each use case, for the places that only hold an id
   // A restored turn holds a use case id only; it gets the use case back from this vertical's catalog (another vertical's turn stays text only).
-  const shownTurns = turns.map((t) => (t.restored && !t.uc && t.ucId && t.vertical === vertical ? { ...t, uc: allUc.find((u) => u.id === t.ucId) } : t));
+  const shownTurns = turns.map((t) => (t.restored && !t.uc && t.ucId ? { ...t, uc: allUc.find((u) => u.id === t.ucId) } : t));
   const uc = allUc.find((u) => u.id === selectedId) || null;
   const personas = info?.personas || ["standard", "premium"];
   const result = uc ? results[resultKey(uc.id, vertical, persona, mode)] : null;
@@ -369,8 +349,9 @@ export default function App() {
     if (!u || running) return;
     const mine = ++runSeq.current;
     const key = resultKey(u.id, vertical, who, mode);
-    const tid = turn ? ++turnSeq.current : null;
-    if (turn) setTurns((ts) => [...ts, { id: tid, uc: u, vertical, status: "running", ...turn }]);
+    const tid = turn?.reuseId ?? (turn ? ++turnSeq.current : null); // Mock reload: rebuild the restored turn in place, never a new turn
+    if (turn && !turn.reuseId) setTurns((ts) => [...ts, { id: tid, uc: u, vertical, status: "running", ...turn }]);
+    if (turn?.reuseId) { setSelectedId(u.id); patchTurn(tid, { uc: u, vertical, status: "running", restored: false, rebuilding: true }); }
     setRunning(true);
     window.dispatchEvent(new CustomEvent("paad:run-start")); // Story's host watches these two events (shared story contract)
 
@@ -398,7 +379,7 @@ export default function App() {
     if (res.status === 403 && res.body?.error === "mock_in_real_refused") setModeMsg(res.body.detail);
     setResults((r) => ({ ...r, [key]: res }));
     setRunCount((n) => n + 1);
-    if (tid) patchTurn(tid, { status: "done", result: res });
+    if (tid) patchTurn(tid, { status: res.ok ? "done" : "refused", result: res, restored: false });
     if (res.ok) {
       const run = res.body.run;
       setLast({ run, ucId: u.id });
@@ -419,6 +400,16 @@ export default function App() {
       } else setPhoneApproval(null);
     }
   };
+  // The shared store keeps shown text only. Mock rebuilds the last eligible restored turn in place; Real never posts on reload.
+  const resumeTurns = shownTurns.map((t) => ({ ...t, working: t.status === "running", outcome: t.result?.ok ? t.result.body.run?.outcome : t.outcome }));
+  useChatResume({
+    labId: LAB_ID, turns: resumeTurns, setTurns, mode, modeKnown: Boolean(mode && catalog),
+    textOf: (t) => { const r = t.result?.ok ? replyOf(t.result.body.run) : null; return r?.approval?.say || r?.approval?.body || r?.text || ""; },
+    rebuild: (t) => {
+      const u = allUc.find((x) => x.id === t.ucId);
+      if (u && !isHandoff(u) && !running) startRun(u, { reuseId: t.id, said: t.said, how: "picked", source: "reloaded" }, personaFor(u) || persona);
+    },
+  });
   const run = () => startRun(uc, { said: `Run “${uc?.title}” (picked from the list)`, how: "picked" });
 
   // The mock phone decided. On a REAL approval, retry the held use case with the approved session id — the server
@@ -536,7 +527,7 @@ export default function App() {
   }, [loadMode, loadSignin, realLevel]);
 
   // Start over (criterion 25): a held call (the phone, pending) is denied first, never approved; then the run in flight is dropped and the chat,
-  // the evidence, the results and the selection are cleared, and Story ends when it was on. The workspace's runs on the server stay (Reset does that).
+  // its server-side history, the evidence and the results are cleared. The view, UI settings and use-case selection stay (Reset is the full reset).
   const phonePending = phoneApproval?.state === "pending";
   const denyHeld = useCallback(async () => {
     const p = phoneApproval;
@@ -547,12 +538,15 @@ export default function App() {
     setPhoneApproval(null);
     return true;
   }, [phoneApproval]);
-  const startOver = useCallback(({ story: storyWasOn } = {}) => {
+  const startOver = useCallback(async ({ story: storyWasOn } = {}) => {
     runSeq.current += 1;
     dropPick();
     setRunning(false); setLiveRun(null); setPhoneApproval(null);
-    setTurns([]); setResults({}); setLast(null); setSelHop(null); setSelectedId(null); setEvView("sequence");
+    setTurns([]); setResults({}); setLast(null); setSelHop(null); setEvView("sequence");
     if (storyWasOn) leaveStory();
+    const ok = await clearRunHistory().catch(() => false);
+    setResetMsg(ok ? "Started over. The conversation and server-side history were cleared; your mode and sign-in stayed." : "Start over: server-side history could not be cleared. The visible conversation was cleared; try Start over again.");
+    setRunCount((n) => n + 1);
   }, [leaveStory]); // eslint-disable-line react-hooks/exhaustive-deps -- dropPick and the setters only touch refs and state
 
   const signedIn = Boolean(signin?.signedIn);
@@ -573,166 +567,117 @@ export default function App() {
   const verticalSelect = <VerticalSelect vertical={vertical} verticals={verticals} onChange={setVertical} />;
   const lastTurn = shownTurns[shownTurns.length - 1];
   const showHandoff = Boolean(uc && isHandoff(uc) && !evRun);
+  const consumerPrompts = promptsShown.filter((p) => !isHandoff(allUc.find((x) => x.id === p.uc) || {}));
+  const shellBarProps = {
+    brand: { mark: LAB_MARK, name: LAB_TITLE },
+    nav: { items: nav.map(({ id, label }) => ({ id, label })), current, onSelect: select },
+    ...(!hostedBuild && mode ? { mode: { value: mode === "live" ? "real" : "mock", onChange: chooseMode, realAvailable: modeSettings?.live === "allowed", realHint: modeSettings?.liveReason || "Real is not configured. Mock keeps working." } } : {}),
+    theme: { value: theme, onChange: setTheme },
+    fontSize: { value: fontStep, onChange: setFontStep },
+    present: { active: presenter, onToggle: () => setPresenter((v) => !v), label: "Presenter (P)" },
+    demoStory: { value: storyOn ? "story" : "demo", onChange: (v) => { try { localStorage.setItem(storyKey(STORY_PREFIX), v); } catch { /* no memory */ } setToggleKey((k) => k + 1); } },
+    talkTrack: { active: talkOpen, onToggle: () => setTalkOpen((v) => !v) },
+    help: { onClick: () => setGuideOpen(true), label: "Demo guide" },
+    shelfUrl: info?.shelfUrl || undefined,
+    version: info?.version || null,
+    onReset: reset,
+    showSignIn: mode === "live" && realLevel === "full",
+    signedIn: { subject: signedIn ? (signin?.user?.name || "demo user") : null, onSignIn: () => setSignOpen(true), onSignOut: signOut },
+  };
+  const agentEl = (<SharedAgentColumn
+    live={live}
+    agent={{ name: cast.castAgent || "agent", actingFor: `${userId || "the customer"} · ${cast.castBrand || verticalLabel}` }}
+    now={nowOf(live)}
+    status={busy ? "running" : phonePending ? "held" : statusOf(lastTurn)}
+    starter={<Starters agent={cast.castAgent} brand={cast.castBrand} prompts={promptsShown} typeAndSend={(text, how) => say(text, how === "llm" ? "llm" : "starter")} stub={!promptsShown.length} step={wtStep} person={cast.castPerson} fare={Boolean(cast.castFareRule)} />}
+    turns={resumeTurns}
+    renderTurn={(t, turnView) => (
+      <Turn key={t.id} turn={t} onHop={onHop} onPreview={preview} userId={userId} running={busy} {...turnView} narrow={!turnView.thinking && t.result?.ok ? narrowedChip(t.result.body.run) : null} />
+    )}
+    panel={resetMsg ? <p className="agentcol__note notice" data-tone={resetMsg.startsWith("Start over:") || resetMsg.startsWith("Reset failed") ? "warn" : "info"} role="status" data-testid="start-over-status"><span className="notice__body">{resetMsg}</span></p> : null}
+    scrollKey={shownTurns.map((t) => `${t.id}${t.status || ""}${t.result ? (t.result.ok ? "ok" : "err") : ""}`).join("|")}
+    picker={stub || !wtGroupsAll.length ? null : {
+      heading: wtStep ? `What to type · Step ${DEMO_GUIDE.findIndex((g) => g.id === wtStep.id) + 1} · ${wtStep.short} · ${verticalHeading(vertical, verticalLabel)}` : `What to type · ${verticalHeading(vertical, verticalLabel)}`,
+      label: wtStep ? `Prompts for step ${DEMO_GUIDE.findIndex((g) => g.id === wtStep.id) + 1} (${wtMine.length})` : `Pick a prompt (${wtPickerList.length})`,
+      groups: wtGroupsAll,
+    }}
+    foot={stub ? <p className="muted" data-testid="wtt-stub">{verticalHeading(vertical, verticalLabel)}: no demo pack yet. {pickFullPack(verticals)} to chat.</p> : null}
+    composer={{ kind: "chat", onSubmit: (text) => say(text, "typed"), running: busy, maxLength: 400, placeholder: stub ? "No demo pack for this vertical yet" : `Type what a ${cast.castPerson || "customer"} would say` }} />);
+  const layoutProps = { labId: LAB_ID, onStartOver: startOver, denyHeld, heldAt: "the approval phone", onAnswer: () => document.querySelector('[data-testid="mp-allow"], [data-testid="mp-deny"]')?.focus() };
+  const detailsPage = (agentSlot) => (<>
+    <div className="statusline">
+      <span className="chip" data-testid="workspace">Workspace: {workspaceId()}</span>
+      {(modeMsg || modeFailed) && <p className="notice" role="status" data-testid="mode-msg">{modeMsg || "Server did not answer."}</p>}
+    </div>
+    <p className="sr-only" aria-live="polite">{resetMsg}</p>
+    <main className="content" id="main" tabIndex={-1}>
+      <div aria-label={BASE_NAV.find((item) => item.id === current)?.label || (extraKey ? "More pages" : "Agent")}>
+        {error && <p className="app-error" role="alert">Could not load the lab ({error}). Is the server running?</p>}
+        <PresenterDialog open={presenter} onClose={() => setPresenter(false)}>
+          {current === "agent" && !page && <AgentInstructions config={instrConfig} text={instrEdit} onText={setInstrEdit} />}
+          <AgendaSteps step={agendaStep} onStep={(i) => setAgendaStep(Math.max(0, Math.min(DEMO_GUIDE.length - 1, i)))} onRun={guideRun} onCompare={guideCompare} activeUc={guideRunning} cast={cast} prompts={prompts} only={Boolean(demoIds)} />
+          {sayNotes.length > 0 && <aside className="say" data-testid="presenter-say" aria-label="Talk track">{sayNotes.map((t) => <p key={t.id}><strong>{t.title}.</strong> {t.say}</p>)}</aside>}
+          {current === "agent" && !page && (evRun?.hops || []).length > 0 && <HopCaption hops={evRun.hops} selected={selHop} onSelect={setSelHop} />}
+        </PresenterDialog>
+        {current === "agent" && page === "compare" && <ComparePage key={`${comparePreset || "first"}${demoIds ? "-demo" : ""}`} vertical={vertical} startPreset={comparePreset} cast={cast} prompts={prompts} only={Boolean(demoIds)} onBack={() => { setComparePreset(null); select("agent"); }} />}
+        {current === "agent" && page && page !== "compare" && <FullPageEvidence page={page} onPage={select} onBack={() => select("agent")} catalog={catalog} selectedId={selectedId} failed={!catalog && !!error} onPickRun={(id) => { pick(id); const u = allUc.find((x) => x.id === id); startRun(u, null, personaFor(u) || persona); }} run={evRun} running={running} selHop={selHop} onSelect={setSelHop} verticalSelect={verticalSelect} />}
+        {current === "agent" && !page && (
+          <div className="agno" data-several={several ? "true" : undefined}>
+            {!presenter && <Rail storageKey="aag.setup" label="Setup" defaultCollapsed>
+              <SetupSidebar onNewChat={() => { dropPick(); setTurns([]); setSelHop(null); }} host={mode !== "live" || (realLevel === "full" && uc?.realGate?.real === false) ? cast.castHost : null} several={several} setSeveral={setSeveral} agent={cast.castAgent} vertical={vertical} verticals={verticals} onVertical={setVertical} sessions={sessions} onSession={pick} brain={cfg.brain} brainInfo={brainInfo} onBrain={(b) => setCfg((c) => ({ ...c, brain: b }))} demoSet={casesFor(cast) ? { choice: setChoice, onChoice: setSetChoice, total: catalog?.total } : null}>
+                <UseCasePicker catalog={catalog} selectedId={selectedId} onPick={pick} failed={!catalog && !!error} keep={demoIds || several ? (u) => (!demoIds || demoIds.has(u.id)) && (!several || isHandoff(u)) : null} />
+                <AgentInstructions config={instrConfig} text={instrEdit} onText={setInstrEdit} />
+              </SetupSidebar>
+            </Rail>}
+            {agentSlot}
+          </div>
+        )}
+        {current === "runs" && <RunHistory refresh={runCount} />}
+        {current === "diagram" && <DiagramView vertical={vertical} resetSignal={resetSignal} lastRun={last} />}
+        {talkOpen && story && <TalkTrack talk={story.talkTrack} onRun={talkRun} activeUc={guideRunning} cases={casesFor(cast)} cast={cast} prompts={prompts} onCase={caseRun} onLink={caseLink} onClose={() => { setTalkOpen(false); if (current === "talk") select("agent"); }} />}
+        {current === "talk" && !story && <p className="muted">{error ? "The talk track could not be loaded." : "Loading..."}</p>}
+        {extraKey && opened[extraKey] && <ExtraPage opens={extraKey} entry={opened[extraKey]} />}
+      </div>
+    </main>
+  </>);
+  layoutProps.evidence = qcOpen ? (
+    <QuickConfig id="quick-config" config={cfg} brainInfo={brainInfo} onBrain={(b) => setCfg((c) => ({ ...c, brain: b }))} onRouting={(r) => setCfg((c) => ({ ...c, routing: r }))} onText={(t) => setCfg((c) => ({ ...c, text: t }))} onPresenter={setPresenter} onReset={() => setCfg(cleanConfig(null))} onClose={() => { setQcOpen(false); document.querySelector('[data-testid="qc-open"]')?.focus(); }} />
+  ) : (
+    <EvidenceColumn hops={evRun?.hops || []} shown={live.shown} holds="terminal" started={live.revealed > 0} selected={selHop} onSelect={setSelHop} onCloseDetail={() => setSelHop(null)} working={live.playing || (running && !evRun)} JsonView={Json} onReplay={live.replay} saveTurns={shownTurns.filter((t) => t.result?.ok && t.result.body?.run === evRun).slice(-1)} decision={complete && d && bannerOutcome(d) ? { outcome: bannerOutcome(d), text: d.reason } : null} count={live.revealed > 0 && live.revealed < (evRun?.hops || []).length ? undefined : evRun ? `${evRun.useCase?.title} · ${ranCount(evRun.hops || [])} hops${notRunText(evRun.hops || [])}` : undefined} hint="Click a step, an actor or a tool-call pill for its full detail." view={evView} onView={setEvView} runKey={runKey} real={mode === "live"} expectAct={expectAct} tokenKinds={["sign-in", "actor-token", "token-exchange", "a2a-exchange-1", "a2a-exchange-2", "consent"]} headerExtra={<><button type="button" onClick={() => select("compare")} data-testid="open-compare" title="Two runs side by side: what is decided differently">Compare</button><button type="button" onClick={() => select("sequence")} data-testid="full-sequence" title="The sequence view on a page of its own">Full page</button></>} replace={showHandoff ? <HandoffSummary uc={uc} catalog={catalog} vertical={vertical} userId={userId} /> : undefined}>
+      {complete && evRun && <DecisionCard run={evRun} />}
+      {complete && evRun && <PrivilegePanel run={evRun} />}
+      {complete && evRun && uc && evRun.useCase?.id === uc.id && <GoDeeper uc={uc} vertical={vertical} userId={userId} />}
+      {complete && evRun && <Why steps={why} testId="evidence-why" />}
+      {uc && <details className="ucpanel" open ref={runRef} data-testid="uc-panel"><summary>{uc.title}: inputs, persona, Run and the raw result</summary><RunPanel uc={uc} vertical={vertical} verticals={verticals} persona={persona} setPersona={setPersona} personas={personas} onRun={run} running={busy} result={result} mode={mode} realLevel={realLevel} /></details>}
+      {uc && <RunObs head={result ? headOf(result.body) : null} loading={busy} />}
+    </EvidenceColumn>
+  );
+  const overlays = <>
+    <ModeModal mode={info && mode ? (mode === "live" ? "real" : "mock") : null} lines={{ mock: info?.hosted ? MODE_LINES.hosted : MODE_LINES.mock, real: MODE_LINES.real }} suppress={storyOn} storageKey="aag-mode" />
+    <span hidden aria-hidden="true" data-testid="mode" data-mode={mode || ""} />
+    <SignInDialog isOpen={signOpen} username={signin?.username} onClose={() => { setSignOpen(false); pendingRun.current = null; }} onSignedIn={afterSignIn} />
+    <DemoGuide isOpen={guideOpen} onClose={() => setGuideOpen(false)} onRun={guideRun} onCompare={(s) => { setGuideOpen(false); guideCompare(s); }} activeUc={guideRunning} catalog={catalog} cast={cast} prompts={prompts} only={Boolean(demoIds)} />
+    {phoneApproval && <MockPhone approval={phoneApproval} onDecided={onPhoneDecided} onClose={() => {}} approvedSentence={phoneApproval.kind !== "real" && last?.run?.fareRule ? FARE_PHONE_APPROVED : undefined} />}
+  </>;
+  const openQuickConfig = () => {
+    if (!qcOpen) {
+      if (page || current !== "agent") select("agent");
+      // The shared view switch is controlled by ConsumerViews; call its existing Details action, not a second view store.
+      document.querySelector('[data-testid="extra-view-switch"][title^="Today"]')?.click();
+    }
+    setQcOpen((open) => !open);
+  };
   return (
     <div className="app" data-presenter={presenter ? "true" : undefined} data-text={cfg.text}>
       <button type="button" className="skip" onClick={() => document.getElementById("main")?.focus()} data-testid="skip">Skip to the main content</button>
-      <ModeModal mode={info && mode ? (mode === "live" ? "real" : "mock") : null} lines={{ mock: info?.hosted ? MODE_LINES.hosted : MODE_LINES.mock, real: MODE_LINES.real }} suppress={storyOn} storageKey="aag-mode" />
-      <header className="shell-bar">
-        <div className="shell-brand">
-          <span className="shell-logo" aria-hidden="true" data-testid="brand-mark">{LAB_MARK}</span>
-          <h1 className="shell-name shell-brand__text"><span className="shell-brand__name">{LAB_NAME}</span> <span className="shell-brand__tag">{LAB_TAG}</span></h1>
-        </div>
-        <>
-          <TopMenu
-            {...(!hostedBuild && mode ? { mode: { value: mode === "live" ? "real" : "mock", onChange: chooseMode, realAvailable: modeSettings?.live === "allowed", realHint: modeSettings?.liveReason || "Real is not configured. Mock keeps working." } } : {})}
-            theme={{ value: theme, onChange: setTheme }}
-            fontSize={{ value: fontStep, onChange: setFontStep }}
-            present={{ active: presenter, onToggle: () => setPresenter((v) => !v), label: "Presenter (P)" }}
-            talkTrack={{ active: talkOpen, onToggle: () => setTalkOpen((v) => !v) }}
-            help={{ onClick: () => setGuideOpen(true), label: "Demo guide" }}
-            shelfUrl={info?.shelfUrl || undefined}
-            version={info?.version || null}
-            onReset={reset}
-            showSignIn={mode === "live" && realLevel === "full"}
-            signedIn={{ subject: signedIn ? (signin?.user?.name || "demo user") : null, onSignIn: () => setSignOpen(true), onSignOut: signOut }}
-            extra={<VerifyMark id="pingair-agent-governance-lab" headers={() => ({ "x-workspace": workspaceId() })} />}
-          >
-            {!presenter && <><AgentNav current={current} extraKey={extraKey} extraNav={extraNav} onSelect={select} /><span className="shell-lab-tools"><StoryToggle key={`sheet-${toggleKey}`} prefix={STORY_PREFIX} onChange={setStoryOn} /><button type="button" className="tbtn tbtn--icon" title="Quick Config" aria-label="Quick Config" aria-expanded={qcOpen} onClick={() => { setQcOpen((v) => !v); if (page || current !== "agent") select("agent"); }} data-testid="qc-open"><svg className="ic" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" width="1.25em" height="1.25em"><path d="M4 7h16M4 17h16M8 4v6m8 4v6" /></svg></button></span></>}
-          </TopMenu>
-          {storyOn ? (
-            <StoryBoundary onExit={leaveStory}>
-              <Suspense fallback={null}>
-                <StoryRoot mode={mode === "live" ? "real" : "mock"} ready onExit={leaveStory} prefix={STORY_PREFIX} />
-              </Suspense>
-            </StoryBoundary>
-          ) : null}
-          {/* The opening mode is the server's; tests and scripts read it here (no words) and switch it with POST /api/mode. */}
-          <span hidden aria-hidden="true" data-testid="mode" data-mode={mode || ""} />
-        </>
-      </header>
-      <div className="statusline">
-        <span className="chip" data-testid="workspace">Workspace: {workspaceId()}</span>
-        {(modeMsg || modeFailed) && <p className="notice" role="status" data-testid="mode-msg">{modeMsg || "Server did not answer."}</p>}
-      </div>
-      <p className="sr-only" role="status" aria-live="polite">{resetMsg}</p>
-      <main className="content" id="main" tabIndex={-1}>
-        <div id="agent-tabpanel" role="tabpanel" aria-labelledby={extraKey ? "tab-more" : `tab-${current}`} aria-label={BASE_NAV.find((item) => item.id === current)?.label || (extraKey ? "More pages" : "Agent")}>
-          {error && <p className="app-error" role="alert">Could not load the lab ({error}). Is the server running?</p>}
-          {/* Presenter mode's walkthrough, notes and hop caption float in their own window, never in the agent column or above the evidence (criterion 26). */}
-          <PresenterDialog open={presenter} onClose={() => setPresenter(false)}>
-            {/* The Setup rail is hidden in presenter mode: the agent's instructions (Default and Poisoned presets, a demo beat) come along here. */}
-            {current === "agent" && !page && <AgentInstructions config={instrConfig} text={instrEdit} onText={setInstrEdit} />}
-            <AgendaSteps step={agendaStep} onStep={(i) => setAgendaStep(Math.max(0, Math.min(DEMO_GUIDE.length - 1, i)))} onRun={guideRun} onCompare={guideCompare} activeUc={guideRunning} cast={cast} prompts={prompts} only={Boolean(demoIds)} />
-            {sayNotes.length > 0 && (
-              <aside className="say" data-testid="presenter-say" aria-label="Talk track">
-                {sayNotes.map((t) => <p key={t.id}><strong>{t.title}.</strong> {t.say}</p>)}
-              </aside>
-            )}
-            {current === "agent" && !page && (evRun?.hops || []).length > 0 && <HopCaption hops={evRun.hops} selected={selHop} onSelect={setSelHop} />}
-          </PresenterDialog>
-          {current === "agent" && page === "compare" && <ComparePage key={`${comparePreset || "first"}${demoIds ? "-demo" : ""}`} vertical={vertical} startPreset={comparePreset} cast={cast} prompts={prompts} only={Boolean(demoIds)} onBack={() => { setComparePreset(null); select("agent"); }} />}
-          {current === "agent" && page && page !== "compare" && (
-            <FullPageEvidence page={page} onPage={select} onBack={() => select("agent")} catalog={catalog} selectedId={selectedId} failed={!catalog && !!error}
-              onPickRun={(id) => { pick(id); const u = allUc.find((x) => x.id === id); startRun(u, null, personaFor(u) || persona); }}
-              run={evRun} running={running} selHop={selHop} onSelect={setSelHop} verticalSelect={verticalSelect} />
-          )}
-          {current === "agent" && !page && (
-            <div className="agno" data-several={several ? "true" : undefined}>
-              {!presenter && (
-                <Rail storageKey="aag.setup" label="Setup" defaultCollapsed>
-                <SetupSidebar onNewChat={() => { dropPick(); setTurns([]); setSelHop(null); }} host={mode !== "live" || (realLevel === "full" && uc?.realGate?.real === false) ? cast.castHost : null} several={several} setSeveral={setSeveral} agent={cast.castAgent}
-                  vertical={vertical} verticals={verticals} onVertical={setVertical} sessions={sessions} onSession={pick}
-                  brain={cfg.brain} brainInfo={brainInfo} onBrain={(b) => setCfg((c) => ({ ...c, brain: b }))}
-                  demoSet={casesFor(cast) ? { choice: setChoice, onChoice: setSetChoice, total: catalog?.total } : null}>
-                  <UseCasePicker catalog={catalog} selectedId={selectedId} onPick={pick} failed={!catalog && !!error} keep={demoIds || several ? (u) => (!demoIds || demoIds.has(u.id)) && (!several || isHandoff(u)) : null} />
-                  {/* The agent's instructions are a setting: they sit with the use-case list (setup), not in the chat (criterion 26, teaching off the demo view). */}
-                  <AgentInstructions config={instrConfig} text={instrEdit} onText={setInstrEdit} />
-                </SetupSidebar>
-                </Rail>
-              )}
-              <AgentRunLayout
-                labId={LAB_ID}
-                onStartOver={startOver}
-                denyHeld={denyHeld}
-                heldAt="the approval phone"
-                onAnswer={() => document.querySelector('[data-testid="mp-allow"], [data-testid="mp-deny"]')?.focus()}
-                agent={<SharedAgentColumn
-                  agent={{ initials: "AI", name: cast.castAgent || "agent", actingFor: `${userId || "the customer"} · ${cast.castBrand || verticalLabel}` }}
-                  now={nowOf(live)}
-                  status={busy ? "running" : phonePending ? "held" : statusOf(lastTurn)}
-                  starter={<Starters agent={cast.castAgent} brand={cast.castBrand} prompts={promptsShown} typeAndSend={(text, how) => say(text, how === "llm" ? "llm" : "starter")} stub={!promptsShown.length} step={wtStep} person={cast.castPerson} fare={Boolean(cast.castFareRule)} />}
-                  turns={shownTurns.map((t) => ({ ...t, working: t.status === "running" }))}
-                  renderTurn={(t) => {
-                    const chip = t.result?.ok ? narrowedChip(t.result.body.run) : null; // fare: a narrowed booking is never silent
-                    return (
-                      <React.Fragment key={t.id}>
-                        <Turn turn={t} onHop={onHop} onPreview={preview} userId={userId} running={busy} />
-                        {chip ? <li className="narrowed" data-testid="turn-narrowed"><Tag state="info">{chip}</Tag></li> : null}
-                      </React.Fragment>
-                    );
-                  }}
-                  scrollKey={shownTurns.map((t) => `${t.id}${t.status || ""}${t.result ? (t.result.ok ? "ok" : "err") : ""}`).join("|")}
-                  picker={stub || !wtGroupsAll.length ? null : {
-                    heading: wtStep ? `What to type · Step ${DEMO_GUIDE.findIndex((g) => g.id === wtStep.id) + 1} · ${wtStep.short} · ${verticalHeading(vertical, verticalLabel)}` : `What to type · ${verticalHeading(vertical, verticalLabel)}`,
-                    label: wtStep ? `Prompts for step ${DEMO_GUIDE.findIndex((g) => g.id === wtStep.id) + 1} (${wtMine.length})` : `Pick a prompt (${wtPickerList.length})`,
-                    groups: wtGroupsAll,
-                  }}
-                  foot={stub ? <p className="muted" data-testid="wtt-stub">{verticalHeading(vertical, verticalLabel)}: no demo pack yet. {pickFullPack(verticals)} to chat.</p> : null}
-                  composer={{ kind: "chat", onSubmit: (text) => say(text, "typed"), running: busy, maxLength: 400, placeholder: stub ? "No demo pack for this vertical yet" : `Type what a ${cast.castPerson || "customer"} would say` }} />}
-                evidence={qcOpen ? (
-                  <QuickConfig id="quick-config" config={cfg}
-                    brainInfo={brainInfo} onBrain={(b) => setCfg((c) => ({ ...c, brain: b }))} onRouting={(r) => setCfg((c) => ({ ...c, routing: r }))}
-                    onText={(t) => setCfg((c) => ({ ...c, text: t }))} onPresenter={setPresenter}
-                    onReset={() => setCfg(cleanConfig(null))} onClose={() => { setQcOpen(false); document.querySelector('[data-testid="qc-open"]')?.focus(); }} />
-                ) : (
-                  <EvidenceColumn
-                    hops={evRun?.hops || []}
-                    shown={live.shown}
-                    holds="terminal"
-                    started={live.revealed > 0}
-                    selected={selHop}
-                    onSelect={setSelHop}
-                    onCloseDetail={() => setSelHop(null)}
-                    working={live.playing || (running && !evRun)}
-                    JsonView={Json}
-                    onReplay={live.replay}
-                    saveTurns={shownTurns.filter((t) => t.result?.ok && t.result.body?.run === evRun).slice(-1)}
-                    decision={complete && d && bannerOutcome(d) ? { outcome: bannerOutcome(d), text: d.reason } : null}
-                    count={live.revealed > 0 && live.revealed < (evRun?.hops || []).length ? undefined : evRun ? `${evRun.useCase?.title} · ${ranCount(evRun.hops || [])} hops${notRunText(evRun.hops || [])}` : undefined}
-                    hint="Click a step, an actor or a tool-call pill for its full detail."
-                    view={evView}
-                    onView={setEvView}
-                    runKey={runKey}
-                    real={mode === "live"}
-                    expectAct={expectAct}
-                    tokenKinds={["sign-in", "actor-token", "token-exchange", "a2a-exchange-1", "a2a-exchange-2", "consent"]}
-                    headerExtra={<><button type="button" onClick={() => select("compare")} data-testid="open-compare" title="Two runs side by side: what is decided differently">Compare</button><button type="button" onClick={() => select("sequence")} data-testid="full-sequence" title="The sequence view on a page of its own">Full page</button></>}
-                    replace={showHandoff ? <HandoffSummary uc={uc} catalog={catalog} vertical={vertical} userId={userId} /> : undefined}>
-                    {complete && evRun && <DecisionCard run={evRun} />}
-                    {complete && evRun && <PrivilegePanel run={evRun} />}
-                    {complete && evRun && uc && evRun.useCase?.id === uc.id && <GoDeeper uc={uc} vertical={vertical} userId={userId} />}
-                    {complete && evRun && <Why steps={why} testId="evidence-why" />}
-                    {uc && (
-                      <details className="ucpanel" open ref={runRef} data-testid="uc-panel">
-                        <summary>{uc.title}: inputs, persona, Run and the raw result</summary>
-                        <RunPanel uc={uc} vertical={vertical} verticals={verticals} persona={persona} setPersona={setPersona} personas={personas} onRun={run} running={busy} result={result} mode={mode} realLevel={realLevel} />
-                      </details>
-                    )}
-                    {uc && <RunObs head={result ? headOf(result.body) : null} loading={busy} />}
-                  </EvidenceColumn>
-                )} />
-            </div>
-          )}
-          {current === "runs" && <RunHistory refresh={runCount} />}
-          {current === "diagram" && <DiagramView vertical={vertical} resetSignal={resetSignal} lastRun={last} />}
-          {talkOpen && story && <TalkTrack talk={story.talkTrack} onRun={talkRun} activeUc={guideRunning} cases={casesFor(cast)} cast={cast} prompts={prompts} onCase={caseRun} onLink={caseLink} onClose={() => { setTalkOpen(false); if (current === "talk") select("agent"); }} />}
-          {current === "talk" && !story && <p className="muted">{error ? "The talk track could not be loaded." : "Loading..."}</p>}
-          {extraKey && opened[extraKey] && <ExtraPage opens={extraKey} entry={opened[extraKey]} />}
-        </div>
-      </main>
-      <SignInDialog isOpen={signOpen} username={signin?.username} onClose={() => { setSignOpen(false); pendingRun.current = null; }} onSignedIn={afterSignIn} />
-      <DemoGuide isOpen={guideOpen} onClose={() => setGuideOpen(false)} onRun={guideRun} onCompare={(s) => { setGuideOpen(false); guideCompare(s); }} activeUc={guideRunning} catalog={catalog} cast={cast} prompts={prompts} only={Boolean(demoIds)} />
-      {phoneApproval && <MockPhone approval={phoneApproval} onDecided={onPhoneDecided} onClose={() => {}} approvedSentence={phoneApproval.kind !== "real" && last?.run?.fareRule ? FARE_PHONE_APPROVED : undefined} />}
+      {info && !hasServedBanner && <p className="banner" data-testid="banner">{info.hosted ? info.hostedBanner : (info.banner || BANNER_LOCAL)}</p>}
+      <ConsumerViews labId={LAB_ID} site={site} user={userId} prompts={consumerPrompts.map((p) => ({ id: p.uc, text: p.text }))} busy={busy} onAsk={(text) => say(text, "site")}
+        shellBar={shellBarProps} agent={agentEl} layoutProps={layoutProps} details={detailsPage}
+        overlays={<>
+          {!presenter && <button type="button" className="tbtn tbtn--icon" title="Quick Config" aria-label="Quick Config" aria-expanded={qcOpen} onClick={openQuickConfig} data-testid="qc-open"><svg className="ic" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" width="1.25em" height="1.25em"><path d="M4 7h16M4 17h16M8 4v6m8 4v6" /></svg></button>}
+          {storyOn && <StoryBoundary onExit={leaveStory}><Suspense fallback={null}><StoryRoot mode={mode === "live" ? "real" : "mock"} ready onExit={leaveStory} prefix={STORY_PREFIX} /></Suspense></StoryBoundary>}
+          {overlays}
+        </>} />
     </div>
   );
 }

@@ -7,7 +7,6 @@ import "./story/story.css";
 import "./components/JsonPane.css";
 import "./agent-run/agent-run.css";
 import "./agent-run/ping-spinner.css";
-import "./components/VerifyMark.css";
 import "./app.css";
 
 createRoot(document.getElementById("root")).render(<App />);

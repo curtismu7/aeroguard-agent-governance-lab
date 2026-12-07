@@ -16,20 +16,18 @@ describe("the lab's sheets never restyle the shared columns", () => {
   }
 });
 
-describe("the shell bar under a signed-in, crowded header", () => {
-  test("the sign-in block and the flex row cannot push their siblings or paint through each other", () => {
-    expect(css).toMatch(/\.shell-bar \.top-menu__signin-slot \{[^}]*flex: 0 1 auto;[^}]*min-width: 0;/);
-    expect(css).toMatch(/\.shell-bar > \.top-menu \{[^}]*min-width: 0;/);
-    // The sign-in slot is a static sibling: it sizes itself, instead of reserving a second slot.
-    expect(css).not.toMatch(/--signin-w/);
-    expect(css).toMatch(/\.top-menu \.top-menu__row/);
-    expect(css).toMatch(/\.top-menu__row > \.shell-nav \{[^}]*width: 0;/);
-    expect(css).toMatch(/\.shell-nav__list \{[^}]*flex: 1 1 0;/);
-    expect(css).toMatch(/\.shell-bar \.shell-brand \{ flex: 0 1 14rem; \}/);
-    expect(css).toMatch(/@media \(min-width: 900px\) \{\s*\.shell-bar \{ container-type: inline-size; \}\s*@container shell \(max-width: 1280px\)/);
-    expect(css).toMatch(/\.shell-nav \{[^}]*contain: paint;/);
-    expect(css).toMatch(/\.shell-nav__list \{[^}]*overflow-x: auto;/);
-    expect(css).toMatch(/\.shell-more select \{ width: auto;/);
+describe("the shared header owns its own layout", () => {
+  for (const file of ["layout.css", "app.css"]) {
+    test(`${file} has no lab rules for the shared header, menu or consumer skin`, () => {
+      const text = fs.readFileSync(path.join(process.cwd(), "src", file), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+      expect(text).not.toMatch(/\.(shell-bar|top-menu|ca)(?![\w-])/);
+    });
+  }
+  test("the duplicate spinner was removed; the kit is the only spinner implementation", () => {
+    expect(fs.existsSync(path.join(process.cwd(), "src", "components", "PingSpinner.jsx"))).toBe(false);
+    expect(fs.existsSync(path.join(process.cwd(), "src", "components", "ping-spinner.css"))).toBe(false);
+    expect(fs.existsSync(path.join(process.cwd(), "src", "components", "VerifyMark.jsx"))).toBe(false);
+    expect(fs.readFileSync(path.join(process.cwd(), "src", "App.jsx"), "utf8")).not.toMatch(/VerifyMark/);
   });
 });
 
@@ -47,43 +45,10 @@ describe("the risk strip: four rungs everywhere, five on the airline pack", () =
 });
 
 describe("the header title is never cut off", () => {
-  test("no rule clips the brand name with an ellipsis or keeps it on one line", () => {
-    const brandRules = css.match(/[^{}]*\.shell-(name|brand)[^{}]*\{[^}]*\}/g) ?? [];
-    expect(brandRules.length).toBeGreaterThan(0);
-    // a visually hidden tagline or name (clip: rect(0 0 0 0)) is one line on purpose and is still read; no other brand rule may clip or hold the name
-    for (const rule of brandRules.filter((r) => !/^\.shell-bar \.shell-brand__(tag|name) \{ position: absolute;[^}]*clip: rect\(0 0 0 0\);/.test(r.trim()))) {
-      expect(rule).not.toMatch(/text-overflow: ellipsis/);
-      expect(rule).not.toMatch(/white-space: nowrap/);
-    }
-  });
-  test("the brand keeps the old 14rem box with the tagline hidden; only in Mock, with a bar about 1536px wide (container query), does it take its full width with the tagline shown", () => {
-    expect(css).toMatch(/^\.shell-bar \.shell-brand \{ flex: 0 1 14rem; \}/m);
-    expect(css).toMatch(/^\.shell-bar \.shell-brand__tag \{ position: absolute;[^}]*clip: rect\(0 0 0 0\);/m);
-    expect(css).toMatch(/\.shell-bar \{[^}]*padding: 7px 16px;/);
-    const wide = css.match(/@container shell \(min-width: 1504px\) \{[\s\S]*?\n\}/)?.[0] ?? "";
-    expect(wide).toMatch(/\.shell-bar:not\(:has\(\.top-menu__signin-slot\)\) \.shell-brand \{ flex: 0 0 auto; \}/);
-    expect(wide).toMatch(/\.shell-bar:not\(:has\(\.top-menu__signin-slot\)\) \.shell-brand__tag \{ position: static;/);
-  });
-  test("on a phone the bar stays one row: with Sign in on it the PAG mark stands in for the name (still read); Mock shows the name beside the controls, without the mark", () => {
-    const phone = css.match(/@media \(max-width: 600px\) \{\n  \/\* One row, at most 64px[\s\S]*?\n\}/)?.[0] ?? "";
-    expect(css).not.toMatch(/\.shell-bar:has\(\.top-menu__signin-slot\)/);
-    expect(phone).toMatch(/\.shell-bar \.shell-brand__name \{ position: absolute;[^}]*clip: rect\(0 0 0 0\);/);
-    expect(phone).toMatch(/\.shell-bar:not\(:has\(\.top-menu__signin-slot\)\) > \.shell-brand \{ flex: 1 1 0; \}/);
-    expect(phone).toMatch(/\.shell-bar:not\(:has\(\.top-menu__signin-slot\)\) > \.top-menu \{ flex: 0 0 auto; \}/);
-    expect(phone).toMatch(/\.shell-bar:not\(:has\(\.top-menu__signin-slot\)\) \.shell-logo \{ display: none; \}/);
-    expect(phone).toMatch(/\.shell-bar:not\(:has\(\.top-menu__signin-slot\)\) \.shell-brand__name \{ position: static;[^}]*clip: auto;/);
-    // the name is hidden nowhere else
-    expect(css.replace(phone, "")).not.toMatch(/\.shell-brand__name \{ position: absolute/);
-  });
-  test("Signed in as and Sign out stay on one row inside the bar: Sign out never wraps below it (owner 2026-12-07: it floated over the Workspace chip)", () => {
-    const slot = [...css.matchAll(/\.shell-bar \.top-menu__signin-slot \{([^}]*)\}/g)].map((m) => m[1]).join(";");
-    expect(slot).not.toMatch(/flex-wrap: wrap/);
-    expect(slot).toMatch(/max-width: 12rem;/); // the tabs keep their room (CI e2e: an uncapped slot squeezed the tab strip to 9 px)
-    expect(slot).toMatch(/display: inline-grid; grid-template-columns: minmax\(0, auto\) auto;/);
-    expect(css).toMatch(/\.shell-bar \.top-menu__signin-slot button \{ grid-column: 2; grid-row: 1 \/ span 2; white-space: nowrap; \}/);
-  });
-
-  test("the static Sign in slot drops the shared centring shift, so it never slides over the brand", () => {
-    expect(css).toMatch(/\.shell-bar \.top-menu__signin-slot \{ position: static; transform: none; \}/);
+  test("the brand text stays in the shared ShellBar markup; the lab sheet cannot override it", () => {
+    expect(css).not.toMatch(/text-overflow: ellipsis/);
+    const source = fs.readFileSync(path.join(process.cwd(), "src", "App.jsx"), "utf8");
+    expect(source).toMatch(/shellBar=\{shellBarProps\}/);
+    expect(source).not.toMatch(/<header className="shell-bar"/);
   });
 });
