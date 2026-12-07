@@ -75,3 +75,65 @@
 .ca-page .ca .work { min-height: calc(100dvh - 80px); }
 .ca-page .ca .agentcol { height: calc(100dvh - 80px); }
 .ca-page .ca .agentcol__body { flex: 1 1 auto; min-height: 0; }
+
+/* ---------- the airline site with the agent docked in a corner panel ---------- */
+.site { min-height: 100dvh; background: var(--bg); color: var(--text); }
+.site button { font: inherit; cursor: pointer; }
+.site-bar { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; padding: 12px 28px; background: var(--surface); border-bottom: 1px solid var(--hairline, var(--border)); }
+.site-brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 800; font-size: 18px; }
+.site-nav { display: flex; gap: 4px; }
+.site-nav button { border: 0; background: transparent; color: var(--text); padding: 8px 12px; border-radius: 8px; font-weight: 600; font-size: 14px; }
+.site-nav button:hover:not(:disabled) { background: var(--surface-2); }
+.site-tools { margin-left: auto; display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.site-me { width: 34px; height: 34px; border-radius: 50%; background: var(--surface-2); color: var(--text); display: inline-flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700; }
+.site-main { max-width: 1040px; margin: 0 auto; padding: 0 28px 120px; }
+.site-hero { margin: 24px 0 8px; padding: 48px 40px; border-radius: 24px; background: var(--box-dark); color: #fff; }
+.site-hero h1 { margin: 0 0 8px; font-size: clamp(30px, 4vw, 44px); letter-spacing: -0.02em; color: #fff; }
+.site-hero p { margin: 0 0 22px; font-size: 16px; color: rgba(255, 255, 255, .82); }
+.site-cta { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 20px; border: 0; border-radius: 999px; background: var(--accent); color: var(--on-accent); font-weight: 700; }
+.site-sec { margin-top: 28px; }
+.site-sec h2 { margin: 0 0 12px; font-size: 18px; }
+.site-offers { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
+.site-offer { background: var(--surface); border: 1px solid var(--hairline, var(--border)); border-radius: 16px; padding: 18px; display: grid; gap: 6px; }
+.site-route { display: flex; gap: 10px; align-items: baseline; font-size: 22px; }
+.site-route span { color: var(--accent); }
+.site-city { color: var(--muted); font-size: 13px; }
+.site-price { font-size: 24px; font-weight: 800; }
+.site-book { justify-self: start; margin-top: 6px; min-height: 40px; padding: 0 16px; border-radius: 999px; border: 0; background: var(--accent); color: var(--on-accent); font-weight: 700; font-size: 14px; }
+.site-book:disabled, .site-nav button:disabled, .site .ca-pill:disabled { opacity: .55; cursor: default; }
+.site-fine { margin: 10px 0 0; font-size: 12px; color: var(--muted); }
+.site-trips { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; background: var(--surface-2); border-radius: 16px; padding: 18px 22px; }
+.site-trips h2 { margin: 0 0 2px; font-size: 16px; }
+.site-trips p { margin: 0; color: var(--muted); font-size: 14px; }
+
+.site-panel { position: fixed; right: 24px; bottom: 24px; width: min(420px, calc(100vw - 32px)); height: min(680px, calc(100dvh - 104px)); z-index: 20; display: flex; flex-direction: column;
+  background: var(--surface); border: 1px solid var(--hairline, var(--border)); border-radius: 20px; box-shadow: 0 18px 50px var(--shadow-ink); overflow: hidden; }
+.site-panel__bar { display: flex; align-items: center; gap: 4px; padding: 10px 10px 10px 16px; background: var(--box-dark); color: #fff; }
+.site-panel__title { flex: 1; display: grid; line-height: 1.25; }
+.site-panel__title b { font-size: 15px; }
+.site-panel__title span { font-size: 12px; color: rgba(255, 255, 255, .78); }
+.site-icon { width: 36px; height: 36px; border: 0; border-radius: 10px; background: transparent; color: #fff; display: inline-flex; align-items: center; justify-content: center; }
+.site-icon:hover { background: rgba(255, 255, 255, .12); }
+.site-panel__body { flex: 1; min-height: 0; display: flex; }
+.site-launcher { position: fixed; right: 24px; bottom: 24px; width: 60px; height: 60px; border-radius: 50%; border: 0; background: var(--accent); color: var(--on-accent); display: inline-flex; align-items: center; justify-content: center; box-shadow: 0 10px 30px var(--shadow-ink); z-index: 20; }
+.site button:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+@media (max-width: 600px) { .site-panel { inset: 0; width: auto; height: auto; border-radius: 0; } }
+
+/* the same agent inside the panel: fill it, compact */
+.ca[data-view="panel"] { flex: 1; min-height: 0; display: flex; }
+.ca[data-view="panel"] .work { flex: 1; min-height: 0; display: flex; width: 100%; }
+.ca[data-view="panel"] .agentcol { flex: 1 1 auto; width: 100%; height: 100%; max-height: none; border: 0; border-radius: 0; background: transparent; position: static; }
+.ca[data-view="panel"] .agentcol-split, .ca[data-view="panel"] .agentcol__fold, .ca[data-view="panel"] .agentcol__tools { display: none; }
+.ca[data-view="panel"] .agentcol__body { flex: 1 1 auto; min-height: 0; }
+.ca[data-view="panel"] .agentcol__head { padding: 8px 14px 2px; }
+.ca[data-view="panel"] .agentcol__controls { padding: 2px 14px 6px; }
+.ca[data-view="panel"] .ca-hello { padding: 12px 4px 0; }
+.ca[data-view="panel"] .ca-hello h2 { font-size: 22px; }
+.ca[data-view="panel"] .ca-hello p { font-size: 14px; margin-bottom: 14px; }
+.ca[data-view="panel"] .turn__said { max-width: 85%; font-size: 14px; }
+.ca[data-view="panel"] .turn__answer p { font-size: 14px; }
+.ca[data-view="panel"] .agentcol__dock { padding: 6px 10px 10px; }
+.ca[data-view="panel"] .turn__answer .tag, .ca[data-view="panel"] .turn__ev, .ca[data-view="panel"] .agentcol__head .ev-tag, .ca[data-view="panel"] .wtt__picker { display: none; }
+
+/* details view: the way back to the consumer assistant stands out in the lab header */
+.shell-bar .tbtn.ca-back, .shell-bar .tbtn.ca-back:hover { background: var(--accent); color: var(--on-accent); border-color: var(--accent); font-weight: 700; }

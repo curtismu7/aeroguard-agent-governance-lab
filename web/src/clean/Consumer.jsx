@@ -31,7 +31,7 @@ export function ThemeSwitch({ theme, onTheme }) {
 }
 
 // The clean view's top bar: the brand, the mode, light/dark and the way into the details.
-export function ConsumerBar({ brand, modeLabel, theme, onTheme, onDetails }) {
+export function ConsumerBar({ brand, modeLabel, theme, onTheme, onDetails, onShrink }) {
   return (
     <header className="ca-bar">
       <span className="ca-brand">
@@ -43,6 +43,7 @@ export function ConsumerBar({ brand, modeLabel, theme, onTheme, onDetails }) {
       <span className="ca-bar__tools">
         {modeLabel && <span className="ca-mode" data-testid="ca-mode">{modeLabel}</span>}
         <ThemeSwitch theme={theme} onTheme={onTheme} />
+        {onShrink && <button type="button" className="ca-pill" onClick={onShrink} data-testid="ca-back-to-site">Back to site</button>}
         <button type="button" className="ca-pill" onClick={onDetails} data-testid="ca-show-details">
           <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" rx="2" /><path d="M8 2.5v11M10.5 6h2M10.5 8.5h2" /></svg>
           Show details
