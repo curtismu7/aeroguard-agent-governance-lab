@@ -135,7 +135,7 @@
 .ca[data-view="panel"] .turn__answer .tag, .ca[data-view="panel"] .turn__ev, .ca[data-view="panel"] .agentcol__head .ev-tag, .ca[data-view="panel"] .wtt__picker { display: none; }
 
 /* details view: the way back to the consumer assistant stands out in the lab header */
-.shell-bar .tbtn.ca-back, .shell-bar .tbtn.ca-back:hover { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+.evcol button.ca-back, .evcol button.ca-back:hover { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
 
 /* the red Ping mark is the assistant: it dances while the agent works (the kit's ping-spinner motion, still under reduced motion) */
 .avatar__mark { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; transform-origin: center; }
