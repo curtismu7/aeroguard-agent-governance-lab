@@ -79,6 +79,11 @@ describe("the Talk track's eight cases", () => {
     expect(screen.getAllByTestId("talk-track-dialog")).toHaveLength(1); // the cases one stayed docked: the window was blocked
   });
 
+  test("the docked case panel starts below the current 113px shared shell and disclosure line", () => {
+    render(<TalkTrack talk={talk} cases={DEMO_CASES} cast={cast} prompts={prompts} onClose={() => {}} />);
+    expect(screen.getByTestId("talk-track-dialog").style.getPropertyValue("--fd-y")).toBe("120px");
+  });
+
   test("Run closes the dialog while it is docked over the page", () => {
     const onCase = vi.fn(); const onClose = vi.fn();
     render(<TalkTrack talk={talk} cases={DEMO_CASES} cast={cast} prompts={prompts} onCase={onCase} onClose={onClose} />);

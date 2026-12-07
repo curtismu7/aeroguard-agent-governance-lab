@@ -194,7 +194,7 @@ describe("consumer-first views (B6)", () => {
     expect(screen.getAllByTestId("turn")).toHaveLength(1);
   });
 
-  // BLOCKED: kit -- chatResume must keep and validate the vertical so a mixed-vertical restore never relabels or rebuilds a same-id use case.
+  // BLOCKED: kit -- executable vertical-restore and phone-sheet regressions live in consumerBlockers.test.jsx.
 
   test("Start over clears the stored chat; a reload after it starts empty", async () => {
     await boot();
@@ -874,7 +874,7 @@ describe("resume and hand-off", () => {
     await screen.findByTestId("turn");
     expect(screen.queryByTestId("turn-approval")).toBeNull();
     expect(screen.getByTestId("turn").textContent).not.toMatch(/STEP_UP/);
-    expect(A.calls.filter((c) => c.method === "POST" && c.path.startsWith("/api/run/"))).toHaveLength(1);
+    expect(A.calls.filter((c) => c.method === "POST" && c.path.startsWith("/api/run/"))).toHaveLength(0); // an interrupted hold is not rebuilt
     cleanup();
     window.sessionStorage.setItem(CHAT, JSON.stringify({ v: 1, turns: [{ said: "show my balance", status: "done", working: true, ucId: "UC1", text: "unfinished", outcome: "PERMIT" }] }));
     await boot();
@@ -882,7 +882,7 @@ describe("resume and hand-off", () => {
     expect(screen.getByTestId("turn").textContent).not.toMatch(/unfinished/);
     expect(screen.queryByText("Working on it…")).toBeNull();
     expect(screen.getAllByTestId("agent-mark").some((m) => m.classList.contains("is-working"))).toBe(false);
-    expect(A.calls.filter((c) => c.method === "POST" && c.path.startsWith("/api/run/"))).toHaveLength(1); // a working turn does not run again
+    expect(A.calls.filter((c) => c.method === "POST" && c.path.startsWith("/api/run/"))).toHaveLength(0); // a working turn does not run again
   });
 
   test("Start over clears storage and a reload stays empty; an unknown return adds no note", async () => {

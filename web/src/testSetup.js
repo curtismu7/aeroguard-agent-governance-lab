@@ -7,10 +7,10 @@ import "./labActors.js"; // the lab's own actors, as main.jsx registers them
 afterEach(() => setJsonView("form"));
 
 // VITE_START_VIEW=details boots the lab's legacy integration suites on their details page. The vendored kit tests assert its
-// unconfigured fallback, so run those suites against the kit default without modifying the byte-pinned files.
+// unconfigured fallback, so run both consumer suites against the kit default without modifying the byte-pinned files.
 const testFile = (globalThis.__vitest_worker__?.filepath || "").split("/").pop();
 beforeEach(() => {
-  if (testFile === "consumer.test.jsx") vi.stubEnv("VITE_START_VIEW", "");
+  if (["consumer.test.jsx", "consumerStory.test.jsx"].includes(testFile)) vi.stubEnv("VITE_START_VIEW", "");
 });
 
 // React Flow measures the DOM; jsdom has no layout, so give it the few browser APIs it reads.
