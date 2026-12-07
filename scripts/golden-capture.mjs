@@ -2,7 +2,9 @@
 // The byte-identical guard for the four existing full packs (banking, healthcare, retail, software).
 //
 //   node scripts/golden-capture.mjs                 write server/test/golden/fourPacks.json  (run ONLY on an unmodified main; the one exception: the
-//                                                   PingAir rename, re-recorded 2026-12-05 with the owner's OK after a brand-only text diff)
+//                                                   PingAir rename, re-recorded 2026-12-05 with the owner's OK after a brand-only text diff;
+//                                                   the hop-detail re-vendor, re-recorded 2026-12-06 with the owner's OK: only two spec.why
+//                                                   sentences changed, website and agent-receive, every other field identical)
 //   node scripts/golden-capture.mjs --check         recompute and compare; exit 1 and name every (vertical, use case, persona) that changed
 //   node scripts/golden-capture.mjs --out <file>    write somewhere else (determinism proofs)
 //
