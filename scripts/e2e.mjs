@@ -425,8 +425,8 @@ try {
       if (width < 600) await t('menu-button').click();
       else await page.keyboard.press('Escape');
       check(/^Workspace: w-[0-9a-f]{16}$/.test(await t('workspace').innerText()), `${tag}: the header shows the workspace id`);
-      const navScope = width < 600 ? page.getByTestId('menu-sheet') : page.locator('.shell-bar__nav');
-      if (width < 600 && !(await navScope.isVisible())) await t('menu-button').click();
+      const navScope = (await page.locator('.shell-bar__nav').isVisible()) ? page.locator('.shell-bar__nav') : page.getByTestId('menu-sheet');
+      if (!(await navScope.isVisible())) await t('menu-button').click();
       check((await navScope.getByRole('link').allInnerTexts()).join('|') === 'Agent|Run history|Diagram|Talk track', `${tag}: the side nav holds only the agent's own areas`);
       await theme(page, 'auto');
       check((await page.evaluate(() => document.documentElement.getAttribute('data-theme'))) === null, `${tag}: Auto theme sets no data-theme`);
@@ -592,7 +592,7 @@ try {
       check((await t('nav').count()) === 0 && (await t('top-menu').isVisible()), `${tag}: presenter mode hides the nav and keeps the shared header`);
       check((await overflow()) <= 0, `${tag}: presenter mode does not scroll sideways (${await overflow()} px)`);
       check((await page.locator('main').boundingBox()).width > width * 0.8, `${tag}: presenter mode gives the content the full width`);
-      await page.keyboard.press('Escape'); await (width < 600 ? t('menu-button') : t('nav')).waitFor();
+      await page.keyboard.press('Escape'); await ((await page.locator('.shell-bar__nav').isVisible()) ? page.locator('.shell-bar__nav') : t('menu-button')).waitFor();
 
       await reset(page); await sleep(500);
       check((await extraNavCount(page, 'page-consent')) === 0 && (await extraNavCount(page, 'page-approval')) === 0, `${tag}: Reset removed the extra pages`);
@@ -1793,12 +1793,12 @@ try {
     await t('qc-close').click();
     await page.keyboard.press('p'); await t('presenter-say').waitFor();
     await walk(page, `${tag}: Presenter mode`);
-    const compact = (await page.viewportSize()).width < 600;
-    await page.keyboard.press('Escape'); await (compact ? t('menu-button') : t('nav')).waitFor();
+    const compact = !(await page.locator('.shell-bar__nav').isVisible());
+    await page.keyboard.press('Escape'); await (compact ? t('menu-button') : page.locator('.shell-bar__nav')).waitFor();
     // The talk track opens in its own window by default (owner 2026-11-18: second monitor, never over the chat); the page keeps a placeholder
     if (compact) { await t('menu-button').click(); }
-    const [pop] = await Promise.all([page.waitForEvent('popup'), (compact ? page.getByTestId('menu-sheet') : page).getByTestId('nav-talk').click()]);
-    if (compact) await t('menu-button').click();
+    const [pop] = await Promise.all([page.waitForEvent('popup'), (compact ? page.getByTestId('menu-sheet') : page).getByTestId(compact ? 'sheet-nav-talk' : 'nav-talk').click()]);
+    if (compact && (await t('menu-sheet').isVisible().catch(() => false))) await t('menu-button').click();
     const tp = (id) => pop.getByTestId(id);
     await tp('talk-track').waitFor();
     check(await t('fd-placeholder').isVisible(), `${tag}: the talk track opens in its own window by default (the page shows its placeholder)`);
