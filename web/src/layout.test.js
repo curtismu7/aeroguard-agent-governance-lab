@@ -75,6 +75,14 @@ describe("the header title is never cut off", () => {
     // the name is hidden nowhere else
     expect(css.replace(phone, "")).not.toMatch(/\.shell-brand__name \{ position: absolute/);
   });
+  test("Signed in as and Sign out stay on one row inside the bar: Sign out never wraps below it (owner 2026-12-07: it floated over the Workspace chip)", () => {
+    const slot = [...css.matchAll(/\.shell-bar \.top-menu__signin-slot \{([^}]*)\}/g)].map((m) => m[1]).join(";");
+    expect(slot).not.toMatch(/flex-wrap: wrap/);
+    expect(slot).toMatch(/max-width: 12rem;/); // the tabs keep their room (CI e2e: an uncapped slot squeezed the tab strip to 9 px)
+    expect(slot).toMatch(/display: inline-grid; grid-template-columns: minmax\(0, auto\) auto;/);
+    expect(css).toMatch(/\.shell-bar \.top-menu__signin-slot button \{ grid-column: 2; grid-row: 1 \/ span 2; white-space: nowrap; \}/);
+  });
+
   test("the static Sign in slot drops the shared centring shift, so it never slides over the brand", () => {
     expect(css).toMatch(/\.shell-bar \.top-menu__signin-slot \{ position: static; transform: none; \}/);
   });
