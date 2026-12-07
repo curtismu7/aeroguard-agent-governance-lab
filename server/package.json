@@ -1,5 +1,5 @@
 {
-  "name": "@aeroguard-agent-governance-lab/server",
+  "name": "@pingair-agent-governance-lab/server",
   "version": "0.1.0",
   "private": true,
   "type": "module",

@@ -60,7 +60,7 @@ export const TOOLS_LOCAL_ANSWERED_BY = 'tool server (local)';
 async function probeUrl(url, fetchImpl, timeoutMs) {
   try {
     const target = new URL(url).toString();
-    const body = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'aeroguard-agent-governance-lab-probe', version: '1' } } });
+    const body = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'pingair-agent-governance-lab-probe', version: '1' } } });
     const res = await fetchImpl(target, { method: 'POST', headers: { accept: 'application/json, text/event-stream', 'content-type': 'application/json' }, body, redirect: 'manual', signal: AbortSignal.timeout(timeoutMs) });
     const ok = res.status === 200 || res.status === 401;
     try { await res.body?.cancel(); } catch { /* nothing to read */ }

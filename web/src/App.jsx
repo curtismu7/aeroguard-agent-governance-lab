@@ -69,7 +69,7 @@ class StoryBoundary extends React.Component {
 }
 export const STORY_PREFIX = "appfire";
 // The lab-proxy prefix the lab is served under: the shared kit keys remembered choices (column width, steps, Run record) by it.
-export const LAB_ID = "/aeroguard-agent-governance/";
+export const LAB_ID = "/pingair-agent-governance/";
 import "./top-menu/top-menu.css";
 import "./layout.css";
 
@@ -595,7 +595,7 @@ export default function App() {
             onReset={reset}
             showSignIn={mode === "live" && realLevel === "full"}
             signedIn={{ subject: signedIn ? (signin?.user?.name || "demo user") : null, onSignIn: () => setSignOpen(true), onSignOut: signOut }}
-            extra={<VerifyMark id="aeroguard-agent-governance-lab" headers={() => ({ "x-workspace": workspaceId() })} />}
+            extra={<VerifyMark id="pingair-agent-governance-lab" headers={() => ({ "x-workspace": workspaceId() })} />}
           >
             {!presenter && <><AgentNav current={current} extraKey={extraKey} extraNav={extraNav} onSelect={select} /><span className="shell-lab-tools"><StoryToggle key={`sheet-${toggleKey}`} prefix={STORY_PREFIX} onChange={setStoryOn} /><button type="button" className="tbtn tbtn--icon" title="Quick Config" aria-label="Quick Config" aria-expanded={qcOpen} onClick={() => { setQcOpen((v) => !v); if (page || current !== "agent") select("agent"); }} data-testid="qc-open"><svg className="ic" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" width="1.25em" height="1.25em"><path d="M4 7h16M4 17h16M8 4v6m8 4v6" /></svg></button></span></>}
           </TopMenu>

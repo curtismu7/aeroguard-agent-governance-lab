@@ -24,7 +24,7 @@ if (!hosted) applySharedSettings();
 
 const checks = await runChecks();
 if (!allPassed(checks)) {
-  for (const c of checks.filter((x) => x.level === 'fail')) console.error(`[aeroguard-agent-governance-lab] refusing to start: ${c.id}: ${c.detail}`);
+  for (const c of checks.filter((x) => x.level === 'fail')) console.error(`[pingair-agent-governance-lab] refusing to start: ${c.id}: ${c.detail}`);
   process.exit(1);
 }
 modeFrom(process.env); // refuses anything but mock or live (an explicit AAG_LAB_MODE)
@@ -48,7 +48,7 @@ const fullOn = real.configured() && liveRefused === null;
 // An identity-provider-only worker client keeps opening on the engine.
 const liveOn = fullOn || (live.configured() && liveRefused === null);
 const mode = openingMode(process.env, { hosted, realFull: real.configured(), liveRefusal: liveRefused, liveUsable: liveOn });
-if (process.env.AAG_LAB_MODE === 'live' && mode !== 'live') console.log('[aeroguard-agent-governance-lab] AAG_LAB_MODE=live is set but Real is not usable here (settings incomplete or a guard refuses it): opening on the lab\'s own steps. Run npm run doctor.');
+if (process.env.AAG_LAB_MODE === 'live' && mode !== 'live') console.log('[pingair-agent-governance-lab] AAG_LAB_MODE=live is set but Real is not usable here (settings incomplete or a guard refuses it): opening on the lab\'s own steps. Run npm run doctor.');
 // The netguard: in full Real, the PingOne auth host and the Agent Gateway host (loopback is always allowed); in the old path, the one PingOne host;
 // otherwise nothing. Mock runs never use them (a test asserts zero attempts).
 const allowHosts = fullOn ? real.hosts().filter((h) => !isLoopbackHost(h)) : [hostToAllow(live, liveRefused)].filter(Boolean);
@@ -59,7 +59,7 @@ const caCerts = typeof process.env.NODE_EXTRA_CA_CERTS === 'string' && process.e
 const local = !hosted && fullOn && real.providerSetting() !== 'se' ? createLocalServices({ config: real.localConfig(), hosted, caCertsPath: caCerts, authorize }) : null;
 if (local) {
   const started = await local.start();
-  if (!started.ok) console.error('[aeroguard-agent-governance-lab] local tool server did not start');
+  if (!started.ok) console.error('[pingair-agent-governance-lab] local tool server did not start');
   for (const signal of ['SIGTERM', 'SIGINT']) process.once(signal, () => { local.stop().finally(() => process.exit(0)); });
 }
 // The llama.cpp brain (Step 2, owner opt-in): one origin from AAG_BRAIN_URL, loopback or host.docker.internal only. Loopback is already allowed; from Docker the
@@ -69,5 +69,5 @@ allowBrainHost(guard, brainCfg);
 const brain = createBrain({ config: brainCfg });
 const app = createApp({ bind: host, openingMode: mode, workspaces: createWorkspaces({ defaultMode: mode }), live, real, local, brain, health: createHealth({ runtime: () => (liveOn ? 'live' : 'offline') }) });
 const { url } = await startHttpServer({ port: resolvePort(), host, app });
-console.log(`[aeroguard-agent-governance-lab] lab at ${url} (opens in ${mode} mode; ${hosted ? 'hosted build, mock only' : 'loopback'}; ${fullOn ? `full Real is on: outbound only to ${real.origins().join(' and ')}` : liveOn ? `Real (identity provider only) is on: outbound only to ${live.origin()}` : 'no outbound network'}${brain.configured() ? `; brain: ${brain.label()}` : ''})`);
-console.log(`[aeroguard-agent-governance-lab] health: ${url}api/health`);
+console.log(`[pingair-agent-governance-lab] lab at ${url} (opens in ${mode} mode; ${hosted ? 'hosted build, mock only' : 'loopback'}; ${fullOn ? `full Real is on: outbound only to ${real.origins().join(' and ')}` : liveOn ? `Real (identity provider only) is on: outbound only to ${live.origin()}` : 'no outbound network'}${brain.configured() ? `; brain: ${brain.label()}` : ''})`);
+console.log(`[pingair-agent-governance-lab] health: ${url}api/health`);

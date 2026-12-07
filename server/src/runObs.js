@@ -14,13 +14,13 @@
 // checks on it, so it never claims a Privilege policy verdict). Sign-in, the LLM plan and the token chain are
 // information in the Person / Agent / Privilege layers. The tool call and its back end are the Resource server layer.
 //
-// Stdout line: `<iso> aeroguard-agent-governance-lab decision step=<step> layer=<layer> actor=<who> result=... run=<id>`,
+// Stdout line: `<iso> pingair-agent-governance-lab decision step=<step> layer=<layer> actor=<who> result=... run=<id>`,
 // one per decision row. The owner granted this lab the 2026-11-16 wording exception: its rows may say mock, real and
 // simulated. Every value still passes the masker and the line sanitiser.
 import crypto from 'node:crypto';
 import { createMasker, createRunObservability, LAYERS } from './runObservability.js';
 
-export const SERVICE = 'aeroguard-agent-governance-lab';
+export const SERVICE = 'pingair-agent-governance-lab';
 export const KEEP_RUNS = 12; // closed runs kept: the workspace keeps its own run list; the panel shows the last few
 export const NO_RUN_BEGAN = 'This request began no run, so nothing was recorded.';
 export const RECORDER_DOWN = 'The lab could not keep a record of this run (the server log says why).';

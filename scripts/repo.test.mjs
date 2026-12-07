@@ -24,10 +24,10 @@ test('package.json has the standard scripts, requires Node 26 and the Dockerfile
 
 test('the shelf entry is valid and portable: relative composeFile, loopback url, health path, catalog id D24, Demo kind', () => {
   const e = JSON.parse(read('docs/shelf-entry.json')).demos[0];
-  assert.equal(e.id, 'aeroguard-agent-governance-lab'); assert.equal(e.kind, 'Demo'); assert.equal(e.healthPath, '/api/health');
+  assert.equal(e.id, 'pingair-agent-governance-lab'); assert.equal(e.kind, 'Demo'); assert.equal(e.healthPath, '/api/health');
   assert.match(e.url, /^http:\/\/localhost:78\d\d$/);
   assert.equal(e.catalogId, undefined, 'no catalog id ships: the owner assigns one with the board row');
-  assert.equal(e.composeFile, 'aeroguard-agent-governance-LAB/docker-compose.yml');
+  assert.equal(e.composeFile, 'pingair-agent-governance-LAB/docker-compose.yml');
   assert.ok(!path.isAbsolute(e.composeFile)); assert.ok(!/\/Users\//.test(JSON.stringify(e)));
 });
 
@@ -46,13 +46,13 @@ test('no shipped text names a real customer, company or tenant', () => {
   const skip = new Set(['node_modules', 'dist', '.git', '.data', 'package-lock.json', '.env', 'customer.config.json', '.claude-worktrees']); // git-ignored files (local settings: the e2e screenshots are binary; .env holds this Mac's host names)
   const canonicalDocs = new Set(['web/src/mode-modal/ROLLOUT.md']); // immutable upstream rollout notes; no lab tenant or customer
   // local .env backups (git-ignored pattern .env.bak.*): skipped by name below
-  const allowed = { 'docker-compose.yml': ['aeroguard-agent-governance.local.ping-devops.com'], // proxy-served lab host (default LAB_ALLOWED_HOSTS): no real tenant or customer
+  const allowed = { 'docker-compose.yml': ['pingair-agent-governance.local.ping-devops.com'], // proxy-served lab host (default LAB_ALLOWED_HOSTS): no real tenant or customer
     '.env.example': ['hitl.ai-demo.ping-devops.com'], // the SE HITL service's public host (the mock phone's real approvals); not a tenant or a customer
     // owner-run setup (2026-11-10): the public Agent Gateway host, its namespace and the lab-proxy callback, exact strings in these files only
     'deploy/k8s-owner/agent-gateway-ingress.yaml': ['agent-gateway.ai-demo.ping-devops.com', 'ping-devops-cmuir'],
     'deploy/k8s-owner/hitl-service-ingress.yaml': ['hitl.ai-demo.ping-devops.com', 'ping-devops-cmuir'],
     'scripts/owner/agent-gateway-ingress.sh': ['agent-gateway.ai-demo.ping-devops.com', 'ping-devops-cmuir'],
-    'scripts/owner/pingone-real-setup.mjs': ['agent-gateway.ai-demo.ping-devops.com', 'local.ping-devops.com:8443/aeroguard-agent-governance/callback'],
+    'scripts/owner/pingone-real-setup.mjs': ['agent-gateway.ai-demo.ping-devops.com', 'local.ping-devops.com:8443/pingair-agent-governance/callback'],
     // the vendored shared EvidenceColumn names the lab-proxy origin in a comment (how a remembered choice is keyed per lab); vendored byte for byte
     'web/src/agent-run/EvidenceColumn.jsx': ['local.ping-devops.com:8443/<lab>/'] };
   const hits = [];
@@ -86,7 +86,7 @@ test('the CI workflow is GitHub-hosted, Node 26 only, and carries the forbidden-
 
 test('README follows the README standard: title ends in LAB, plain Tier, Repo and Catalog lines, the port text, the 12 sections in order', () => {
   const r = read('README.md');
-  assert.match(r.split('\n')[0], /^# .* LAB$/); assert.match(r, /^Tier: Demo$/m); assert.match(r, /^Repo: https:\/\/github\.com\/curtismu7\/aeroguard-agent-governance-LAB$/m);
+  assert.match(r.split('\n')[0], /^# .* LAB$/); assert.match(r, /^Tier: Demo$/m); assert.match(r, /^Repo: https:\/\/github\.com\/curtismu7\/pingair-agent-governance-LAB$/m);
   assert.match(r, /lsof -iTCP:7814 -sTCP:LISTEN -n -P/); assert.match(r, /PORT=<other port> npm start/); assert.match(r, /Port range for this app: 7814-7839\./);
   const at = (h) => r.indexOf(`\n## ${h}`);
   const order = ['What is simulated', 'Run from a clone', 'Settings file', 'Ports, and what to do', 'Mock and live modes', 'Health, doctor and reset', 'Docker', 'Tests', 'Troubleshooting', 'Ownership', 'Not done'].map(at);

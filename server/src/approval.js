@@ -80,7 +80,7 @@ export function createApprovals({ hitl = () => null, fetchImpl = (...a) => globa
       const r = await fetchImpl(`${h.url.replace(/\/$/, '')}/challenges/${encodeURIComponent(s.challengeId)}/respond`, {
         method: 'POST', redirect: 'error',
         headers: { 'content-type': 'application/json', ...(h.secret ? { 'x-hitl-internal-secret': h.secret } : {}) },
-        body: JSON.stringify({ decision: approved ? 'approved' : 'denied', respondedBy: s.provider === 'local' ? 'aeroguard-agent-governance-lab phone' : 'aeroguard-agent-governance-lab mock phone' }),
+        body: JSON.stringify({ decision: approved ? 'approved' : 'denied', respondedBy: s.provider === 'local' ? 'pingair-agent-governance-lab phone' : 'pingair-agent-governance-lab mock phone' }),
         signal: AbortSignal.timeout(15000),
       });
       const body = await r.json().catch(() => ({}));
