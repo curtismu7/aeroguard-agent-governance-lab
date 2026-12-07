@@ -497,7 +497,7 @@ export function createApp({
           return { seq: s.seq, run };
         }, { generation });
         // Rule 27: the run's hops become the observability record, computed once. The head key is `obs` (the answer already carries `run`, the engine's full run object).
-        if (out.historyCleared) return res.json({ ok: true, workspace: id, run, obs: null, obsNote: 'This run finished after Start over cleared the history, so it was not recorded.' });
+        if (out.historyCleared) return res.json({ ok: true, workspace: id, run: null, obs: null, obsNote: 'This run finished after Start over cleared the history, so it was not recorded.' });
         const obsId = runLog.mock(() => runEvents(out.run), { source: 'mock' });
         const head = obsId ? { obs: { id: obsId } } : { obs: null, obsNote: NO_RUN_BEGAN };
         res.set('traceparent', out.run.traceparent);

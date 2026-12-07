@@ -125,11 +125,12 @@ export default function RunPanel({ uc, vertical, verticals, persona, setPersona,
       </div>
       {stub && <p className="muted" data-testid="stub-hint">The selected vertical ({v.label}) is a stub. Running it shows the server's honest "not built" answer.</p>}
       {/* The live region says the outcome only; the hop and token dump is not announced. */}
-      <p className="sr-only" role="status" aria-live="polite" data-testid="run-announce">{result?.ok ? announce(result.body.run) : ""}</p>
+      <p className="sr-only" role="status" aria-live="polite" data-testid="run-announce">{result?.ok && result.body.run ? announce(result.body.run) : ""}</p>
       {result && !result.ok && <Refusal result={result} verticals={verticals} />}
-      {result?.ok && <RunResult run={result.body.run} />}
+      {result?.ok && !result.body.run && <p className="muted" data-testid="cleared-run">{result.body.obsNote || "This run was not recorded."}</p>}
+      {result?.ok && result.body.run && <RunResult run={result.body.run} />}
       {/* "What Privilege did" (rule 25): the gateway calls of THIS run, under its result. A run that never reached a gateway (a guided page, a refusal before it) has none, so nothing is drawn. */}
-      {result?.ok && result.body.run.gatewayTrace?.length > 0 && <GatewayTrace exchanges={result.body.run.gatewayTrace} source={result.body.run.kind === "real" ? "real" : "mock"} basisNote={result.body.run.kind === "real" ? GATEWAY_BASIS.real : GATEWAY_BASIS.lab} />}
+      {result?.ok && result.body.run?.gatewayTrace?.length > 0 && <GatewayTrace exchanges={result.body.run.gatewayTrace} source={result.body.run.kind === "real" ? "real" : "mock"} basisNote={result.body.run.kind === "real" ? GATEWAY_BASIS.real : GATEWAY_BASIS.lab} />}
     </section>
   );
 }

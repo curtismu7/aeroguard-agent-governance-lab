@@ -150,6 +150,28 @@ describe("consumer-first views (B6)", () => {
     expect(screen.getByRole("switch", { name: "Show each step" })).toBeChecked(); // one choice and one mounted agent survives the view switch
   });
 
+  test("site navigation asks its own prompt and the shared Details switch preserves the same conversation", async () => {
+    await boot({ extraUc: [{ ...A2A_UC, id: "UC3", title: "Show upcoming trips", opens: "none", route: { route: "Here", app: null, basis: null } }] });
+    const u = userEvent.setup();
+    await u.click(screen.getByTestId("extra-view-switch"));
+    await u.click(screen.getByTestId("site-expand"));
+    await u.click(screen.getByTestId("nav-site-0"));
+    await screen.findByTestId("turn-answer");
+    expect(screen.getByTestId("turn-said").textContent).toBe("show my upcoming trips");
+    expect(posts("UC3")).toHaveLength(1);
+    expect(document.querySelector(".ca-view").getAttribute("data-ca-view")).toBe("full");
+    await u.click(screen.getByTestId("extra-view-switch"));
+    expect(document.querySelector(".ca-view").getAttribute("data-ca-view")).toBe("details");
+    await u.click(screen.getByTestId("nav-runs"));
+    expect(screen.getByTestId("history")).toBeTruthy();
+    expect(window.location.hash).toBe("#runs");
+    await u.click(screen.getByTestId("nav-agent"));
+    await u.click(screen.getByTestId("extra-view-switch"));
+    expect(document.querySelector(".ca-view").getAttribute("data-ca-view")).toBe("full");
+    expect(screen.getAllByTestId("turn")).toHaveLength(1);
+    expect(posts("UC3")).toHaveLength(1);
+  });
+
   test("Quick Config opens in Details from Site or Full and the same conversation stays mounted", async () => {
     await boot({ extraUc: [{ ...A2A_UC, id: "UC3", title: "Show upcoming trips", opens: "none", route: { route: "Here", app: null, basis: null } }] });
     expect(document.querySelector(".ca-view").getAttribute("data-ca-view")).toBe("details");
@@ -1054,6 +1076,17 @@ describe("Agent + Evidence standard", () => {
     expect(screen.getByTestId("steps-switch").checked).toBe(true);
     expect(A.calls.filter((c) => c.path === "/api/runs/clear" && c.method === "POST")).toHaveLength(1);
     expect(document.activeElement).toBe(screen.getByTestId("composer-input"));
+  });
+
+  test("a successful cleared-run answer creates no turn and throws no null-run error", async () => {
+    const u = userEvent.setup();
+    await boot({ runAnswer: () => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, workspace: "one", run: null, obs: null, obsNote: "cleared" }) }) });
+    await u.type(screen.getByTestId("composer-input"), "show my balance{Enter}");
+    await waitFor(() => expect(screen.getAllByTestId("turn").length).toBeGreaterThan(0));
+    expect(screen.queryByTestId("tab-crash")).toBeNull();
+    expect(screen.queryByTestId("turn-answer")).toBeNull();
+    expect(screen.queryByTestId("turn-approval")).toBeNull();
+    expect(screen.getByTestId("cleared-run").textContent).toBe("cleared");
   });
 
   test("Start over says honestly when the server history could not be cleared", async () => {

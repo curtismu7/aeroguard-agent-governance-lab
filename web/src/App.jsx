@@ -382,6 +382,7 @@ export default function App() {
     if (tid) patchTurn(tid, { status: res.ok ? "done" : "refused", result: res, restored: false });
     if (res.ok) {
       const run = res.body.run;
+      if (!run) return; // Start over already invalidated the old run; never present its late, unrecorded response as a run.
       setLast({ run, ucId: u.id });
       setSelHop(focusHop(run));
       if (run.kind !== "live" && Object.hasOwn(EXTRAS, u.opens) && !(run.fareRule && u.opens === "approval" && !askedAPerson(run))) setOpened((o) => ({ ...o, [u.opens]: { run, uc: u } }));

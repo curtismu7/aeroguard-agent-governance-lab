@@ -100,7 +100,7 @@ const extraNavCount = async (page, id) => {
   if (phone) {
     // Observation only: scenario steps, never this helper, answer an approval dialog.
     if (!(await sheet.isVisible().catch(() => false))) await page.getByTestId('menu-button').click();
-    const count = await sheet.getByTestId(`nav-${id}`).count();
+    const count = await sheet.getByTestId(`sheet-nav-${id}`).count();
     await page.getByTestId('menu-button').click();
     return count;
   }
@@ -114,28 +114,32 @@ const nav = async (page, id) => {
   // Wait until that click is committed before choosing another tab; otherwise Chrome can
   // activate the tab and the stale popup event lands afterward, restoring the previous view.
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-  const inSheet = phone && (await sheet.isVisible().catch(() => false));
-  if (phone && !inSheet) {
+  let inSheet = await sheet.isVisible().catch(() => false);
+  if (!inSheet && !(await page.locator('.shell-bar__nav').isVisible())) {
     await page.getByTestId('menu-button').click();
     await sheet.waitFor({ state: 'visible' });
+    inSheet = true;
   }
-  // TopMenu retains a hidden phone-sheet copy at desktop width. Scope to the copy that is actually visible.
-  const tab = (inSheet || phone ? sheet : page.locator('.top-menu__row > .shell-nav')).getByTestId(`nav-${id}`);
+  // At desktop width the shared overflow guard can also move the links into Menu.
+  // Scope the click and the selected-state check to that one visible navigation copy.
+  const tab = (inSheet ? sheet : page.locator('.shell-bar__nav')).getByTestId(inSheet ? `sheet-nav-${id}` : `nav-${id}`);
   await tab.click();
-  if (inSheet || phone) await sheet.waitFor({ state: 'detached' });
+  if (inSheet) await sheet.waitFor({ state: 'detached' });
   // Programmatic navigation from a popped-out window can settle after this click's pointerup.
   // Wait for this selected state, not merely the React onClick task, and retain the exact
   // target/geometry if a cross-window stale event is ever observed again.
   try {
-    await page.waitForFunction((wanted) => {
-      const tabs = [...document.querySelectorAll('.top-menu__row > .shell-nav [role="tab"]')];
-      return tabs.length > 0 && tabs.some((tab) => tab.getAttribute('data-testid') === `nav-${wanted}` && tab.getAttribute('aria-selected') === 'true') && location.hash === `#${wanted}`;
-    }, id, { timeout: 5000 });
+    await page.waitForFunction(({ wanted, sheetCopy }) => {
+      const selected = document.querySelector(sheetCopy ? `[data-testid="sheet-nav-${wanted}"]` : `.shell-bar__nav [data-testid="nav-${wanted}"]`);
+      // The sheet is removed after selection; reopen it below before checking its own link.
+      if (sheetCopy) { if (selected) return selected.checkVisibility() && selected.getAttribute('aria-current') === 'page'; document.querySelector('[data-testid="menu-button"]')?.click(); return false; }
+      return selected?.getAttribute('aria-current') === 'page' && selected.checkVisibility() && location.hash === `#${wanted}`;
+    }, { wanted: id, sheetCopy: inSheet }, { timeout: 5000 });
   } catch (error) {
     console.log(`INFO  navigation could not select ${id}:`, JSON.stringify(await page.evaluate((wanted) => {
       const box = (el) => { if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height, scroll: el.scrollLeft, scrollWidth: el.scrollWidth, hit: document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.outerHTML.slice(0, 220) }; };
-      const scope = '.top-menu__row > .shell-nav';
-      return { hash: location.hash, active: document.activeElement?.getAttribute('data-testid'), brand: box(document.querySelector('.shell-brand')), identity: box(document.querySelector('.top-menu__signin-slot')), row: box(document.querySelector('.top-menu__row')), nav: box(document.querySelector(scope)), strip: box(document.querySelector(`${scope} .shell-nav__list`)), more: box(document.querySelector(`${scope} .shell-more`)), target: box(document.querySelector(`${scope} [data-testid="nav-${wanted}"]`)), tabs: [...document.querySelectorAll(`${scope} [role="tab"]`)].map((t) => [t.textContent, t.getAttribute('aria-selected'), box(t)]) };
+      const scope = '.shell-bar__nav';
+      return { hash: location.hash, active: document.activeElement?.getAttribute('data-testid'), brand: box(document.querySelector('.shell-brand')), identity: box(document.querySelector('.top-menu__signin-slot')), row: box(document.querySelector('.top-menu__row')), nav: box(document.querySelector(scope)), strip: box(document.querySelector(`${scope} .shell-nav__list`)), more: box(document.querySelector(`${scope} .shell-more`)), target: box(document.querySelector(`${scope} [data-testid="nav-${wanted}"]`)), tabs: [...document.querySelectorAll(`${scope} [role="link"]`)].map((t) => [t.textContent, t.getAttribute('aria-current'), box(t)]) };
     }, id)));
     throw error;
   }
@@ -148,13 +152,7 @@ const demoGuide = async (page) => {
   } else await page.getByTestId('help-link').click();
 };
 const more = async (page, value) => {
-  let scope = page;
-  if ((await page.viewportSize()).width < 600) {
-    scope = page.getByTestId('menu-sheet');
-    if (!(await scope.isVisible().catch(() => false))) await page.getByTestId('menu-button').click();
-  }
-  await scope.getByTestId('nav-more').selectOption(value);
-  if ((await page.viewportSize()).width < 600) await page.getByTestId('menu-button').click();
+  await nav(page, value);
 };
 const reset = async (page) => {
   if (await page.getByTestId('reset').isVisible().catch(() => false)) await page.getByTestId('reset').click();
@@ -425,9 +423,9 @@ try {
       if (width < 600) await t('menu-button').click();
       else await page.keyboard.press('Escape');
       check(/^Workspace: w-[0-9a-f]{16}$/.test(await t('workspace').innerText()), `${tag}: the header shows the workspace id`);
-      const navScope = width < 600 ? page.getByTestId('menu-sheet') : page.locator('.top-menu__row');
+      const navScope = width < 600 ? page.getByTestId('menu-sheet') : page.locator('.shell-bar__nav');
       if (width < 600 && !(await navScope.isVisible())) await t('menu-button').click();
-      check((await navScope.getByRole('tab').allInnerTexts()).join('|') === 'Agent|Run history|Diagram|Talk track', `${tag}: the side nav holds only the agent's own areas`);
+      check((await navScope.getByRole('link').allInnerTexts()).join('|') === 'Agent|Run history|Diagram|Talk track', `${tag}: the side nav holds only the agent's own areas`);
       await theme(page, 'auto');
       check((await page.evaluate(() => document.documentElement.getAttribute('data-theme'))) === null, `${tag}: Auto theme sets no data-theme`);
       if (width < 600) {
@@ -435,10 +433,10 @@ try {
         console.log(`INFO  ${tag}: the content starts ${top} px from the top`);
         check(top < 240, `${tag}: the compact header leaves the content near the top (${top} px)`);
         check(await page.locator('.shell-bar').evaluate((el) => el.getBoundingClientRect().height <= 64), `${tag}: the compact header is at most 64px tall`);
-        check((await t('menu-button').isVisible()) && !(await page.locator('.top-menu__row > .shell-nav').isVisible()), `${tag}: the phone bar replaces the nav with the shared Menu button`);
+        check((await t('menu-button').isVisible()) && !(await page.locator('.shell-bar__nav').isVisible()), `${tag}: the phone bar replaces the nav with the shared Menu button`);
         await t('menu-button').click();
         if (tag === 'phone-light') await page.screenshot({ path: path.join(shots, 'phone-light-menu.png'), fullPage: false });
-        check((await page.getByTestId('menu-sheet').getByRole('tab').allInnerTexts()).join('|') === 'Agent|Run history|Diagram|Talk track', `${tag}: the phone Menu sheet carries all four nav tabs`);
+        check((await page.getByTestId('menu-sheet').getByRole('link').allInnerTexts()).join('|') === 'Agent|Run history|Diagram|Talk track', `${tag}: the phone Menu sheet carries all four nav tabs`);
         await t('menu-button').click();
       }
 
@@ -496,12 +494,12 @@ try {
       const gwPanel = t('gateway-trace');
       check((await gwPanel.count()) === 1 && (await gwPanel.getByRole('heading', { name: 'What the agent gateway did' }).count()) === 1 && (await t('gateway-trace-basis').innerText()) === "These decisions were computed by the lab's own gateway steps, in the order a gateway runs them.", `${tag}: UC9's Run shows the gateway panel with the neutral basis line`);
       check((await page.evaluate(() => { const r = document.querySelector('[data-testid="result"]'); const g = document.querySelector('[data-testid="gateway-trace"]'); return Boolean(r && g && (r.compareDocumentPosition(g) & Node.DOCUMENT_POSITION_FOLLOWING)); })) === true, `${tag}: the panel is under the Run result`);
-      // keyboard and landmarks: focus stays on Run, one main landmark holding the tabpanel, no dangling aria-controls, Cmd/Ctrl+P is not presenter mode
+      // keyboard and landmarks: focus stays on Run, one main landmark holds the agent region, no dangling aria-controls, Cmd/Ctrl+P is not presenter mode
       await t('run').focus(); await page.keyboard.press('Enter');
       check((await page.evaluate(() => document.activeElement?.getAttribute('data-testid'))) === 'run', `${tag}: focus stays on the Run button after Enter`);
       await t('result').waitFor(); await sleep(150);
       check((await page.evaluate(() => document.activeElement?.getAttribute('data-testid'))) === 'run', `${tag}: focus is still on Run when the result lands`);
-      check((await page.getByRole('main').count()) === 1 && (await page.getByRole('main').getByRole('tabpanel').count()) === 1, `${tag}: one main landmark, with the tabpanel inside it`);
+      check((await page.getByRole('main').count()) === 1 && (await page.getByRole('main').getByRole('region', { name: 'Agent', exact: true }).count()) === 1, `${tag}: one main landmark contains the agent region`);
       check((await page.evaluate(() => [...document.querySelectorAll('[aria-controls]')].filter((e) => !document.getElementById(e.getAttribute('aria-controls'))).length)) === 0, `${tag}: no aria-controls points at a missing element`);
       await page.keyboard.press('Control+p'); await page.keyboard.press('Meta+p');
       check((await t('presenter').getAttribute('aria-pressed')) === 'false', `${tag}: Ctrl+P and Cmd+P do not toggle presenter mode`);
@@ -509,8 +507,9 @@ try {
       await pick('UC-LEARN2'); await t('run').click(); await t('guided-note').waitFor();
       check((await t('guided-note').innerText()) === 'guided, not computed' && (await t('matches').count()) === 0, `${tag}: a guided run says guided, not computed`);
       check((await t('gateway-trace').count()) === 0, `${tag}: a guided run reaches no gateway, so no trace panel is drawn`);
-      // the one link allowed is the shared Shelf button in the header (a.shelf-link, the family's launcher); link-outs are plain labels
-      check((await page.locator('a[href]:not(.shelf-link)').count()) === 0 && (await page.locator('a.shelf-link').count()) <= 1 && (await page.locator('.shell-bar a.shelf-link').count()) === (await page.locator('a.shelf-link').count()), `${tag}: no link anywhere but the header Shelf button (link-outs are plain labels)`);
+      // Shared ShellBar owns same-page section links; new-window links remain limited to Shelf, with the opener isolated.
+      const links = await page.locator('a[href]').evaluateAll((els) => els.map((a) => ({ hash: a.getAttribute('href').startsWith('#'), shelf: ['shelf-link', 'sheet-shelf-link'].includes(a.getAttribute('data-testid')), target: a.getAttribute('target'), rel: a.getAttribute('rel') || '' })));
+      check(links.every((a) => a.hash || (a.shelf && a.target === '_blank' && /\bnoreferrer\b/.test(a.rel))), `${tag}: links are same-page sections or the shared Shelf launcher`);
       await more(page,'page-approval'); await t('extra-approval').waitFor();
       check((await overflow()) <= 0, `${tag}: the extra page does not scroll sideways (${await overflow()} px)`);
       await nav(page, 'agent');
@@ -670,7 +669,7 @@ try {
       check((await page.getByTestId('sequence-svg').getAttribute('data-zoom')) !== 'fit', `${tag}: + overrides the fit`);
       await t('seq-fit').click(); f = await fit();
       check(f.zoom === 'fit', `${tag}: Fit returns to the fitted view`);
-      check(await oneRow(), `${tag}: the shell bar is still one row with the More menu (${await t('nav-more').count()})`);
+      check(await oneRow(), `${tag}: the shell bar is still one row with the shared section links`);
 
       // the actor card is a FloatingDialog (owner 2026-11-09): drag it by the title bar, it has Pop out, and the pop-out is a live same-origin window
       await page.getByRole('button', { name: 'Gateway actor details (top)' }).click();
@@ -712,7 +711,7 @@ try {
       if (await t('mp-deny').isVisible().catch(() => false)) { await t('mp-deny').click(); await t('mp-outcome').waitFor(); }
       check(!/mock result of|Here is what I found/.test(await t('agent-column').innerText()), `${tag}: nothing in the chat says mock result of`);
       check(await oneRow(), `${tag}: the shell bar is still one row after a second extra page`);
-      check((await page.evaluate(() => [...document.querySelectorAll('[data-testid="nav-more"] option')].length)) === 3, `${tag}: both extra pages are in the More menu`);
+      check((await t('nav-page-consent').count()) === 1 && (await t('nav-page-approval').count()) === 1, `${tag}: both extra pages have their own shared section links`);
       if (scheme === 'light') await page.screenshot({ path: path.join(shots, `agent-${width}.png`) });
 
       // a hand-off chip: the reply is one line and the card's buttons in the conversation, in view; why it hands off is in the evidence column
@@ -879,25 +878,21 @@ try {
     const text = async () => a2a.textContent(); // textContent: headings are styled
     const pageOk = async () => { const x = await text(); return x.includes('Agent to agent') && x.includes('Opened by “A2A delegation”') && x.includes('agent-card, delegation and trust hops') && x.includes('PERMIT') && x.includes('Hops for this page') && (await a2a.getByTestId(/^row-\d+$/).count()) === 4; }; // the same Sequence as the Agent page, drawn from the page's four hops only
     check((await page.evaluate(() => window.location.hash)) === '#page-a2a' && (await pageOk()), `${tag}: the page shows its label, what it is, the outcome and only the four delegation hops of “A2A delegation”`);
-    // the More menu shows the selected page's whole label (it was cut to "Agent to a"), and the shell bar still fits at 1280 and 375 px
+    // The selected page's whole label fits its shared link at 1280 px and inside the phone sheet at 375 px.
     const moreLabel = () => page.evaluate(() => {
-      const selects = [...document.querySelectorAll('[data-testid="nav-more"]')];
-      const sel = selects.find((el) => el.getBoundingClientRect().width > 0 && el.checkVisibility());
-      if (!sel) return { label: '', need: 0, have: 0, inBar: false, noSideScroll: document.documentElement.scrollWidth <= document.documentElement.clientWidth };
-      const cs = getComputedStyle(sel);
-      const c = document.createElement('canvas').getContext('2d'); c.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
-      const need = c.measureText(sel.selectedOptions[0].textContent).width + parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) + 16; // + the arrow
+      const el = [...document.querySelectorAll('[data-testid="nav-page-a2a"], [data-testid="sheet-nav-page-a2a"]')].find((n) => n.getBoundingClientRect().width > 0 && n.checkVisibility());
+      if (!el) return { label: '', need: 0, have: 0, inBar: false, noSideScroll: document.documentElement.scrollWidth <= document.documentElement.clientWidth };
       const bar = document.querySelector('.shell-bar').getBoundingClientRect();
-      const r = sel.getBoundingClientRect(); const sheet = sel.closest('.sheet')?.getBoundingClientRect(); const frame = sheet || bar;
-      return { label: sel.selectedOptions[0].textContent, need: Math.ceil(need), have: Math.floor(r.width), inBar: r.right <= frame.right + 1 && r.left >= frame.left && r.top >= frame.top && r.bottom <= frame.bottom + 1, noSideScroll: document.documentElement.scrollWidth <= document.documentElement.clientWidth };
+      const r = el.getBoundingClientRect(); const frame = el.closest('.sheet')?.getBoundingClientRect() || bar;
+      return { label: el.textContent, need: el.scrollWidth, have: el.clientWidth, inBar: r.right <= frame.right + 1 && r.left >= frame.left && r.top >= frame.top && r.bottom <= frame.bottom + 1, noSideScroll: document.documentElement.scrollWidth <= document.documentElement.clientWidth };
     });
     for (const w of [1280, 375]) {
       await page.setViewportSize({ width: w, height: 900 }); await page.waitForTimeout(150);
-      if (w < 600 && !(await t('nav-more').last().isVisible().catch(() => false))) await page.getByTestId('menu-button').click();
-      await page.waitForFunction(() => [...document.querySelectorAll('[data-testid="nav-more"]')].some((el) => el.getBoundingClientRect().width > 0 && el.checkVisibility()));
+      if (w < 600 && !(await t('menu-sheet').isVisible().catch(() => false))) await page.getByTestId('menu-button').click();
+      await page.waitForFunction(() => [...document.querySelectorAll('[data-testid="nav-page-a2a"], [data-testid="sheet-nav-page-a2a"]')].some((el) => el.getBoundingClientRect().width > 0 && el.checkVisibility()));
       const m = await moreLabel();
-      console.log(`INFO  ${tag}: More geometry at ${w}:`, JSON.stringify(m));
-      check(m.label === 'Agent to agent' && m.have >= m.need && m.inBar && m.noSideScroll, `${tag}: at ${w} px the More menu shows "${m.label}" whole (${m.have} px for ${m.need}) inside the shell bar, no sideways scroll`);
+      console.log(`INFO  ${tag}: section-link geometry at ${w}:`, JSON.stringify(m));
+      check(m.label === 'Agent to agent' && m.have >= m.need && m.inBar && m.noSideScroll, `${tag}: at ${w} px the section link shows "${m.label}" whole (${m.have} px for ${m.need}) inside its container, no sideways scroll`);
     }
     await page.setViewportSize({ width: 1280, height: 900 });
     await nav(page, 'agent'); await t('agent-column').waitFor();
@@ -1110,20 +1105,20 @@ try {
     check(![DEMO_PASSWORD, USER_CLIENT_SECRET, AGENT_CLIENT_SECRET, CLIENT_SECRET].some((x) => body.includes(x)) && !(await page.content()).includes(DEMO_PASSWORD), `${tag}: the page holds no password and no client secret`);
     check((await overflow()) <= 0, `${tag}: the Real result does not scroll sideways (${await overflow()} px)`);
     await page.setViewportSize({ width: 1280, height: 900 });
-    await page.locator('.top-menu__row > .shell-nav [role="tab"]').first().waitFor({ state: 'visible' });
+    await page.locator('.shell-bar__nav [role="link"]').first().waitFor({ state: 'visible' });
     const headerGeo = await page.evaluate(() => {
       const rect = (selector) => { const el = [...document.querySelectorAll(selector)].find((n) => n.checkVisibility()); if (!el) return null; const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom }; };
       const overlap = (a, b) => a && b && Math.max(a.left, b.left) < Math.min(a.right, b.right) && Math.max(a.top, b.top) < Math.min(a.bottom, b.bottom);
-      const row = rect('.top-menu__row'); const slot = rect('.top-menu__signin-slot'); const more = rect('.top-menu__row .shell-more');
-      const tools = [...document.querySelectorAll('.top-menu__row > :not(.shell-nav)')].filter((el) => el.checkVisibility()).map((el) => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom }; });
-      const nav = rect('.top-menu__row .shell-nav'); const towardsControls = more && tools.some((r) => overlap(more, r)); const towardsIdentity = slot && [...tools, more].filter(Boolean).some((r) => overlap(slot, r));
-      const tabWidths = [...document.querySelectorAll('.top-menu__row > .shell-nav [role="tab"]')].filter((el) => el.checkVisibility()).map((el) => ({ id: el.dataset.testid, width: el.getBoundingClientRect().width, text: el.scrollWidth }));
-      const strip = document.querySelector('.top-menu__row > .shell-nav .shell-nav__list');
-      return { slot, row, nav, more, tools, tabWidths, stripWidth: strip?.getBoundingClientRect().width, controlsOverlap: towardsControls || towardsIdentity };
+      const row = rect('.top-menu__row'); const slot = rect('.top-menu__signin-slot');
+      const tools = [...document.querySelector('.top-menu__row').children].filter((el) => !el.matches('.top-menu__signin-slot') && el.checkVisibility()).map((el) => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom }; });
+      const nav = rect('.shell-bar__nav'); const towardsControls = nav && tools.some((r) => overlap(nav, r)); const towardsIdentity = slot && [nav, ...tools].filter(Boolean).some((r) => overlap(slot, r));
+      const tabWidths = [...document.querySelectorAll('.shell-bar__nav a[href]')].filter((el) => el.checkVisibility()).map((el) => ({ id: el.dataset.testid, width: el.getBoundingClientRect().width, text: el.scrollWidth }));
+      const strip = nav;
+      return { slot, row, nav, tools, tabWidths, stripWidth: strip?.right - strip?.left, controlsOverlap: towardsControls || towardsIdentity };
     });
-    check(!headerGeo.controlsOverlap && (!headerGeo.more || headerGeo.more.left >= headerGeo.row.left && headerGeo.more.right <= headerGeo.row.right), `${tag}: the signed-in identity, navigation and docked More selector do not cover any visible controls (${JSON.stringify(headerGeo)})`);
+    check(!headerGeo.controlsOverlap, `${tag}: the signed-in identity, navigation and controls do not overlap (${JSON.stringify(headerGeo)})`);
     check(await page.locator('.shell-bar').evaluate((el) => el.getBoundingClientRect().height <= 72), `${tag}: at 1280px, signed in, the shell bar is at most 72px tall`);
-    check(headerGeo.tabWidths.length === 4 && headerGeo.tabWidths.every((tab) => tab.width >= tab.text) && headerGeo.stripWidth > 44, `${tag}: at 1280px, primary tab labels keep their full measured width before the pointer moves; More stays separate (${JSON.stringify(headerGeo.tabWidths)}, strip ${headerGeo.stripWidth})`);
+    check(headerGeo.tabWidths.length === 4 && headerGeo.tabWidths.every((tab) => tab.width >= tab.text) && headerGeo.stripWidth > 44, `${tag}: at 1280px, primary section-link labels keep their full measured width before the pointer moves (${JSON.stringify(headerGeo.tabWidths)}, strip ${headerGeo.stripWidth})`);
     await page.setViewportSize({ width, height });
     if (width < 600) {
       // signed in on a phone (owner 2026-12-06): one row, the PAG mark stands in for the name, which the heading still carries for screen readers
@@ -1131,7 +1126,7 @@ try {
       check(ph.h <= 64 && ph.mark === 'PAG' && ph.h1.includes(`${AIRLINE.shortName} Agent Governance`), `${tag}: signed in on a phone the bar is one row at most 64px, with the PAG mark for the name (${Math.round(ph.h)}px)`);
     }
     if (await overflow() > 0) console.log('INFO  Real overflow:', JSON.stringify(await page.evaluate(() => [...document.body.querySelectorAll('*')].map((el) => { const r = el.getBoundingClientRect(); return { el: el.tagName.toLowerCase() + (el.className && typeof el.className === 'string' ? '.' + el.className.trim().replace(/\s+/g, '.') : '') + (el.getAttribute('data-testid') ? `[${el.getAttribute('data-testid')}]` : ''), left: r.left, right: r.right, width: r.width, scrollWidth: el.scrollWidth, clientWidth: el.clientWidth }; }).filter((x) => x.scrollWidth > x.clientWidth + 1 || x.left < -1 || x.right > document.documentElement.clientWidth + 1).slice(0, 35))));
-    if (await overflow() > 0) console.log('INFO  Real header geometry:', JSON.stringify(await page.evaluate(() => ['.shell-bar', '.shell-brand', '.top-menu', '.top-menu__signin-slot', '.top-menu__row', '.shell-nav', '.shell-more', '.lab-evidence-slot', '.evcol', '.evcol__panel', '.evcol__canvas', '.rl'].map((selector) => [...document.querySelectorAll(selector)].map((el) => { const r = el.getBoundingClientRect(); const c = getComputedStyle(el); return { selector, left: r.left, width: r.width, right: r.right, clientWidth: el.clientWidth, scrollWidth: el.scrollWidth, minWidth: c.minWidth, maxWidth: c.maxWidth, flex: c.flex, overflowX: c.overflowX, path: (() => { const out = []; for (let n = el; n && out.length < 7; n = n.parentElement) out.unshift(n.tagName.toLowerCase() + (n.id ? '#' + n.id : '') + (typeof n.className === 'string' && n.className ? '.' + n.className.trim().replace(/\s+/g, '.') : '')); return out.join(' > '); })() }; })))));
+    if (await overflow() > 0) console.log('INFO  Real header geometry:', JSON.stringify(await page.evaluate(() => ['.shell-bar', '.shell-brand', '.top-menu', '.top-menu__signin-slot', '.top-menu__row', '.shell-bar__nav', '.shell-more', '.lab-evidence-slot', '.evcol', '.evcol__panel', '.evcol__canvas', '.rl'].map((selector) => [...document.querySelectorAll(selector)].map((el) => { const r = el.getBoundingClientRect(); const c = getComputedStyle(el); return { selector, left: r.left, width: r.width, right: r.right, clientWidth: el.clientWidth, scrollWidth: el.scrollWidth, minWidth: c.minWidth, maxWidth: c.maxWidth, flex: c.flex, overflowX: c.overflowX, path: (() => { const out = []; for (let n = el; n && out.length < 7; n = n.parentElement) out.unshift(n.tagName.toLowerCase() + (n.id ? '#' + n.id : '') + (typeof n.className === 'string' && n.className ? '.' + n.className.trim().replace(/\s+/g, '.') : '')); return out.join(' > '); })() }; })))));
     await page.screenshot({ path: path.join(shots, `${tag}.png`), fullPage: true });
     // The gateway scope's resource stops passing act through: the lab stops BEFORE the gateway and says so.
     const gwBefore = fullGw.seen.length; fullP1.state.resources.gateway.act = 'absent';
@@ -1829,8 +1824,8 @@ try {
     await walk(page, `${tag}: Run history`);
     await page.locator('main').focus();
     await nav(page, 'diagram');
-    await page.getByRole('tabpanel').waitFor();
-    if ((await page.locator('.react-flow__node').count()) === 0) console.log(`INFO  ${tag}: Diagram navigation state:`, JSON.stringify(await page.evaluate(() => ({ hash: location.hash, selectedTab: document.querySelector('[role="tab"][aria-selected="true"]')?.textContent, main: document.querySelector('main')?.textContent.slice(0, 600), presenter: document.querySelector('.app')?.getAttribute('data-presenter'), nodes: document.querySelectorAll('.react-flow__node').length }))));
+    await page.locator('[data-testid="dg-delegation-chain"]').waitFor();
+    if ((await page.locator('.react-flow__node').count()) === 0) console.log(`INFO  ${tag}: Diagram navigation state:`, JSON.stringify(await page.evaluate(() => ({ hash: location.hash, selectedTab: document.querySelector('.shell-bar__nav a[aria-current="page"]')?.textContent, main: document.querySelector('main')?.textContent.slice(0, 600), presenter: document.querySelector('.app')?.getAttribute('data-presenter'), nodes: document.querySelectorAll('.react-flow__node').length }))));
     await page.locator('.react-flow__node').first().waitFor();
     await walk(page, `${tag}: the Diagram page`);
     check(errors.length === 0, `${tag}: no unexpected console error (${errors.slice(0, 2).join(' | ')})`);

@@ -114,6 +114,37 @@ test('clear history preserves mode and sign-in, and a Real run that finishes aft
   }, { env: { ...LIVE_ENV, ALLOW_MOCK_SIGNIN: '1' }, live, real, providers: { snapshot: () => ({}), choose: async () => null } });
 });
 
+test('a Mock run that finishes after clear history returns unrecorded instead of throwing', async () => {
+  const workspaces = createWorkspaces();
+  const generation = workspaces.generation.bind(workspaces);
+  const clearHistory = workspaces.clearHistory.bind(workspaces);
+  let claimed;
+  let beganClear;
+  const runClaimed = new Promise((resolve) => { claimed = resolve; });
+  const clearBegan = new Promise((resolve) => { beganClear = resolve; });
+  workspaces.generation = (id) => { const value = generation(id); claimed(); return value; };
+  workspaces.clearHistory = (id) => { beganClear(); return clearHistory(id); };
+  await withServer(async (url) => {
+    let release;
+    const blocker = workspaces.write('one', async () => { await new Promise((resolve) => { release = resolve; }); });
+    const late = post(url, '/api/run/UC1', {}, W('one'));
+    await runClaimed;
+    const cleared = post(url, '/api/runs/clear', {}, W('one'));
+    await clearBegan;
+    release();
+    const response = await late;
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.ok, true);
+    assert.equal(body.run, null);
+    assert.equal(body.obs, null);
+    assert.match(body.obsNote, /cleared the history/);
+    assert.equal((await cleared).status, 200);
+    assert.equal((await (await get(url, '/api/runs', W('one'))).json()).count, 0);
+    await blocker;
+  }, { workspaces });
+});
+
 test('live runs in parallel from one workspace all land in its history in order, and two workspaces do not see each other\'s', async () => {
   await withLive(async (url) => {
     const out = await Promise.all([1, 2].map(() => run(url, 'UC1', { mode: 'live' }, W('live-a'))));
