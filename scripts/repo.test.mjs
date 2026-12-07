@@ -81,7 +81,7 @@ test('the CI workflow is GitHub-hosted, Node 26 only, and carries the forbidden-
   assert.match(ci, /forbidden-strings:/); assert.match(ci, /gitleaks/); assert.match(ci, /PORT=7816 npm run doctor/);
   assert.match(ci, /actions\/checkout@v5/); assert.match(ci, /actions\/setup-node@v5/);
   assert.match(ci, /scripts\/validate-content-pack\.mjs/);
-  assert.match(ci, /AI-DEMO-Standalone\/b96c2348aedc2d1b853817d36cef651b04e7a8a5\/shared\/standalone-ui\.css/, 'CI never compares the pinned copy with mutable shared main');
+  assert.match(ci, /AI-DEMO-Standalone\/977378caa6abbcfd199fddeb7926d19d8fefc8c9\/shared\/standalone-ui\.css/, 'CI never compares the pinned copy with mutable shared main');
 });
 
 test('README follows the README standard: title ends in LAB, plain Tier, Repo and Catalog lines, the port text, the 12 sections in order', () => {

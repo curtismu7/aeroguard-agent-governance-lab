@@ -403,7 +403,7 @@ try {
       await modeMarker(page).waitFor({ state: 'attached', timeout: 60000 });
       check((await t('mode-modal').innerText()).includes(MODE_LOCAL), `${tag}: the opening Mock modal carries the HIVE and lab-invented disclosure`);
       await t('mode-modal-ok').click();
-      check((await t('mode-modal').count()) === 0 && (await t('banner').count()) === 0, `${tag}: dismissing the modal leaves no simulation banner`);
+      check((await t('mode-modal').count()) === 0 && (await t('banner').count()) === 1, `${tag}: dismissing the modal retains one neutral banner`);
       // The canonical shell stays on every page; the disabled Real is a focused button that explains why, not a missing selector.
       check((await modeMarker(page, 'mock').count()) === 1 && (await t('mode-seg').count()) === 1 && (await t('mode-mock').getAttribute('aria-pressed')) === 'true' && (await t('mode-real').getAttribute('aria-disabled')) === 'true' && (await t('view-menu').isVisible()) === (width >= 600), `${tag}: the canonical Mock | Real and View controls match the viewport`);
 
@@ -419,8 +419,8 @@ try {
       const view = width < 600 ? t('menu-sheet') : t('view-pop');
       if (width < 600) { if (!(await view.isVisible().catch(() => false))) await t('menu-button').click(); }
       else await t('view-menu').click();
-      await view.getByRole('button', { name: 'A+, larger text', exact: true }).click();
-      check(await view.getByRole('button', { name: 'A+, larger text', exact: true }).isDisabled() && (await overflow()) <= 0, `${tag}: large text fits the header and phone sheet without sideways overflow`);
+      await view.getByRole('group', { name: 'Text size', exact: true }).getByRole('button', { name: 'Large', exact: true }).click();
+      check((await view.getByRole('group', { name: 'Text size', exact: true }).getByRole('button', { name: 'Large', exact: true }).getAttribute('aria-pressed')) === 'true' && (await overflow()) <= 0, `${tag}: large text fits the header and phone sheet without sideways overflow`);
       await page.screenshot({ path: path.join(shots, `${tag}-large-text.png`), fullPage: false });
       if (width < 600) await t('menu-button').click();
       else await page.keyboard.press('Escape');
