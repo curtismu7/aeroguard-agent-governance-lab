@@ -38,7 +38,10 @@
 /* The shared slot centres itself with left: 50% and translateX(-50%); in this lab's flow layout the slot is static, so the shift must go too,
    or Sign in (and the wider "Signed in as") slides left over the brand. */
 .shell-bar .top-menu__signin-slot { position: static; transform: none; }
-.shell-bar .top-menu__signin-slot { flex: 0 1 auto; min-width: 0; max-width: 12rem; flex-wrap: wrap; }
+/* Signed in as <name> and Sign out stay on one row, inside the bar: a wrapping slot put Sign out on a second line that hung below the
+   fixed-height bar, over the Workspace chip (owner 2026-12-07). A long name may wrap by words inside its own item; the button never wraps. */
+.shell-bar .top-menu__signin-slot { flex: 0 1 auto; min-width: 0; flex-wrap: nowrap; }
+.shell-bar .top-menu__signin-slot button { white-space: nowrap; flex: none; }
 .shell-bar .top-menu__signin-slot strong { min-width: 0; overflow-wrap: anywhere; }
 /* The brand is never cut off (no ellipsis), and it never takes the tabs' room (owner 2026-12-06: two-line brand, bar up to 72px).
    It keeps the old 14rem box: the name wraps by whole words onto two lines (the shared overflow-wrap only breaks a word that fits no
