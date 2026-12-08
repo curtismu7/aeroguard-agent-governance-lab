@@ -1,18 +1,34 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { CAPTIONS_PATH, loadCaptions, resetCaptionsCache, storyResponse } from '../src/storyRoute.js';
 import { parity } from '../src/story/captions.js';
-import { checkPin } from '../../scripts/story-checkPin.mjs';
+import { checkPin, PIN_FILE, TARGETS } from '../../scripts/story-checkPin.mjs';
 import { STEPS, STORY_ONLY, VIDEO_ONLY, scriptKeys } from '../../web/src/storyScript.js';
 import { withServer, get } from './helpers.js';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 
-test('story: the vendored Story files match their pin (an edited copy fails CI)', () => {
-  assert.deepEqual(checkPin(root), []);
+test('story: the retained guided subset matches its pin; only auto-Story is intentionally absent (an edited copy fails CI)', () => {
+  // The shared checker predates a guided-only subset and unconditionally requires every
+  // auto-Story file. Keep it byte-for-byte, exercise it, and allow exactly those omissions.
+  const omitted = [
+    'web/src/story/autoHost.js', 'web/src/story/autoScript.js', 'web/src/story/autoStory.test.jsx',
+    'web/src/story/storyPhrases.js', 'web/src/story/useAutoStory.js',
+    'server/src/story/autoScript.js', 'server/src/story/storyPhrases.js',
+  ];
+  const sharedOmissions = TARGETS.filter((rel) => !fs.existsSync(path.join(root, rel)));
+  assert.deepEqual(sharedOmissions.sort(), omitted.sort(), 'the exact guided subset is intentional and documented');
+  const guided = new Set(TARGETS.filter((rel) => !omitted.includes(rel)));
+  const problems = checkPin(root);
+  assert.deepEqual(problems.filter((p) => !omitted.some((rel) => p === `${rel}: missing from the lab`)), [],
+    'every retained Story file has its canonical hash, with no missing or extra file');
+  for (const line of fs.readFileSync(path.join(root, PIN_FILE), 'utf8').split('\n')) {
+    if (line && !line.startsWith('#')) assert.ok(guided.has(line.trim().split(/\s+/)[1]), line);
+  }
 });
 
 test('story: every caption key has a step in the script and every step has wording (the parity test)', () => {

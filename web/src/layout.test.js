@@ -18,7 +18,7 @@ describe("the lab's sheets never restyle the shared columns", () => {
 
 describe("the shared header owns its own layout", () => {
   for (const file of ["layout.css", "app.css"]) {
-    test(`${file} has no lab rules for the shared header, menu or consumer skin`, () => {
+    test(`${file} has no lab rules for the shared header or menu`, () => {
       const text = fs.readFileSync(path.join(process.cwd(), "src", file), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
       expect(text).not.toMatch(/\.(shell-bar|top-menu|ca)(?![\w-])/);
     });
@@ -48,7 +48,7 @@ describe("the header title is never cut off", () => {
   test("the brand text stays in the shared ShellBar markup; the lab sheet cannot override it", () => {
     expect(css).not.toMatch(/text-overflow: ellipsis/);
     const source = fs.readFileSync(path.join(process.cwd(), "src", "App.jsx"), "utf8");
-    expect(source).toMatch(/shellBar=\{shellBarProps\}/);
+    expect(source).toMatch(/<ShellBar \{\.\.\.shellBarProps\} \/>/);
     expect(source).not.toMatch(/<header className="shell-bar"/);
   });
 });

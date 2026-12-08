@@ -16,7 +16,7 @@ import PROMPTS_DATA from "../../data/prompts.json";
 import HANDOFF_DATA from "../../data/handoff.json";
 import { AIRLINE } from "./brand/airlineBrand.js";
 import { LAB_TITLE } from "./labTitle.js";
-import { site } from "./site.js";
+import { saveLabChat } from "./resume.js";
 
 // The fixture catalog plus the routes and prompts the Step 1 UI reads. UC2.6 is a computed hand-off, UC-LEARN2 a guided one. UC2 runs here and
 // opens the Agent to agent page; its route is the real one from data/handoff.json (owner, 2026-11-09: keep #page-a2a).
@@ -40,7 +40,7 @@ const routed = (vertical) => {
 };
 const STORY_CAST = { castAgent: "triage-agent", castBrand: "Appfire Platform", castUser: "alex.morgan", castUser2: "sam.rivera", castHost: "appfire-platform" };
 function api(state = {}) {
-  const inner = mockApi(state);
+  const inner = mockApi({ calls: [], ...state });
   const fn = (url, opts = {}) => {
     const path = String(url).split("?")[0];
     const q = new URLSearchParams(String(url).split("?")[1] || "");
@@ -65,6 +65,7 @@ const boot = async (state) => {
 };
 const posts = (id) => A.calls.filter((c) => c.method === "POST" && c.path === `/api/run/${id}`);
 const CHAT = "agent-run.chat:/pingair-agent-governance/";
+const rects = Element.prototype.getClientRects;
 // The prompt picker (UI standard amendment 2): a select, not chips. fireEvent.change with the option's value is how a pick happens.
 const pickPrompt = async (uc) => {
   const sel = screen.getByTestId("wtt-select");
@@ -81,120 +82,19 @@ const onlyReply = (turn) => {
   expect(within(turn).getAllByTestId("turn-reply")).toHaveLength(1);
 };
 
-beforeEach(() => { window.location.hash = ""; window.sessionStorage.clear(); window.sessionStorage.setItem("aag-mode-seen-mock", "1"); window.sessionStorage.setItem("aag-mode-seen-real", "1"); window.localStorage.clear(); forgetWorkspace(); document.documentElement.removeAttribute("data-theme"); });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); window.history.replaceState(null, "", "/"); });
+beforeEach(() => { window.location.hash = ""; window.sessionStorage.clear(); window.sessionStorage.setItem("aag-mode-seen-mock", "1"); window.sessionStorage.setItem("aag-mode-seen-real", "1"); window.localStorage.clear(); forgetWorkspace(); document.documentElement.removeAttribute("data-theme"); Element.prototype.getClientRects = function getClientRects() { return this.closest("[hidden]") ? [] : [{ x: 0, y: 0, width: 10, height: 10 }]; }; });
+afterEach(() => { Element.prototype.getClientRects = rects; cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); window.history.replaceState(null, "", "/"); document.getElementById("story-style")?.remove(); document.querySelectorAll(".story-hl,.story-bub,.story-slide,.story-rail,.story-proof").forEach((e) => e.remove()); });
 
-describe("consumer-first views (B6)", () => {
-  test("the site's own text is content only and every prompt it sends is in the airline What to type list", () => {
-    expect(site.nav).toHaveLength(2);
-    expect(site.cards).toHaveLength(3);
-    const airline = PROMPTS_DATA.verticals.airlines.map((p) => p.text);
-    for (const prompt of [...site.nav, ...site.cards]) expect(airline).toContain(prompt.prompt);
-    expect(site.fine).toContain("made up for this lab");
+describe("Details", () => {
+  test("the ordinary Agent + Evidence page has one shell and no view switch", async () => {
+    await boot();
+    expect(screen.getByTestId("shell-bar")).toBeTruthy();
+    expect(screen.getByTestId("agent-column")).toBeTruthy();
+    expect(screen.getByTestId("evidence-column")).toBeTruthy();
+    expect(screen.queryByTestId("site")).toBeNull();
+    expect(screen.queryByTestId("extra-view-switch")).toBeNull();
+    expect(document.querySelector(".ca-view")).toBeNull();
   });
-
-  test("the site opens with the docked panel; a site button sends exactly its prompt, then Expand, back, details and Consumer view keep the one run with no new POST", async () => {
-    window.history.replaceState(null, "", "/"); // no view query: explicitly choose the site (the suite's build default is details)
-    window.sessionStorage.setItem("agent-run.view:/pingair-agent-governance/", "site");
-    await boot({ prompts: [
-      ...PROMPTS.filter((p) => p.uc !== "UC7"),
-      { uc: "UC7", text: "book a business seat to Denver for $380", title: "Book a domestic seat", track: "foundations", expectedOutcome: "PERMIT", route: "Here" },
-    ] });
-    expect(document.querySelector(".ca-view").getAttribute("data-ca-view")).toBe("site");
-    expect(screen.getByTestId("site-panel")).toBeTruthy();
-    expect(screen.getAllByTestId("shell-bar")).toHaveLength(1);
-    expect(screen.getAllByTestId("agent-column")).toHaveLength(1);
-    const u = userEvent.setup();
-    await u.click(screen.getByTestId("site-ask-book"));
-    const turn = await screen.findByTestId("turn");
-    await within(turn).findByTestId("turn-answer");
-    expect(screen.getByTestId("turn-said").textContent).toBe("book a business seat to Denver for $380");
-    expect(posts("UC7")).toHaveLength(1);
-    expect(screen.getByTestId("turn-answer-text").textContent).toContain("alex.morgan asks triage-agent");
-    await u.click(screen.getByTestId("site-expand"));
-    expect(document.querySelector(".ca-view").getAttribute("data-ca-view")).toBe("full");
-    expect(screen.getAllByTestId("turn")).toHaveLength(1);
-    expect(screen.getByTestId("turn-said").textContent).toBe("book a business seat to Denver for $380");
-    expect(screen.getByTestId("turn-answer-text").textContent).toContain("alex.morgan asks triage-agent");
-    await u.click(screen.getByTestId("ca-back-to-site"));
-    expect(document.querySelector(".ca-view").getAttribute("data-ca-view")).toBe("site");
-    await u.click(screen.getByTestId("extra-view-switch"));
-    expect(document.querySelector(".ca-view").getAttribute("data-ca-view")).toBe("details");
-    expect(screen.getByTestId("sequence-view")).toBeTruthy();
-    expect(screen.getAllByTestId("shell-bar")).toHaveLength(1);
-    expect(screen.getAllByTestId("agent-column")).toHaveLength(1);
-    await u.click(screen.getByTestId("extra-view-switch"));
-    expect(document.querySelector(".ca-view").getAttribute("data-ca-view")).toBe("site");
-    expect(screen.getAllByTestId("turn")).toHaveLength(1);
-    expect(posts("UC7")).toHaveLength(1);
-  });
-
-  test("consumer turns hide steps, outcome and Now with Show each step off; the Ping mark works only while the run is pending", async () => {
-    window.history.replaceState(null, "", "/?full=1");
-    await boot({ runAnswer: () => new Promise((resolve) => { setTimeout(() => resolve({ ok: true, status: 200, json: () => Promise.resolve(runBody("UC1")) }), 35); }) });
-    const u = userEvent.setup();
-    await u.click(screen.getByTestId("ca-chip-UC1"));
-    expect(screen.getAllByTestId("agent-mark").some((m) => m.classList.contains("is-working"))).toBe(true);
-    await screen.findByTestId("turn-answer");
-    const column = screen.getByTestId("agent-column");
-    expect(within(column).queryByTestId("turn-outcome")).toBeNull();
-    expect(within(column).queryByTestId("turn-steps")).toBeNull();
-    expect(within(column).queryByTestId("now-line")).toBeNull();
-    expect(within(column).queryByTestId("turn-evidence")).toBeNull();
-    expect(screen.getByRole("switch", { name: "Show each step" })).not.toBeChecked();
-    expect(screen.getAllByTestId("agent-mark").some((m) => m.classList.contains("is-working"))).toBe(false);
-    await u.click(screen.getByTestId("extra-view-switch"));
-    await u.click(screen.getByRole("switch", { name: "Show each step" }));
-    expect(screen.getByRole("switch", { name: "Show each step" })).toBeChecked();
-    await u.click(screen.getByTestId("extra-view-switch"));
-    expect(screen.getByRole("switch", { name: "Show each step" })).toBeChecked(); // one choice and one mounted agent survives the view switch
-  });
-
-  test("site navigation asks its own prompt and the shared Details switch preserves the same conversation", async () => {
-    await boot({ extraUc: [{ ...A2A_UC, id: "UC3", title: "Show upcoming trips", opens: "none", route: { route: "Here", app: null, basis: null } }] });
-    const u = userEvent.setup();
-    await u.click(screen.getByTestId("extra-view-switch"));
-    await u.click(screen.getByTestId("site-expand"));
-    await u.click(screen.getByTestId("nav-site-0"));
-    await screen.findByTestId("turn-answer");
-    expect(screen.getByTestId("turn-said").textContent).toBe("show my upcoming trips");
-    expect(posts("UC3")).toHaveLength(1);
-    expect(document.querySelector(".ca-view").getAttribute("data-ca-view")).toBe("full");
-    await u.click(screen.getByTestId("extra-view-switch"));
-    expect(document.querySelector(".ca-view").getAttribute("data-ca-view")).toBe("details");
-    await u.click(screen.getByTestId("nav-runs"));
-    expect(screen.getByTestId("history")).toBeTruthy();
-    expect(window.location.hash).toBe("#runs");
-    await u.click(screen.getByTestId("nav-agent"));
-    await u.click(screen.getByTestId("extra-view-switch"));
-    expect(document.querySelector(".ca-view").getAttribute("data-ca-view")).toBe("full");
-    expect(screen.getAllByTestId("turn")).toHaveLength(1);
-    expect(posts("UC3")).toHaveLength(1);
-  });
-
-  test("Quick Config opens in Details from Site or Full and the same conversation stays mounted", async () => {
-    await boot({ extraUc: [{ ...A2A_UC, id: "UC3", title: "Show upcoming trips", opens: "none", route: { route: "Here", app: null, basis: null } }] });
-    expect(document.querySelector(".ca-view").getAttribute("data-ca-view")).toBe("details");
-    const u = userEvent.setup();
-    await u.click(screen.getByTestId("extra-view-switch"));
-    expect(document.querySelector(".ca-view").getAttribute("data-ca-view")).toBe("site");
-    await u.click(screen.getByTestId("site-ask-trips"));
-    await screen.findByTestId("turn-answer");
-    expect(posts("UC3")).toHaveLength(1);
-    await u.click(screen.getByTestId("site-expand"));
-    await u.click(screen.getByTestId("qc-open"));
-    await screen.findByTestId("quick-config");
-    expect(document.querySelector(".ca-view").getAttribute("data-ca-view")).toBe("details");
-    expect(screen.getAllByTestId("turn")).toHaveLength(1);
-    expect(posts("UC3")).toHaveLength(1);
-    await u.click(screen.getByTestId("extra-view-switch"));
-    expect(screen.queryByTestId("quick-config")).toBeNull();
-    await u.click(screen.getByTestId("qc-open"));
-    await screen.findByTestId("quick-config");
-    expect(screen.getAllByTestId("turn")).toHaveLength(1);
-  });
-
-  // BLOCKED: kit -- executable vertical-restore and phone-sheet regressions live in consumerBlockers.test.jsx.
 
   test("Start over clears the stored chat; a reload after it starts empty", async () => {
     await boot();
@@ -211,12 +111,13 @@ describe("consumer-first views (B6)", () => {
 });
 
 describe("Agno layout: setup sidebar, agent column, evidence column", () => {
-  test("the shell bar holds the app name, shared nav, Quick Config, Reset, Present, View and Mock | Real; no old banner", async () => {
+  test("the ordinary Details shell holds the app name, shared nav, Quick Config, Reset, Present, View and Mock | Real", async () => {
     await boot();
     const bar = document.querySelector(".shell-bar");
     expect(within(bar).getByTestId("shell-brand").textContent).toBe(`PAG${LAB_TITLE}`);
     expect(within(bar).getByTestId("nav-agent")).toHaveAttribute("aria-current", "page");
-    expect(bar.nextElementSibling.querySelector(".statusline")).not.toBeNull();
+    expect(bar.querySelector(".statusline, [data-testid='workspace']")).toBeNull();
+    expect(screen.getByTestId("workspace")).toBeTruthy();
     expect(screen.getAllByTestId("banner")).toHaveLength(1);
     expect(within(bar).getByRole("navigation", { name: "Lab sections" })).toBeTruthy();
     expect(screen.getAllByTestId("shell-bar")).toHaveLength(1);
@@ -328,6 +229,7 @@ describe("What to type and the Scripted brain", () => {
     expect((await screen.findByTestId("step-detail")).getAttribute("aria-label")).toBe("Step 4 detail");
   });
 
+
   test("the phone is asked about the control that held the call in plain words: no use-case id or catalog title goes to it", async () => {
     await boot({ runAnswer: (id) => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(runBody(id, { outcome: "STEP_UP" })) }) });
     const u = userEvent.setup();
@@ -373,6 +275,29 @@ describe("What to type and the Scripted brain", () => {
     expect(screen.getByTestId("evidence-count").textContent).toMatch(/^t · 4 hops/);
   });
 
+  test("an explicit run before the catalog loads supersedes restored-chat reconstruction", async () => {
+    saveLabChat("/pingair-agent-governance/", [{ id: "saved", said: "show my balance", status: "done", ucId: "UC1", text: "already answered" }]);
+    let answerMode;
+    const gated = api();
+    vi.stubGlobal("fetch", (url, opts) => {
+      if (String(url).split("?")[0] === "/api/mode" && opts?.method !== "POST") return new Promise((resolve) => { answerMode = () => resolve(gated(url, opts)); });
+      return gated(url, opts);
+    });
+    A = gated;
+    render(<App />);
+    await screen.findByTestId("composer-input");
+    const u = userEvent.setup();
+    await u.type(screen.getByTestId("composer-input"), "show my balance{Enter}");
+    await waitFor(() => expect(posts("UC1")).toHaveLength(1));
+    await waitFor(() => expect(answerMode).toEqual(expect.any(Function)));
+    answerMode();
+    await waitFor(() => expect(screen.getAllByTestId("turn")).toHaveLength(2));
+    await waitFor(() => expect(screen.getAllByTestId("turn-answer")).toHaveLength(2));
+    expect(screen.getByTestId("turn-restored")).toBeTruthy();
+    expect(screen.getAllByTestId("turn-answer-text")[0].textContent).toBe("already answered");
+    expect(posts("UC1")).toHaveLength(1);
+  });
+
   test("New chat clears the conversation and brings the starter cards back; sessions list this workspace's runs", async () => {
     await boot();
     const u = userEvent.setup();
@@ -380,9 +305,16 @@ describe("What to type and the Scripted brain", () => {
     await screen.findByTestId("turn-answer");
     await waitFor(() => expect(screen.getAllByTestId("session-row")).toHaveLength(1));
     expect(screen.getByTestId("session-row").textContent).toMatch(/#1 Delegated access.*PERMIT/);
+    await waitFor(() => expect(window.sessionStorage.getItem(CHAT)).toContain("UC1"));
     await u.click(screen.getByTestId("new-chat"));
     expect(screen.queryByTestId("turn")).toBeNull();
     expect(screen.getByTestId("starters")).toBeTruthy();
+    await waitFor(() => expect(window.sessionStorage.getItem(CHAT)).toBeNull());
+    expect(window.sessionStorage.getItem("aag.chat.context.v2")).toBeNull();
+    cleanup(); await boot();
+    expect(screen.queryByTestId("turn")).toBeNull();
+    expect(screen.getByTestId("starters")).toBeTruthy();
+    expect(A.calls.filter((c) => c.method === "POST" && c.path.startsWith("/api/run/"))).toHaveLength(0);
   });
 });
 
@@ -851,16 +783,90 @@ describe("resume and hand-off", () => {
     expect(saved).not.toMatch(/eyJ|"hops"|"tokens"|"raw"|authorization/);
     cleanup(); await boot();
     await waitFor(() => expect(A.calls.filter((c) => c.method === "POST" && c.path.startsWith("/api/run/"))).toHaveLength(1));
+    expect(A.calls.find((c) => c.method === "POST" && c.path.startsWith("/api/run/")).body).toMatchObject({ vertical: "airlines", persona: "standard" });
     await screen.findByTestId("turn-answer");
     expect(screen.getAllByTestId("turn")).toHaveLength(1);
     expect(screen.getByTestId("turn-said").textContent).toBe("show my balance");
     expect(screen.getByTestId("turn-answer-text").textContent).toBe(JSON.parse(saved).turns[0].text);
     await stored(); // wait for the in-place rebuild's completed turn before remounting again
-    for (let i = 0; i < 2; i++) { cleanup(); window.history.replaceState(null, "", "/?returned=a2a-lab&uc=UC1"); await boot(); await screen.findByTestId("turn-note"); await stored(); }
+    const backRuns = [];
+    for (let i = 0; i < 2; i++) {
+      cleanup(); window.history.replaceState(null, "", "/?returned=a2a-lab&uc=UC1"); await boot(); await screen.findByTestId("turn-note"); await stored();
+      backRuns.push(...A.calls.filter((c) => c.method === "POST" && c.path.startsWith("/api/run/")));
+      expect(A.calls.filter((c) => c.method === "POST" && c.path.startsWith("/api/run/"))).toHaveLength(0);
+    }
     expect(screen.getAllByTestId("turn")).toHaveLength(1);
     expect(within(screen.getByTestId("turn")).getByTestId("turn-answer-text").textContent).toBe(JSON.parse(saved).turns[0].text); // the note is last, so the kit deliberately does not rebuild the earlier turn
-    expect(A.calls.filter((c) => c.method === "POST" && c.path.startsWith("/api/run/"))).toHaveLength(0); // text survives without a second run
+    expect(backRuns).toHaveLength(0); // text survives without a second run
     expect(screen.getAllByTestId("turn-note")).toHaveLength(1);
+  });
+
+  test("a saved turn never reconstructs under another vertical or persona; the original words remain", async () => {
+    await boot();
+    await pickPrompt("UC1");
+    await screen.findByTestId("turn-answer");
+    await stored();
+    await userEvent.setup().click(screen.getByTestId("start-over"));
+    await waitFor(() => expect(window.sessionStorage.getItem(CHAT)).toBeNull());
+    fireEvent.change(screen.getByTestId("vertical"), { target: { value: "banking" } });
+    await waitFor(() => expect(screen.getByTestId("vertical").value).toBe("banking"));
+    await pickPrompt("UC1");
+    await waitFor(() => expect(A.calls.some((c) => c.path === "/api/run/UC1" && c.body.vertical === "banking")));
+    await stored();
+    const original = screen.getByTestId("turn-answer-text").textContent;
+    cleanup(); await boot();
+    await screen.findByTestId("turn");
+    await waitFor(() => expect(screen.getByTestId("vertical").value).toBe("airlines"));
+    expect(A.calls.filter((c) => c.method === "POST" && c.path.startsWith("/api/run/"))).toHaveLength(0);
+    expect(screen.getByTestId("turn-answer-text").textContent).toBe(original);
+    expect(screen.queryByTestId("handoff-card")).toBeNull();
+    fireEvent.change(screen.getByTestId("vertical"), { target: { value: "airlines" } });
+    await waitFor(() => expect(screen.getByTestId("uc-UC1")).toBeTruthy());
+    expect(A.calls.filter((c) => c.method === "POST" && c.path.startsWith("/api/run/"))).toHaveLength(0);
+    expect(screen.getByTestId("turn-answer-text").textContent).toBe(original);
+  });
+
+  test("an ordinary reload reconstructs the saved premium turn with its own persona", async () => {
+    await boot();
+    const u = userEvent.setup();
+    await u.click(screen.getByTestId("uc-UC1"));
+    await u.selectOptions(screen.getByTestId("persona"), "premium");
+    await u.type(screen.getByTestId("composer-input"), "show my balance{Enter}");
+    await screen.findByTestId("turn-answer");
+    await stored();
+    await waitFor(() => expect(JSON.parse(window.sessionStorage.getItem("aag.chat.context.v2")).some((c) => c.vertical === "airlines" && c.persona === "premium")).toBe(true));
+    expect(A.calls.filter((c) => c.path === "/api/run/UC1" && c.method === "POST")).toHaveLength(1);
+    const before = A;
+    cleanup(); await boot();
+    await screen.findByTestId("turn-answer");
+    await waitFor(() => expect([...before.calls, ...A.calls].filter((c) => c.path === "/api/run/UC1" && c.method === "POST"), JSON.stringify({ before: before.calls.filter((c) => c.method === "POST" && c.path.startsWith("/api/run/")), after: A.calls.filter((c) => c.method === "POST" && c.path.startsWith("/api/run/")) })).toHaveLength(2));
+    expect([...before.calls, ...A.calls].filter((c) => c.path === "/api/run/UC1" && c.method === "POST")).toHaveLength(2);
+    expect(A.calls.filter((c) => c.path === "/api/run/UC1" && c.method === "POST")[0].body).toMatchObject({ persona: "premium", vertical: "airlines", said: "show my balance", brain: "scripted" });
+    expect(screen.getByTestId("persona").value).toBe("premium");
+    expect(screen.getAllByTestId("turn")).toHaveLength(1);
+  });
+
+  test("a restored persona mismatch never rebuilds; the saved reply survives two reloads", async () => {
+    window.sessionStorage.setItem(CHAT, JSON.stringify({ v: 1, turns: [{ said: "show my balance", status: "done", ucId: "UC1", text: "The original answer.", outcome: "PERMIT" }] }));
+    window.sessionStorage.setItem("aag.chat.context.v1", JSON.stringify([{ vertical: "airlines", persona: "premium" }]));
+    await boot();
+    await screen.findByTestId("turn-answer-text");
+    for (let reload = 0; reload < 2; reload++) {
+      expect(screen.getByTestId("turn-answer-text").textContent).toBe("The original answer.");
+      expect(A.calls.filter((c) => c.method === "POST" && c.path.startsWith("/api/run/"))).toHaveLength(0);
+      cleanup(); await boot(); await screen.findByTestId("turn-answer-text");
+    }
+  });
+
+  test("a restored refusal keeps the refusal presentation and never runs again", async () => {
+    window.sessionStorage.setItem(CHAT, JSON.stringify({ v: 1, turns: [{ said: "show my balance", status: "refused", ucId: "UC1", text: "not a successful answer", outcome: "DENY" }] }));
+    await boot();
+    const turn = await screen.findByTestId("turn");
+    expect(turn.getAttribute("data-status")).toBe("refused");
+    expect(within(turn).getByTestId("turn-restored").textContent).toBe("The server refused this run before you left. The evidence is not kept: run it again to see it.");
+    expect(within(turn).queryByTestId("turn-answer")).toBeNull();
+    expect(turn.textContent).not.toContain("not a successful answer");
+    expect(A.calls.filter((c) => c.method === "POST" && c.path.startsWith("/api/run/"))).toHaveLength(0);
   });
 
   test("a reload never restores a held or working turn as a hold or a spinner", async () => {

@@ -2,6 +2,7 @@
 // honesty rule. Mock: the engine's own gateway computed the checks, so they are `checked`. Real: the lab's MCP client called a fake gateway on a
 // loopback port (the same fakes real.test.js uses), and a real gateway reports no per-check detail, so only `inferred` and `observed` are allowed.
 import test from 'node:test';
+import { randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { runUseCase } from '../src/flow.js';
 import { MANIFEST } from '../src/manifest.js';
@@ -92,7 +93,7 @@ async function withFull(fn, { gateway = 'ok', gatewayFetch, setup } = {}) {
 }
 async function realRun(url, id = 'UC1') {
   assert.equal((await post(url, '/api/mode', { source: 'real' })).status, 200);
-  const s = await post(url, '/api/signin', { password: DEMO_PASSWORD }); assert.equal(s.status, 200);
+  const s = await post(url, '/api/signin', { password: DEMO_PASSWORD, attemptId: randomUUID() }); assert.equal(s.status, 200);
   const r = await run(url, id, { vertical: 'banking' }); assert.equal(r.status, 200, JSON.stringify(r.body));
   return r.body.run;
 }
@@ -218,7 +219,7 @@ test('real, no answer at all: a failure trace (no response, one observed failure
 test('real: a run that stops before the gateway (no act claim) has no traces: nothing to show, nothing invented; Reset-clean runs keep the old fields', async () => {
   await withFull(async (url, { gw }) => {
     assert.equal((await post(url, '/api/mode', { source: 'real' })).status, 200);
-    assert.equal((await post(url, '/api/signin', { password: DEMO_PASSWORD })).status, 200);
+    assert.equal((await post(url, '/api/signin', { password: DEMO_PASSWORD, attemptId: randomUUID() })).status, 200);
     const x = (await run(url, 'UC1', { vertical: 'banking' })).body.run;
     assert.equal(x.outcome, 'REAL_NO_ACT'); assert.equal(gw.seen.length, 0);
     assert.deepEqual(x.gatewayTrace, []);

@@ -1,6 +1,7 @@
 // PingOne Authorize decides the airline booking, end to end (design-authorize-lab.md D, E.1): the lab (createApp) with the REAL forked tool server, the real parent module
 // (authorize.js) and the fake PingOne's decision endpoint. These prove the lab's own reading, the labels in the DATA and the secrecy; they say nothing about the real tenant.
 import test from 'node:test';
+import { randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { fork } from 'node:child_process';
 import { createLocalServices } from '../src/localServices.js';
@@ -43,7 +44,7 @@ async function withAuthorize(fn, { settings = authorizeSettings(), extraSettings
     const providers = createProviders({ setting: real.providerSetting(), real, local });
     await withServer(async (url) => {
       assert.equal((await post(url, '/api/mode', { source: 'real' })).status, 200);
-      assert.equal((await post(url, '/api/signin', { password: DEMO_PASSWORD })).status, 200);
+      assert.equal((await post(url, '/api/signin', { password: DEMO_PASSWORD, attemptId: randomUUID() })).status, 200);
       await fn(url, { p1, fake: p1.authorize, real, local, ipc, cfg, providers, authorize });
     }, { env: ENV, real, local, providers });
   } finally { await local.stop(); await p1.close(); }
@@ -207,7 +208,7 @@ test('an SE-hosted tool server that CLAIMS pingone-authorize is never credited; 
     const real = createReal({ config: cfg, missing: [], wanted: true, authorize });
     try {
       await withServer(async (url) => {
-        assert.equal((await post(url, '/api/mode', { source: 'real' })).status, 200); assert.equal((await post(url, '/api/signin', { password: DEMO_PASSWORD })).status, 200);
+        assert.equal((await post(url, '/api/mode', { source: 'real' })).status, 200); assert.equal((await post(url, '/api/signin', { password: DEMO_PASSWORD, attemptId: randomUUID() })).status, 200);
         const x = await runAir(url, 'UC8');
         assert.equal(x.outcome, 'REAL_CONSTRAINED', label); assert.equal(x.provider, withSe ? 'se' : 'local', label);
         assert.equal(x.decidedBy, withSe ? 'tool-server-se' : 'lab-policy-local', label); assert.equal(x.authorize?.answered ?? false, false, label);

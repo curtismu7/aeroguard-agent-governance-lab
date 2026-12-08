@@ -3,6 +3,7 @@
 // a real PingOne or SE: the fake PingOne and the child are both on loopback. These tests prove the lab's reading of the child's wire shapes, and the child's
 // verification of the fake's tokens; they say nothing about the real PingOne's tokens.
 import test from 'node:test';
+import { randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createLocalServices } from '../src/localServices.js';
@@ -40,7 +41,7 @@ async function withChild(fn, { groups = [], settings = {} } = {}) {
     const providers = createProviders({ setting: real.providerSetting(), real, local });
     await withServer(async (url) => {
       assert.equal((await post(url, '/api/mode', { source: 'real' })).status, 200);
-      assert.equal((await post(url, '/api/signin', { password: DEMO_PASSWORD })).status, 200);
+      assert.equal((await post(url, '/api/signin', { password: DEMO_PASSWORD, attemptId: randomUUID() })).status, 200);
       await fn(url, { p1, local, real });
     }, { env: ENV, real, local, providers });
   } finally { await local.stop(); await p1.close(); }

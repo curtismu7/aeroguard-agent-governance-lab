@@ -16,7 +16,7 @@ import { visible } from "../safeText";
 const TITLES = { password: "Sign in", recover: "Forgot password", change: "Choose a new password" };
 const NEXT_MODE = { recovery_code: "recover", change_password: "change", password: "password" };
 
-export default function SignInDialog({ isOpen, username, onClose, onSignedIn }) {
+export default function SignInDialog({ isOpen, attempt, username, onClose, onSignedIn }) {
   const [mode, setMode] = useState("password");
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
@@ -29,9 +29,30 @@ export default function SignInDialog({ isOpen, username, onClose, onSignedIn }) 
   // "Forgot password?" is shown only when PingOne's own sign-on policy offers recovery (the server asks PingOne; owner 2026-11-18: his tenant has none).
   const [recoveryOffered, setRecoveryOffered] = useState(false);
   const firstRef = useRef(null);
+  const active = useRef({ isOpen, attempt });
+  active.current = { isOpen, attempt };
+  const wasOpen = useRef(false);
+  const dialogOpen = useRef(isOpen);
+  dialogOpen.current = isOpen;
+  // An opaque per-opening request identity, sent with the first attempt and never displayed or logged. A delayed Cancel can invalidate only this opening.
+  const request = useRef(null);
+  if (isOpen && (!request.current || request.current.attempt !== attempt)) request.current = { attempt, id: crypto.randomUUID() };
+  const attemptPayload = () => {
+    if (request.current === null) request.current = { attempt, id: crypto.randomUUID() };
+    return { attemptId: request.current.id };
+  };
+  const closedByEvent = useRef(false);
   const wipe = () => { setPassword(""); setCode(""); setCurrent(""); setNewPw(""); setConfirm(""); };
   const reset = () => { wipe(); setMode("password"); setError(null); setInfo(null); setBusy(false); };
-  useEffect(() => { if (!isOpen) reset(); }, [isOpen]);
+  useEffect(() => {
+    if (!isOpen) {
+      active.current = { isOpen: false, attempt: undefined }; reset();
+      // Reset, Start over and New chat close this dialog from the parent. That is the same server-side cancellation as Cancel.
+      // A successful sign-in already settled on the server; an explicit Cancel has already sent this request.
+      if (wasOpen.current && !closedByEvent.current) cancelWaiting();
+    } else { closedByEvent.current = false; }
+    wasOpen.current = dialogOpen.current;
+  }, [isOpen]);
   useEffect(() => {
     if (!isOpen) return undefined;
     let live = true;
@@ -39,16 +60,19 @@ export default function SignInDialog({ isOpen, username, onClose, onSignedIn }) 
     return () => { live = false; };
   }, [isOpen]);
   useEffect(() => () => wipe(), []);
-  // A step the person leaves must not leave a flow waiting on the server.
-  const cancelWaiting = () => { if (mode !== "password") postJson("/api/signin/cancel", {}, { traceparent: newTraceparent() }).catch(() => {}); };
-  const close = () => { cancelWaiting(); wipe(); onClose?.(); };
+  // The ordinary password step can be in flight too: every close cancels the server attempt, not only a waiting recovery.
+  const cancelWaiting = () => { postJson("/api/signin/cancel", attemptPayload(), { traceparent: newTraceparent() }).catch(() => {}); };
+  const close = () => { closedByEvent.current = true; cancelWaiting(); wipe(); onClose?.(); };
 
   // One answer for every step: signed in, or the next step the server asks for, or a fixed-text error.
   const call = async (path, payload) => {
+    const mine = attempt;
     setBusy(true); setError(null); setInfo(null);
     const res = await postJson(path, payload, { traceparent: newTraceparent() }).catch(() => ({ ok: false, status: 0, body: { message: "The server did not answer." } }));
+    // A closed or superseded dialog owns no subsequent transition: not a success, recovery step, message or error.
+    if (!active.current.isOpen || mine !== active.current.attempt) return null;
     setBusy(false);
-    if (res.ok && res.body?.signedIn) { onSignedIn?.(res.body); return res; }
+    if (res.ok && res.body?.signedIn) { closedByEvent.current = true; onSignedIn?.(res.body, attempt); return res; }
     if (res.ok && res.body?.next && NEXT_MODE[res.body.next]) {
       setMode(NEXT_MODE[res.body.next]); setInfo(res.body.message ? String(res.body.message) : null);
       return res;
@@ -63,13 +87,13 @@ export default function SignInDialog({ isOpen, username, onClose, onSignedIn }) 
     if (busy || !password) return;
     const sent = password;
     setPassword(""); // cleared at once: nothing keeps the password after it is sent
-    await call("/api/signin", { password: sent });
+    await call("/api/signin", { ...attemptPayload(), password: sent });
   };
-  const forgot = async () => { if (!busy) { wipe(); await call("/api/signin/forgot", {}); } };
+  const forgot = async () => { if (!busy) { wipe(); await call("/api/signin/forgot", attemptPayload()); } };
   const sendCode = async () => {
     if (busy) return;
     const res = await call("/api/signin/code", {});
-    if (res.ok && !res.body?.signedIn) setInfo(res.body?.message ? String(res.body.message) : "A recovery code was sent.");
+    if (res?.ok && !res.body?.signedIn) setInfo(res.body?.message ? String(res.body.message) : "A recovery code was sent.");
   };
   const differ = () => { setError("The two new passwords are not the same. Type them again."); setNewPw(""); setConfirm(""); };
   const submitRecover = async (e) => {
@@ -88,7 +112,13 @@ export default function SignInDialog({ isOpen, username, onClose, onSignedIn }) 
     wipe();
     await call("/api/signin/change", { currentPassword: c, newPassword: n });
   };
-  const backToSignIn = () => { cancelWaiting(); wipe(); setMode("password"); setError(null); setInfo(null); };
+  const backToSignIn = () => {
+    cancelWaiting();
+    // This is a replacement server attempt after cancelling the recovery/change one. Reusing its UUID could match
+    // an early-Cancel tombstone when the cancelled attempt already ended, rejecting the new password before PingOne.
+    request.current = { attempt, id: crypto.randomUUID() };
+    wipe(); setMode("password"); setError(null); setInfo(null);
+  };
 
   const formId = `signin-form-${mode}`;
   const ready = mode === "password" ? Boolean(password) : mode === "recover" ? Boolean(code && newPw && confirm) : Boolean(current && newPw && confirm);

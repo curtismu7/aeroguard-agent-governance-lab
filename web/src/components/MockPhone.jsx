@@ -9,6 +9,7 @@
 //   approval          the session object from /api/approval/start ({ id, state, tool, amount, description, ... })
 //   onClose()         the phone was dismissed (the session keeps its state; the host can reopen later)
 //   onDecided(state)  called once when the session ends: 'approved' | 'denied' | 'expired'
+//   onDecisionPending(promise) tracks a request in flight; the lab waits for its terminal answer before clearing a conversation
 //   onError(message)  a failed start is the host's business; here: only network errors on decide
 //   approvedSentence  optional: the sentence shown once approved, for a host whose approval does not release the call (default: the lab proceeds)
 //   reopenable        when true (default) a dismissed pending phone shows an "Open phone" button again
@@ -23,7 +24,7 @@ const STATES = {
   expired: { tone: 'warn', word: 'Expired', sentence: 'Nobody answered in time. The hold stands and nothing was sent to the tool.' },
 };
 
-export default function MockPhone({ approval, onClose, onDecided, onError, reopenable = true, approvedSentence }) {
+export default function MockPhone({ approval, onClose, onDecided, onDecisionPending, onError, reopenable = true, approvedSentence }) {
   const [view, setView] = useState(approval);
   const [error, setError] = useState('');
   const [closed, setClosed] = useState(false);
@@ -55,10 +56,15 @@ export default function MockPhone({ approval, onClose, onDecided, onError, reope
     if (answering || !id) return;
     setAnswering(true);
     setError('');
-    postJson('/api/approval/decide', { id, approved }, {})
-      .then((r) => { if (r.ok && r.body?.approval) setView(r.body.approval); else setError(r.body?.detail || 'The phone could not answer.'); })
-      .catch(() => setError('The phone could not answer.'))
+    const pendingRequest = postJson('/api/approval/decide', { id, approved }, {})
+      .then((r) => {
+        if (r.ok && r.body?.approval) { setView(r.body.approval); return r.body.approval.state; }
+        setError(r.body?.detail || 'The phone could not answer.'); return null;
+      })
+      .catch(() => { setError('The phone could not answer.'); return null; })
       .finally(() => setAnswering(false));
+    // Chained, not the raw request: this resolves with the terminal state only after the phone has rendered its decision.
+    onDecisionPending?.(pendingRequest);
   };
 
   const pending = view?.state === 'pending';
@@ -101,7 +107,8 @@ export default function MockPhone({ approval, onClose, onDecided, onError, reope
         </p>
       )}
       <FloatingDialog isOpen={pending && !closed} onClose={() => { setClosed(true); onClose?.(); }} title="Phone"
-        ariaLabel="Phone lock screen" defaultWidth={340} defaultHeight={620} placement="right" storageKey="aag.mock-phone" testId="mock-phone-dialog">
+        ariaLabel="Phone lock screen" defaultWidth={340} defaultHeight={620} placement="right" storageKey="aag.mock-phone" testId="mock-phone-dialog"
+        noBackdrop>
         {phone}
       </FloatingDialog>
     </div>

@@ -24,10 +24,8 @@ import { AIRLINE } from '../server/src/brand/airlineBrand.js';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const shots = process.env.E2E_SHOTS || path.join(root, '.data', 'e2e-screenshots');
 const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
-let failures = 0; let checks = 0; let blockedKit = 0;
+let failures = 0; let checks = 0;
 const check = (ok, what) => { checks += 1; console.log(`${ok ? 'PASS' : 'FAIL'}  ${what}`); if (!ok) failures += 1; };
-// Document a reproduced upstream defect without making the lab's E2E ordinarily red. An upstream fix turns this red so this marker and its companion test.fails are removed.
-const checkBlockedKit = (ok, what) => { checks += 1; if (ok) { console.log(`FAIL  unexpectedly fixed; remove the BLOCKED: kit marker: ${what}`); failures += 1; } else { blockedKit += 1; console.log(`BLOCKED: kit  ${what}`); } };
 
 const port = Number(process.env.E2E_PORT) || 7824;
 const portInRange = (p) => p >= 7814 && p <= 7829;
@@ -290,6 +288,14 @@ const fullPort = port + 3;
 const fullBase = `http://127.0.0.1:${fullPort}`;
 const fullP1 = await startFakePingOne();
 const fullGw = await startFakeGateway({ isDelegated: (tok) => fullP1.issued.delegated.has(tok) });
+// One E2E-only paused balance call proves Start over cannot be undone by a late Real stream.
+// Account discovery must finish first; this hook never intercepts ordinary Story runs.
+let holdRealCall = null;
+fullGw.state.deferToolsCall = (rpc) => {
+  if (!holdRealCall || rpc.params?.name !== 'get_account_balance') return null;
+  holdRealCall.toolsCall = rpc;
+  return new Promise((resolve) => { holdRealCall.resolve = resolve; });
+};
 const fullFile = path.join(settingsDir, 'full.env');
 fs.writeFileSync(fullFile, `${Object.entries({ ...settingsFor(), ...fullSettingsFor(fullGw.url) }).map(([k, v]) => `${k}=${v}`).join('\n')}\n`, { mode: 0o600 });
 const fullEnv = { ...process.env, PORT: String(fullPort), ALLOW_MOCK_SIGNIN: '1', AAG_ENV_FILE: fullFile, AAG_LIVE_TEST_BASE: fullP1.base };
@@ -379,7 +385,7 @@ try {
   const originalNewContext = browser.newContext;
   browser.newContext = async (o) => {
     const c = await originalNewContext(o);
-    await c.addInitScript(() => { try { if (window.localStorage.getItem('aag.set') === null) window.localStorage.setItem('aag.set', 'all'); if (window.sessionStorage.getItem('agent-run.view:/pingair-agent-governance/') === null) window.sessionStorage.setItem('agent-run.view:/pingair-agent-governance/', 'details'); } catch { /* storage blocked */ } });
+    await c.addInitScript(() => { try { if (window.localStorage.getItem('aag.set') === null) window.localStorage.setItem('aag.set', 'all'); } catch { /* storage blocked */ } });
     return c;
   };
   const defaultContext = (o) => rawContext({ ...o, reducedMotion: 'reduce' });
@@ -439,18 +445,9 @@ try {
         check(await page.locator('.shell-bar').evaluate((el) => el.getBoundingClientRect().height <= 64), `${tag}: the compact header is at most 64px tall`);
         check((await t('menu-button').isVisible()) && !(await page.locator('.shell-bar__nav').isVisible()), `${tag}: the phone bar replaces the nav with the shared Menu button`);
         if (!(await t('menu-sheet').isVisible().catch(() => false))) await t('menu-button').click();
-        await t('extra-view-switch-sheet').waitFor();
         if (tag === 'phone-light') await page.screenshot({ path: path.join(shots, 'phone-light-menu.png'), fullPage: false });
         check((await page.getByTestId('menu-sheet').getByRole('link').allInnerTexts()).join('|') === 'Agent|Run history|Diagram|Talk track', `${tag}: the phone Menu sheet carries all four nav tabs`);
-        await t('extra-view-switch-sheet').focus();
-        await t('extra-view-switch-sheet').click({ timeout: 5000 });
-        const sheetClosed = (await t('menu-sheet').count()) === 0;
-        const fullFocused = await page.locator('#main').evaluate((el) => document.activeElement === el && el.matches('.ca-page')).catch(() => false);
-        checkBlockedKit(sheetClosed && fullFocused, `${tag}: the phone sheet's view switch removes its overlay and focuses the Full page #main (sheetClosed ${sheetClosed}, focused ${fullFocused})`);
-        // Keep the legacy picker scenarios below on Details until the shared sheet closes itself correctly.
-        await page.goto(`${base}/?details=1`); await t('wtt-select').waitFor();
-        // This explicit fresh-page recovery legitimately resets the one-shot mode notice; the earlier separate Escape contract above is unchanged.
-        if (await t('mode-modal-ok').isVisible().catch(() => false)) await t('mode-modal-ok').click();
+        await t('menu-button').click();
       }
 
       await pick('UC1');
@@ -763,7 +760,7 @@ try {
   {
     const tag = 'demo-set';
     const ctx = await defaultContext({ viewport: { width: 1280, height: 900 } });
-    await ctx.addInitScript(() => { try { window.localStorage.setItem("aag.setup", "0"); window.sessionStorage.setItem("agent-run.view:/pingair-agent-governance/", "details"); window.sessionStorage.setItem("cal.workspace", "w-eeeeeeeeeeeeeeee"); window.sessionStorage.setItem('aag-mode-seen-mock', '1'); window.sessionStorage.setItem('aag-mode-seen-real', '1'); } catch { /* storage blocked */ } });   // this Details-only picker block keeps the expanded setup sidebar and agent+evidence start view
+    await ctx.addInitScript(() => { try { window.localStorage.setItem("aag.setup", "0"); window.sessionStorage.setItem("cal.workspace", "w-eeeeeeeeeeeeeeee"); window.sessionStorage.setItem('aag-mode-seen-mock', '1'); window.sessionStorage.setItem('aag-mode-seen-real', '1'); } catch { /* storage blocked */ } });   // this Details-only picker block keeps the expanded setup sidebar and agent+evidence start view
     const page = await ctx.newPage();
     const t = (id) => page.getByTestId(id);
     await page.goto(`${base}/`); await t('uc-UC1').waitFor(); // on All use cases the first track is open and the others are folded
@@ -1196,6 +1193,142 @@ try {
     check(toOwn.status === 200 && ownRun?.mode === 'mock' && fullGw.seen.length === seen && msrc.length > 0 && msrc.every((x) => x === 'mock' || x === 'not-run'), `${tag}: switched with POST /api/mode, no restart: the run is on the lab's own steps, no gateway call, every hop source mock or not-run`);
     check(external.length === 0, `${tag}: the browser made no request to another origin (${external.length})`);
     check(errors.every((e) => /status of (401|403|409)/.test(e)), `${tag}: no unexpected console error (${errors.filter((e) => !/status of (401|403|409)/.test(e)).slice(0, 2).join(' | ')})`);
+    await ctx.close();
+  }
+
+  // ---- A completed Real response after Start over is unrecorded and cannot restore the cleared turn. ----
+  {
+    const tag = 'details-real-start-over';
+    await fetch(`${fullBase}/api/signout`, { method: 'POST', headers: { 'content-type': 'application/json', origin: fullBase, 'x-workspace': 'w-eeeeeeeeeeeeeeee' }, body: '{}' });
+    fullGw.seen.length = 0; fullP1.seen.length = 0; fullGw.state.behaviour = 'ok';
+    fullP1.state.sso.mode = 'ok'; fullP1.state.full.signin = 'ok';
+    await fetch(`${fullBase}/api/reset`, { method: 'POST', headers: { 'content-type': 'application/json', origin: fullBase, 'x-workspace': 'w-eeeeeeeeeeeeeeee' }, body: '{}' });
+    const ctx = await browser.newContext({ viewport: { width: 1600, height: 950 }, colorScheme: 'light' });
+    const page = await ctx.newPage();
+    const external = []; const errors = [];
+    page.on('request', (r) => { if (!r.url().startsWith(fullBase) && !/^(data|blob):/.test(r.url())) external.push(r.url()); });
+
+    page.on('pageerror', (e) => errors.push(e.message));
+    page.on('console', (m) => { if (m.type() === 'error' && !/status of 401/.test(m.text())) errors.push(m.text()); });
+    const t = (id) => page.getByTestId(id);
+    await page.goto(`${fullBase}/?details=1`); await t('evidence-column').waitFor();
+    await page.locator('#main').waitFor();
+    if (await t('mode-modal-ok').isVisible().catch(() => false)) await t('mode-modal-ok').click();
+
+    await t('vertical').selectOption('banking');
+    await t('search').fill('UC1'); await t('uc-UC1').click(); await t('search').fill('');
+    holdRealCall = { toolsCall: null };
+    const realRuns = [];
+    // Response arrives when the run's headers land; requestfinished would wait for the page's NDJSON reader to drain the same stream.
+    page.on('response', (r) => { if (r.request().method() === 'POST' && /\/api\/run\/UC1$/.test(r.url())) realRuns.push(r.url()); });
+    await t('run').click(); await t('signin-dialog').waitFor();
+    await t('signin-password').fill(DEMO_PASSWORD); await t('signin-submit').click();
+    await t('signin-dialog').waitFor({ state: 'detached' });
+    for (let i = 0; i < 200 && !fullGw.seen.some((c) => c.rpc?.method === 'tools/call' && c.rpc?.params?.name === 'get_account_balance'); i += 1) await sleep(50);
+    if (!fullGw.seen.some((c) => c.rpc?.method === 'tools/call' && c.rpc?.params?.name === 'get_account_balance')) {
+      holdRealCall = null;
+      throw new Error(`${tag}: the real balance tool call never reached the paused fake gateway`);
+    }
+    check(holdRealCall?.toolsCall?.params?.name === 'get_account_balance', `${tag}: the fake gateway paused the real balance tool call after account discovery`);
+
+    await t('start-over').click();
+    await page.waitForFunction(() => !document.querySelector('[data-testid="turn-running"]'));
+    await t('start-over-status').filter({ hasText: 'Started over.' }).waitFor();
+    check(await page.locator('#main').isVisible() && (await t('turn').count()) === 0 && (await t('turn-running').count()) === 0 && (await t('outcome').count()) === 0, `${tag}: Start over clears the in-flight Real turn and outcome before release, preserving the view`);
+    check((await t('evidence-column').innerText()).includes('nothing run yet'), `${tag}: the Details page's empty Evidence column stays empty`);
+    await page.screenshot({ path: path.join(shots, `${tag}-cleared.png`), fullPage: false });
+    const beforeRelease = realRuns.length;
+    check(beforeRelease === 2, `${tag}: the initial 401 and successful sign-in produce exactly one authenticated retry`);
+    holdRealCall.resolve(); holdRealCall = null;
+    await page.waitForTimeout(300); // loopback completion time; reading the NDJSON response would race Chromium's own stream reader
+    check(realRuns.length === beforeRelease, `${tag}: releasing the paused tool adds no third run after Start over`);
+    const history = await (await fetch(`${fullBase}/api/runs`, { headers: { 'x-workspace': 'w-eeeeeeeeeeeeeeee' } })).json();
+
+    check(history.count === 0 && await page.locator('#main').isVisible() && (await t('turn').count()) === 0 && (await t('turn-running').count()) === 0 && (await t('outcome').count()) === 0 && (await t('evidence-column').innerText()).includes('nothing run yet'), `${tag}: the late Real completion stays unrecorded and restores no turn or outcome evidence`);
+    check((await t('who').innerText()).includes(DEMO_USERNAME) && errors.length === 0 && external.length === 0, `${tag}: Start over preserves sign-in with no console error or outbound browser request (${errors.slice(0, 2).join(' | ')})`);
+    await ctx.close();
+  }
+
+  // ---- Details Real approvals retain their receipt across a renewed sign-in (no live tenant). ----
+  for (const source of ['full-page', 'walkthrough']) {
+    const tag = `details-real-approval-${source}`;
+    // The fifth instance's UC6 local-provider hold carries a genuine challenge. The fourth
+    // instance's UC1 SE-gateway hold does not: using that fixture would correctly start a
+    // Mock approval with no Real continuation. Keep delayed SE streaming coverage separate.
+    await fetch(`${soloBase}/api/signout`, { method: 'POST', headers: { 'content-type': 'application/json', origin: soloBase, 'x-workspace': 'w-eeeeeeeeeeeeeeee' }, body: '{}' });
+    soloP1.seen.length = 0;
+    await fetch(`${soloBase}/api/reset`, { method: 'POST', headers: { 'content-type': 'application/json', origin: soloBase, 'x-workspace': 'w-eeeeeeeeeeeeeeee' }, body: '{}' });
+    let expired = false;
+    // One approved continuation must complete a NEW password sign-in: clearing the lab's Real session alone would let the shared PingOne SSO cookie skip the password.
+    soloP1.state.full.signin = 'ok';
+    const info = await (await fetch(`${soloBase}/api/info`, { headers: { 'x-workspace': 'w-eeeeeeeeeeeeeeee' } })).json();
+    check(info.provider?.setting === 'local' && info.provider?.local?.state === 'ready' && info.real?.level === 'full', `${tag}: the fixture has a ready local provider and full Real`);
+    const ctx = await browser.newContext({ viewport: { width: 1600, height: 950 }, colorScheme: 'light' });
+    const page = await ctx.newPage();
+    const external = []; const errors = []; const runs = []; const approvals = []; const signIns = [];
+
+    page.on('response', (r) => {
+      if (r.request().method() === 'POST' && r.url() === `${soloBase}/api/signin`) signIns.push(r.status());
+    });
+    page.on('request', (r) => {
+      if (!r.url().startsWith(soloBase) && !/^(data|blob):/.test(r.url())) external.push(r.url());
+      if (r.method() === 'POST' && /\/api\/run\/[^/]+$/.test(r.url())) runs.push({ uc: r.url().split('/').pop(), body: JSON.parse(r.postData() || '{}') });
+      if (r.method() === 'POST' && r.url().endsWith('/api/approval/start')) approvals.push({ start: JSON.parse(r.postData() || '{}') });
+      if (r.method() === 'POST' && r.url().endsWith('/api/approval/decide')) approvals.push(JSON.parse(r.postData() || '{}'));
+    });
+    page.on('pageerror', (e) => errors.push(e.message));
+    page.on('console', (m) => { if (m.type() === 'error' && !/status of 401/.test(m.text())) errors.push(m.text()); });
+    const t = (id) => page.getByTestId(id);
+    soloP1.state.sso.mode = 'ok';
+    await page.goto(`${soloBase}/?details=1`);
+    await t('evidence-column').waitFor().catch(async (error) => {
+      await page.screenshot({ path: path.join(shots, `${tag}-load-failure.png`), fullPage: true });
+      console.error(`DIAG  ${tag}: body=${(await page.locator('body').innerText()).slice(0, 1400)}; errors=${errors.join(' | ')}`);
+      throw error;
+    });
+    await page.locator('#main').waitFor();
+    await modeMarker(page, 'live').waitFor({ state: 'attached' });
+    await t('vertical').selectOption('airlines'); await page.waitForFunction(() => document.querySelector('[data-testid="vertical"]')?.value === 'airlines' && document.querySelector('[data-testid="wtt-select"] option[value="UC6"], [data-testid="uc-UC6"]'));
+    await t('starters').waitFor(); // Startup recovery has settled; an explicit run must not race an unnecessary rebuild.
+    if (await t('mode-modal-ok').isVisible().catch(() => false)) await t('mode-modal-ok').click();
+    // Sign in through the header first. The three UC6 POSTs then have one meaning: initial hold,
+    // refused receipt continuation after session revocation, and successful receipt continuation.
+    await t('sign-in').click(); await t('signin-dialog').waitFor();
+    await t('signin-password').fill(DEMO_PASSWORD); await t('signin-submit').click();
+    await t('signin-dialog').waitFor({ state: 'detached' });
+    if (source === 'full-page') {
+      await t('full-sequence').click(); await t('page-sequence').waitFor();
+      await t('search').fill('UC6'); await t('uc-UC6').click(); // picking a case on the evidence page runs it
+    } else {
+      await page.keyboard.press('p'); await t('agenda-pill-escalate').click(); await t('agenda-run-UC6').click();
+    }
+    await t('signin-dialog').waitFor({ state: 'detached', timeout: 15000 }); // existing fake SSO finishes this sign-in
+    await t('mp-approve').waitFor({ timeout: 20000 });
+    const held = await (await fetch(`${soloBase}/api/run-last`, { headers: { 'x-workspace': 'w-eeeeeeeeeeeeeeee' } })).json();
+    check(runs.length === 1 && held.run?.outcome === 'REAL_HOLD' && typeof held.run?.challenge === 'string' && held.run?.provider === 'local' && approvals.length === 1 && approvals[0].start?.kind === 'real' && approvals[0].start?.challengeId === held.run.challenge, `${tag}: the first signed-in ${source} run reaches a challenge-bearing Real hold on the local provider`);
+    expired = true;
+    // Revoke this workspace's Real session and the fake PingOne SSO cookie together. The continuation must do a second genuine password sign-in, not silently reuse SSO.
+    await fetch(`${soloBase}/api/signout`, { method: 'POST', headers: { 'content-type': 'application/json', origin: soloBase, 'x-workspace': 'w-eeeeeeeeeeeeeeee' }, body: '{}' });
+    soloP1.state.sso.mode = 'expired';
+    await t('mp-approve').click();
+    await t('signin-dialog').waitFor({ timeout: 15000 }).catch(async (error) => {
+      console.error(`DIAG  ${tag}: no renewed sign-in; runs=${JSON.stringify(runs)}; approvals=${JSON.stringify(approvals)}; body=${(await page.locator('body').innerText()).slice(0, 2400)}; p1=${JSON.stringify(soloP1.seen.map((c) => ({ method: c.method, url: c.url })))}`);
+      await page.screenshot({ path: path.join(shots, `${tag}-no-renewed-signin.png`), fullPage: true });
+      throw error;
+    });
+    await t('signin-password').fill(DEMO_PASSWORD); await t('signin-submit').click();
+    await t(source === 'full-page' ? 'full-outcome' : 'outcome').filter({ hasText: 'REAL_PERMIT' }).waitFor({ timeout: 20000 });
+    const receiptIds = [...new Set(runs.map((r) => r.body.approvalId).filter(Boolean))];
+    const permitted = await (await fetch(`${soloBase}/api/run-last`, { headers: { 'x-workspace': 'w-eeeeeeeeeeeeeeee' } })).json();
+    const decisions = approvals.filter((a) => !a.start);
+    check(runs.length === 3 && runs.every((r) => r.uc === 'UC6' && r.body.vertical === 'airlines') && runs.slice(1).every((r) => r.body.approvalId === receiptIds[0]) && receiptIds.length === 1 && approvals.length === 2 && decisions.length === 1 && decisions[0].approved === true, `${tag}: hold, refused continuation and successful retry preserve one approvalId across renewed 401 sign-in`);
+    check(permitted.run?.outcome === 'REAL_PERMIT' && permitted.run?.provider === 'local' && permitted.run?.booking?.booked === 'business' && !permitted.run?.constrained, `${tag}: the receipt retry completes REAL_PERMIT through the local provider, booking business as asked`);
+    const passwords = soloP1.seen.filter((c) => c.method === 'POST' && /\/flows\//.test(c.url) && JSON.stringify(c.body || {}).includes('password')).length;
+    await page.waitForFunction((base) => fetch(`${base}/api/signin`, { headers: { 'x-workspace': 'w-eeeeeeeeeeeeeeee' } }).then((r) => r.json()).then((b) => b.signedIn === true).catch(() => false), soloBase);
+    // A walkthrough run starts without a chat turn. Its approval continuation uses the same no-turn path
+    // as the original run; it must not invent a turn when the receipt retry finishes.
+    check(passwords === 2 && signIns.filter((status) => status === 200).length === 2 && expired && (await t('turn').count()) === 0 && errors.length === 0 && external.length === 0, `${tag}: reauthentication is real, the ${source} layout is preserved, and the browser reaches no external origin`);
+    await page.screenshot({ path: path.join(shots, `${tag}.png`) });
     await ctx.close();
   }
 
@@ -1817,7 +1950,7 @@ try {
     await demoGuide(page); await t('demo-guide').waitFor();
     await walk(page, `${tag}: the Demo guide`);
     await page.keyboard.press('Escape'); await t('demo-guide').waitFor({ state: 'detached' }).catch(() => {});
-    if ((await page.viewportSize()).width < 600) { await t('menu-button').click(); await page.getByTestId('menu-sheet').getByTestId('qc-open').click(); }
+    if ((await page.viewportSize()).width < 600) { await t('menu-button').click(); await page.getByTestId('menu-sheet').getByTestId('sheet-qc-open').click(); }
     else await t('qc-open').click();
     await t('quick-config').waitFor();
     await walk(page, `${tag}: Quick Config`);
@@ -1945,5 +2078,5 @@ try {
   check(/banner">Hosted copy\. The back-end platform, HIVE/.test(hostedHtml) && deploySh.includes('banner">Hosted copy\\. The back-end platform, HIVE') && imageYml.includes('banner">Hosted copy\\. The back-end platform, HIVE'), 'hosted: the served HTML opens its banner with the text deploy.sh and image.yml grep for');
   console.log(`INFO  the word scan read ${wordsRead} strings in all`);
 } finally { if (browser) await browser.close(); server.kill(); liveServer.kill(); hostedServer.kill(); fullServer.kill(); soloServer.kill(); authServer.kill(); await fake.close(); await fullP1.close(); await soloP1.close(); await authP1.close(); await fullGw.close(); fs.rmSync(settingsDir, { recursive: true, force: true }); fs.rmSync(noEnvDir, { recursive: true, force: true }); }
-console.log(`\n${checks - failures - blockedKit} of ${checks - blockedKit} applicable checks passed; ${blockedKit} reproduced BLOCKED: kit observations`);
+console.log(`\n${checks - failures} of ${checks} checks passed`);
 process.exit(failures ? 1 : 0);

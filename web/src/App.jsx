@@ -33,9 +33,9 @@ import { verticalHeading } from "./components/AgentColumn";
 import { cleanConfig, loadConfig, saveConfig } from "./quickConfig";
 import { workspaceId } from "./workspace";
 import { takeReturn } from "./return";
-import ConsumerViews from "./agent-run/ConsumerViews.jsx";
-import useChatResume from "./agent-run/useChatResume.js";
-import { site } from "./site.js";
+import useLabChatResume from "./useLabChatResume.js";
+import { loadLabChat, textOfTurn } from "./resume.js";
+import ShellBar from "./top-menu/ShellBar.jsx";
 import DemoGuide from "./components/DemoGuide";
 import AgendaSteps from "./components/AgendaSteps";
 import ComparePage from "./components/ComparePage";
@@ -52,19 +52,14 @@ import { DEMO_GUIDE, promptGroups, promptsOfStep } from "./demoGuide";
 import MockPhone from "./components/MockPhone";
 import SignInDialog from "./components/SignInDialog";
 import { applyFontSize } from "./top-menu/TopMenu.jsx";
-import { storyKey } from "./story/StoryToggle.jsx";
+import { useStoryView } from "./story/StoryToggle.jsx";
 import ModeModal from "./mode-modal/ModeModal.jsx";
-// Story mode is loaded only when the viewer switches it on, so the page in Demo mode does not pay for it.
 const StoryRoot = lazy(() => import("./StoryRoot.jsx"));
-// If the Story chunk cannot load (a stale file name, the network) the shell bar must survive: Demo mode is never taken down by Story.
+// A failed lazy Story load must leave the ordinary page usable.
 class StoryBoundary extends React.Component {
   state = { failed: false };
   static getDerivedStateFromError() { return { failed: true }; }
-  render() { return this.state.failed ? (
-    <div className="story-bar" role="alert" data-testid="story-error">
-      <span className="story-msg">Story could not load. Reload the page and try again.</span>
-    </div>
-  ) : this.props.children; }
+  render() { return this.state.failed ? <div className="story-bar" role="alert" data-testid="story-error"><span className="story-msg">Story could not load. Reload the page and try again.</span></div> : this.props.children; }
 }
 export const STORY_PREFIX = "appfire";
 // The lab-proxy prefix the lab is served under: the shared kit keys remembered choices (column width, steps, Run record) by it.
@@ -103,17 +98,27 @@ export const MODE_LINES = {
 };
 
 export default function App() {
+  // The shared store carries shown text only; the lab adapter below owns restoration and safe Mock reconstruction.
+  const [storyView, chooseStory] = useStoryView(STORY_PREFIX);
+  const storyOn = storyView === "story";
   // Back from a hand-off adds one note to the resumed chat. The chat itself comes from the shared text-only store, on every reload.
   const [back] = useState(() => takeReturn());
   const [hasServedBanner] = useState(() => Boolean(document.querySelector('[data-testid="banner"]')));
   const [info, setInfo] = useState(null);
   const [story, setStory] = useState(null);
+  // Exit in the Story bar: the shared control remembers Demo and drops ?story=1 so a reload stays in Demo.
+  const leaveStory = useCallback(() => {
+    chooseStory("demo");
+    try { const u = new URL(window.location.href); if (u.searchParams.has("story")) { u.searchParams.delete("story"); window.history.replaceState(null, "", u); } } catch { /* optional address cleanup */ }
+  }, [chooseStory]);
   const [mode, setMode] = useState(null);
   const [modeSettings, setModeSettings] = useState(null);
   const [modeMsg, setModeMsg] = useState("");
   const [modeFailed, setModeFailed] = useState(false);
   const [vertical, setVertical] = useState(DEFAULT_VERTICAL);
-  const [persona, setPersona] = useState("standard");
+  // The lab's own context store restores the saved persona alongside its vertical, before optional Mock reconstruction is offered.
+  // An unknown legacy persona or another vertical's saved turn stays text only; the lab never moves the conversation to that context.
+  const [persona, setPersona] = useState(() => loadLabChat(LAB_ID).findLast((t) => t.vertical === DEFAULT_VERTICAL)?.persona || "standard");
   const [catalog, setCatalog] = useState(null);
   const [prompts, setPrompts] = useState([]);
   const [setChoice, setSetChoiceState] = useState(savedSet); // "demo": only the eight cases of today's demo; "all": every use case (the whole catalog stays loaded either way)
@@ -126,22 +131,16 @@ export default function App() {
   const [opened, setOpened] = useState({});
   const [last, setLast] = useState(null);
   const [runCount, setRunCount] = useState(0);
-  const [storyOn, setStoryOn] = useState(false);
-  const [toggleKey, setToggleKey] = useState(0);
+  // One mount: changing the guided Story choice never remounts the run.
   const [view, setView_] = useState(viewFromHash());
   const [theme, setThemeState] = useState(savedTheme);
   const [fontStep, setFontStep] = useState(() => { try { return window.localStorage.getItem(FONT_KEY) || "M"; } catch { return "M"; } });
   useEffect(() => { applyFontSize(fontStep); try { window.localStorage.setItem(FONT_KEY, fontStep); } catch { /* storage blocked */ } }, [fontStep]);
   const [cfg, setCfg] = useState(() => loadConfig(workspaceId()));
   const [qcOpen, setQcOpen] = useState(false);
-  useEffect(() => {
-    if (!qcOpen) return undefined;
-    const close = (event) => { if (event.target.closest?.('[data-testid="extra-view-switch"], [data-testid="extra-view-switch-sheet"]')) setQcOpen(false); };
-    document.addEventListener("click", close, true);
-    return () => document.removeEventListener("click", close, true);
-  }, [qcOpen]);
   const [evView, setEvView] = useState("sequence"); // the evidence view on show: Sequence first (criterion 26), not remembered
   const [turns, setTurns] = useState([]);
+  const clearStoredChat = useRef(null); // the resume adapter owns both stores the shared Start over clears
   const [selHop, setSelHop] = useState(null);
   const [several, setSeveral] = useState(false);
   const [sessions, setSessions] = useState([]);
@@ -162,7 +161,20 @@ export default function App() {
   // or a mock HITL/step-up hold. kind real = the approval is recorded with the SE HITL service and the run is retried
   // with the verified receipt; kind mock = the approval discharges the lab's simulated obligation.
   const [phoneApproval, setPhoneApproval] = useState(null);
+  const phoneApprovalNow = useRef(null);
+  phoneApprovalNow.current = phoneApproval;
+  const phoneDecision = useRef(Promise.resolve(null));
+  const phoneDecisionPending = useRef(false);
+  const denyHeldRef = useRef(async () => true);
+  const phoneRun = useRef(null); // the run that opened the phone, not the generation in effect when its response arrives
   const pendingRun = useRef(null);
+  const signinGeneration = useRef(0);
+  const invalidateSignin = () => { pendingRun.current = null; signinGeneration.current += 1; setSignOpen(false); };
+  const openSignin = (continuation = null) => {
+    const attempt = ++signinGeneration.current;
+    pendingRun.current = { ...continuation, u: continuation?.u || null, signinGeneration: attempt };
+    setSignOpen(true);
+  };
   const runRef = useRef(null);
   const runSeq = useRef(0);
   const turnSeq = useRef(0);
@@ -266,7 +278,7 @@ export default function App() {
   const allUc = catalog?.tracks.flatMap((t) => t.usecases) || [];
   setUseCaseTitles(allUc); // the words for each use case, for the places that only hold an id
   // A restored turn holds a use case id only; it gets the use case back from this vertical's catalog (another vertical's turn stays text only).
-  const shownTurns = turns.map((t) => (t.restored && !t.uc && t.ucId ? { ...t, uc: allUc.find((u) => u.id === t.ucId) } : t));
+  const shownTurns = turns.map((t) => (t.restored && !t.uc && t.ucId && t.vertical === vertical ? { ...t, uc: allUc.find((u) => u.id === t.ucId) } : t));
   const uc = allUc.find((u) => u.id === selectedId) || null;
   const personas = info?.personas || ["standard", "premium"];
   const result = uc ? results[resultKey(uc.id, vertical, persona, mode)] : null;
@@ -338,20 +350,15 @@ export default function App() {
 
   const patchTurn = (id, patch) => setTurns((ts) => ts.map((t) => (t.id === id ? { ...t, ...patch } : t)));
   // One run of use case `u`. `turn` (optional) is the chat exchange it answers; `who` overrides the persona when the use case names one.
-  // Exit in the Story bar: back to Demo, remembered, and ?story=1 dropped from the address so a reload stays in Demo.
-  const leaveStory = useCallback(() => {
-    try { localStorage.setItem(storyKey(STORY_PREFIX), "demo"); } catch { /* not remembered */ }
-    try { const u = new URL(window.location.href); if (u.searchParams.has("story")) { u.searchParams.delete("story"); window.history.replaceState(null, "", u); } } catch { /* no address to tidy */ }
-    setToggleKey((k) => k + 1);
-  }, []);
-
   const startRun = async (u, turn = null, who = persona, extra = null) => {
     if (!u || running) return;
+    if (turn && !turn.reuseId && !extra?.approvalId) setTurns((ts) => ts.map((t) => t.restored ? { ...t, rebuildCancelled: true } : t)); // a genuinely new prompt supersedes reconstruction; an approval continuation does not
     const mine = ++runSeq.current;
     const key = resultKey(u.id, vertical, who, mode);
-    const tid = turn?.reuseId ?? (turn ? ++turnSeq.current : null); // Mock reload: rebuild the restored turn in place, never a new turn
-    if (turn && !turn.reuseId) setTurns((ts) => [...ts, { id: tid, uc: u, vertical, status: "running", ...turn }]);
-    if (turn?.reuseId) { setSelectedId(u.id); patchTurn(tid, { uc: u, vertical, status: "running", restored: false, rebuilding: true }); }
+    const tid = turn?.reuseId ?? (turn ? ++turnSeq.current : null); // a new exchange or an explicit reuse
+    if (turn && !turn.reuseId) setTurns((ts) => [...ts, { id: tid, uc: u, vertical, persona, status: "running", ...turn }]);
+    if (turn?.reuseId) { setSelectedId(u.id); patchTurn(tid, { uc: u, vertical, persona, status: "running", restored: false, rebuilding: true }); }
+    setLast(null); // the previous run cannot supply evidence or a phone retry while this one is pending or refused
     setRunning(true);
     window.dispatchEvent(new CustomEvent("paad:run-start")); // Story's host watches these two events (shared story contract)
 
@@ -374,12 +381,12 @@ export default function App() {
     setLiveRun(null); // the finished run (or the refusal) replaces the live hops
     window.dispatchEvent(new CustomEvent("paad:run-end", { detail: { ok: res.status < 500 } })); // a 4xx answer still completed (the rows show it)
     // Real runs as the person: no sign-in yet opens the Sign in dialog, and the run goes again once it succeeds.
-    if (res.status === 401 && res.body?.error === "sign_in_required") { pendingRun.current = { u, turn: turn ? { said: turn.said, how: turn.how, source: turn.source } : null, who }; setSignOpen(true); }
+    if (res.status === 401 && res.body?.error === "sign_in_required") openSignin({ u, turn: turn ? { ...turn, reuseId: turn.reuseId ?? tid } : null, who, extra: extra ? { ...extra } : null, generation: runSeq.current });
     // A use case the gateway cannot serve runs wholly on the lab's own engine; this refusal only happens when that engine is not available here (the server's words, shown as they are).
     if (res.status === 403 && res.body?.error === "mock_in_real_refused") setModeMsg(res.body.detail);
     setResults((r) => ({ ...r, [key]: res }));
     setRunCount((n) => n + 1);
-    if (tid) patchTurn(tid, { status: res.ok ? "done" : "refused", result: res, restored: false });
+    if (tid) patchTurn(tid, { status: res.ok ? "done" : "refused", vertical, persona: who, result: res, restored: false });
     if (res.ok) {
       const run = res.body.run;
       if (!run) return; // Start over already invalidated the old run; never present its late, unrecorded response as a run.
@@ -397,18 +404,18 @@ export default function App() {
           ...(hold === "real" ? { challengeId: run.challenge } : {}),
           // Which service minted the challenge (the server's own words, a fixed pair): the phone answers it there.
           ...(hold === "real" && ["se", "local"].includes(run.provider) ? { provider: run.provider } : {}),
-        }).then((r) => { if (r.ok && mine === runSeq.current) setPhoneApproval(r.body.approval); }).catch(() => {}); // a Start over or a newer run in between keeps the phone shut
+        }).then((r) => { if (r.ok && mine === runSeq.current) { phoneRun.current = mine; setPhoneApproval(r.body.approval); } }).catch(() => {}); // a Start over or a newer run in between keeps the phone shut
       } else setPhoneApproval(null);
     }
   };
   // The shared store keeps shown text only. Mock rebuilds the last eligible restored turn in place; Real never posts on reload.
-  const resumeTurns = shownTurns.map((t) => ({ ...t, working: t.status === "running", outcome: t.result?.ok ? t.result.body.run?.outcome : t.outcome }));
-  useChatResume({
-    labId: LAB_ID, turns: resumeTurns, setTurns, mode, modeKnown: Boolean(mode && catalog),
-    textOf: (t) => { const r = t.result?.ok ? replyOf(t.result.body.run) : null; return r?.approval?.say || r?.approval?.body || r?.text || ""; },
+  const resumeTurns = shownTurns.map((t) => ({ ...t, working: t.status === "running", outcome: t.result?.ok ? t.result.body.run?.outcome : t.outcome, steps: t.result?.ok ? t.result.body.run?.hops || [] : t.steps || [] }));
+  useLabChatResume({
+    labId: LAB_ID, turns: resumeTurns, setTurns, mode, modeKnown: Boolean(mode && catalog), vertical, persona, catalog, clearRef: clearStoredChat,
+    textOf: textOfTurn,
     rebuild: (t) => {
       const u = allUc.find((x) => x.id === t.ucId);
-      if (u && !isHandoff(u) && !running) startRun(u, { reuseId: t.id, said: t.said, how: "picked", source: "reloaded" }, personaFor(u) || persona);
+      if (u && !isHandoff(u) && !running) startRun(u, { reuseId: t.id, said: t.said, how: "typed", source: "reloaded" }, personaFor(u) || persona);
     },
   });
   const run = () => startRun(uc, { said: `Run “${uc?.title}” (picked from the list)`, how: "picked" });
@@ -416,10 +423,15 @@ export default function App() {
   // The mock phone decided. On a REAL approval, retry the held use case with the approved session id — the server
   // swaps in the gateway challenge and the verified receipt discharges the consent obligation.
   const onPhoneDecided = (state) => {
+    phoneDecisionPending.current = false;
     setPhoneApproval((p) => (p ? { ...p, state } : p));
+    if (phoneRun.current !== null && phoneRun.current !== runSeq.current) return; // Reset invalidated this hold before its terminal response arrived.
     if (state !== "approved" || phoneApproval?.kind !== "real" || !last?.ucId || running) return;
     const u = allUc.find((x) => x.id === last.ucId);
-    if (u) startRun(u, null, personaFor(u) || persona, { approvalId: phoneApproval.id });
+    const heldTurn = [...turns].reverse().find((t) => t.result?.ok && t.result.body.run === last.run);
+    // Approval is the continuation of this exchange, not a new visitor turn. Keep its answered-hold marker so a later reload stays text-only.
+    if (u && heldTurn) startRun(u, { reuseId: heldTurn.id, said: heldTurn.said, how: heldTurn.how || "picked", source: heldTurn.source, answeredHold: true }, personaFor(u) || persona, { approvalId: phoneApproval.id });
+    else if (u) startRun(u, null, personaFor(u) || persona, { approvalId: phoneApproval.id }); // walkthrough and full-page runs have no chat turn
   };
 
   // The demo guide's Run button: select the use case (which also sets the persona it needs), run it in the agent column.
@@ -428,11 +440,10 @@ export default function App() {
     guideRun({ uc });
   };
   // A guide step's Compare button: the Compare page (always Mock) at a named pair. The page is keyed by the pair, so a second button remounts it at that pair.
-  const guideCompare = (step) => {
-    if (!step?.preset) return;
+  const guideCompare = (step = {}) => {
     const at = DEMO_GUIDE.findIndex((g) => g.id === step.stepId);
     if (at >= 0) setAgendaStep(at);
-    setComparePreset(step.preset);
+    if (step.preset) setComparePreset(step.preset);
     select("compare");
   };
   // The talk track's eight cases (the airline pack): Run opens the case the way the Demo guide's buttons do; a link jumps to a lab view the presenter points at.
@@ -514,12 +525,24 @@ export default function App() {
 
   // Reset: the server clears this workspace's mode and runs; results, the chat, extra pages and the diagram go back to the start.
   const reset = useCallback(async () => {
-    runSeq.current += 1;
+    const decision = phoneDecision.current;
+    const arriving = phoneDecisionPending.current;
+    const invalidated = runSeq.current + 1;
+    runSeq.current = invalidated; // detach the approval before its answer can start a continuation
+    const answeredState = await decision;
+    const answeredLate = arriving && answeredState !== null;
+    if (!answeredLate && phoneApprovalNow.current?.state === "pending" && !(await denyHeldRef.current())) {
+      if (phoneRun.current === invalidated - 1) phoneRun.current = invalidated; // retain the approval's continuation when Reset refuses to clear
+      setResetMsg("Reset kept this workspace: its pending approval could not be denied. Answer or deny it first.");
+      return;
+    }
+    invalidateSignin();
     setInstrEdit(null);
     dropPick();
     setRunning(false);
     const ok = await resetWorkspace().catch(() => false);
-    setResults({}); setOpened({}); setLast(null); setTurns([]); setSelHop(null); setRunCount((n) => n + 1); setModeMsg("");
+    phoneRun.current = null; phoneDecisionPending.current = false;
+    setResults({}); setOpened({}); setLast(null); setPhoneApproval(null); setLiveRun(null); clearStoredChat.current?.(); setTurns([]); setSelHop(null); setRunCount((n) => n + 1); setModeMsg("");
     setResetSignal((n) => n + 1);
     if (viewFromHash().startsWith(EXTRA_PREFIX)) select("agent");
     await loadMode();
@@ -531,34 +554,58 @@ export default function App() {
   // its server-side history, the evidence and the results are cleared. The view, UI settings and use-case selection stay (Reset is the full reset).
   const phonePending = phoneApproval?.state === "pending";
   const denyHeld = useCallback(async () => {
-    const p = phoneApproval;
+    // The phone owns its request until its terminal answer arrives. New chat must not clear that answer
+    // merely because the visitor clicked while it was in flight (approval continuation included).
+    const arriving = phoneDecisionPending.current;
+    const answered = await phoneDecision.current;
+    if (arriving && answered !== null) return true; // its terminal render may not have caught up; never issue a second denial
+    const p = phoneApprovalNow.current;
     if (!p || p.state !== "pending") return true;
     const r = await postJson("/api/approval/decide", { id: p.id, approved: false }, {}).catch(() => ({ ok: false }));
     // Only a confirmed denial counts: an approval that landed first, or a hold the service let expire, is not a denial (Start over then clears nothing).
     if (!r.ok || r.body?.approval?.state !== "denied") return false;
     setPhoneApproval(null);
     return true;
-  }, [phoneApproval]);
+  }, []);
+  denyHeldRef.current = denyHeld; // Reset is declared before this stable telephone ownership hook.
+  const newChat = useCallback(async () => {
+    // Invalidate before awaiting: a terminal approval must not continue the conversation being cleared.
+    const ownedRun = phoneRun.current;
+    runSeq.current += 1;
+    await phoneDecision.current;
+    if (phoneApprovalNow.current?.state === "pending" && !(await denyHeld())) {
+      if (ownedRun === phoneRun.current) runSeq.current = ownedRun ?? runSeq.current; // the retained approval may still continue
+      setResetMsg("New chat kept this conversation: the pending approval could not be denied. Answer or deny it first.");
+      return;
+    }
+    invalidateSignin(); dropPick();
+    setRunning(false); setLiveRun(null); setResults({}); setLast(null); setPhoneApproval(null); clearStoredChat.current?.(); setTurns([]); setSelHop(null);
+    setResetMsg("Started a new chat. The conversation and its approval were cleared; your run history stayed.");
+  }, [denyHeld]);
   const startOver = useCallback(async ({ story: storyWasOn } = {}) => {
     runSeq.current += 1;
+    invalidateSignin();
     dropPick();
     setRunning(false); setLiveRun(null); setPhoneApproval(null);
-    setTurns([]); setResults({}); setLast(null); setSelHop(null); setEvView("sequence");
-    if (storyWasOn) leaveStory();
+    clearStoredChat.current?.(); setTurns([]); setResults({}); setLast(null); setSelHop(null); setEvView("sequence");
+    if (storyWasOn || storyView === "story") leaveStory();
     const ok = await clearRunHistory().catch(() => false);
     setResetMsg(ok ? "Started over. The conversation and server-side history were cleared; your mode and sign-in stayed." : "Start over: server-side history could not be cleared. The visible conversation was cleared; try Start over again.");
     setRunCount((n) => n + 1);
-  }, [leaveStory]); // eslint-disable-line react-hooks/exhaustive-deps -- dropPick and the setters only touch refs and state
+  }, [leaveStory, storyView]); // dropPick and the setters only touch refs and state
 
   const signedIn = Boolean(signin?.signedIn);
-  const afterSignIn = (body) => {
+  const afterSignIn = (body, attempt) => {
+    const p = pendingRun.current;
+    // The dialog reports the attempt that sent this request. Clear/close invalidates it synchronously, before React renders.
+    if (!signOpen || !p || p.signinGeneration !== attempt || (p.generation !== undefined && p.generation !== runSeq.current)) return;
     setSignOpen(false);
     setSignin((s) => ({ ...(s || {}), signedIn: true, user: body.user }));
     setModeMsg(`Signed in with PingOne (pi.flow) as ${body.user?.name || "the demo user"}.`);
-    const p = pendingRun.current; pendingRun.current = null;
-    if (p?.u) startRun(p.u, p.turn, p.who);
+    pendingRun.current = null;
+    if (p?.u) startRun(p.u, p.turn, p.who, p.extra);
   };
-  const signOut = async () => { await postJson("/api/signout", {}).catch(() => null); pendingRun.current = null; loadSignin(); setModeMsg("Signed out."); };
+  const signOut = async () => { invalidateSignin(); const res = await postJson("/api/signout", {}).catch(() => null); pendingRun.current = null; if (res?.body?.signedIn === false) setSignin((s) => ({ ...(s || {}), signedIn: false, user: null })); loadSignin(); setModeMsg("Signed out."); };
 
   // The hosted copy retains its server-rendered disclosure placeholder until React loads.
   const hosted = info?.hosted === true;
@@ -568,7 +615,10 @@ export default function App() {
   const verticalSelect = <VerticalSelect vertical={vertical} verticals={verticals} onChange={setVertical} />;
   const lastTurn = shownTurns[shownTurns.length - 1];
   const showHandoff = Boolean(uc && isHandoff(uc) && !evRun);
-  const consumerPrompts = promptsShown.filter((p) => !isHandoff(allUc.find((x) => x.id === p.uc) || {}));
+  const openQuickConfig = () => {
+    if (!qcOpen && (page || current !== "agent")) select("agent");
+    setQcOpen((open) => !open);
+  };
   const shellBarProps = {
     brand: { mark: LAB_MARK, name: LAB_TITLE },
     nav: { items: nav.map(({ id, label }) => ({ id, label })), current, onSelect: select },
@@ -576,14 +626,15 @@ export default function App() {
     theme: { value: theme, onChange: setTheme },
     fontSize: { value: fontStep, onChange: setFontStep },
     present: { active: presenter, onToggle: () => setPresenter((v) => !v), label: "Presenter (P)" },
-    demoStory: { value: storyOn ? "story" : "demo", onChange: (v) => { try { localStorage.setItem(storyKey(STORY_PREFIX), v); } catch { /* no memory */ } setToggleKey((k) => k + 1); } },
     talkTrack: { active: talkOpen, onToggle: () => setTalkOpen((v) => !v) },
+    demoStory: { value: storyView, onChange: chooseStory },
+    extra: { node: <button type="button" className="tbtn tbtn--icon" title="Quick Config" aria-label="Quick Config" aria-expanded={qcOpen} onClick={openQuickConfig} data-testid="qc-open"><svg className="ic" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" width="1.25em" height="1.25em"><path d="M4 7h16M4 17h16M8 4v6m8 4v6" /></svg></button>, sheet: <button type="button" className="tbtn tbtn--icon" title="Quick Config" aria-label="Quick Config" aria-expanded={qcOpen} onClick={openQuickConfig} data-testid="sheet-qc-open"><svg className="ic" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" width="1.25em" height="1.25em"><path d="M4 7h16M4 17h16M8 4v6m8 4v6" /></svg></button> },
     help: { onClick: () => setGuideOpen(true), label: "Demo guide" },
     shelfUrl: info?.shelfUrl || undefined,
     version: info?.version || null,
     onReset: reset,
     showSignIn: mode === "live" && realLevel === "full",
-    signedIn: { subject: signedIn ? (signin?.user?.name || "demo user") : null, onSignIn: () => setSignOpen(true), onSignOut: signOut },
+    signedIn: { subject: signedIn ? (signin?.user?.name || "demo user") : null, onSignIn: () => openSignin(), onSignOut: signOut },
   };
   const agentEl = (<SharedAgentColumn
     live={live}
@@ -610,32 +661,25 @@ export default function App() {
       <span className="chip" data-testid="workspace">Workspace: {workspaceId()}</span>
       {(modeMsg || modeFailed) && <p className="notice" role="status" data-testid="mode-msg">{modeMsg || "Server did not answer."}</p>}
     </div>
-    <p className="sr-only" aria-live="polite">{resetMsg}</p>
+    <p className="sr-only" role="status" aria-live="polite">{resetMsg}</p>
     <main className="content" id="main" tabIndex={-1}>
       <div aria-label={BASE_NAV.find((item) => item.id === current)?.label || (extraKey ? "More pages" : "Agent")}>
         {error && <p className="app-error" role="alert">Could not load the lab ({error}). Is the server running?</p>}
-        <PresenterDialog open={presenter} onClose={() => setPresenter(false)}>
-          {current === "agent" && !page && <AgentInstructions config={instrConfig} text={instrEdit} onText={setInstrEdit} />}
-          <AgendaSteps step={agendaStep} onStep={(i) => setAgendaStep(Math.max(0, Math.min(DEMO_GUIDE.length - 1, i)))} onRun={guideRun} onCompare={guideCompare} activeUc={guideRunning} cast={cast} prompts={prompts} only={Boolean(demoIds)} />
-          {sayNotes.length > 0 && <aside className="say" data-testid="presenter-say" aria-label="Talk track">{sayNotes.map((t) => <p key={t.id}><strong>{t.title}.</strong> {t.say}</p>)}</aside>}
-          {current === "agent" && !page && (evRun?.hops || []).length > 0 && <HopCaption hops={evRun.hops} selected={selHop} onSelect={setSelHop} />}
-        </PresenterDialog>
         {current === "agent" && page === "compare" && <ComparePage key={`${comparePreset || "first"}${demoIds ? "-demo" : ""}`} vertical={vertical} startPreset={comparePreset} cast={cast} prompts={prompts} only={Boolean(demoIds)} onBack={() => { setComparePreset(null); select("agent"); }} />}
         {current === "agent" && page && page !== "compare" && <FullPageEvidence page={page} onPage={select} onBack={() => select("agent")} catalog={catalog} selectedId={selectedId} failed={!catalog && !!error} onPickRun={(id) => { pick(id); const u = allUc.find((x) => x.id === id); startRun(u, null, personaFor(u) || persona); }} run={evRun} running={running} selHop={selHop} onSelect={setSelHop} verticalSelect={verticalSelect} />}
         {current === "agent" && !page && (
           <div className="agno" data-several={several ? "true" : undefined}>
             {!presenter && <Rail storageKey="aag.setup" label="Setup" defaultCollapsed>
-              <SetupSidebar onNewChat={() => { dropPick(); setTurns([]); setSelHop(null); }} host={mode !== "live" || (realLevel === "full" && uc?.realGate?.real === false) ? cast.castHost : null} several={several} setSeveral={setSeveral} agent={cast.castAgent} vertical={vertical} verticals={verticals} onVertical={setVertical} sessions={sessions} onSession={pick} brain={cfg.brain} brainInfo={brainInfo} onBrain={(b) => setCfg((c) => ({ ...c, brain: b }))} demoSet={casesFor(cast) ? { choice: setChoice, onChoice: setSetChoice, total: catalog?.total } : null}>
+              <SetupSidebar onNewChat={newChat} host={mode !== "live" || (realLevel === "full" && uc?.realGate?.real === false) ? cast.castHost : null} several={several} setSeveral={setSeveral} agent={cast.castAgent} vertical={vertical} verticals={verticals} onVertical={setVertical} sessions={sessions} onSession={pick} brain={cfg.brain} brainInfo={brainInfo} onBrain={(b) => setCfg((c) => ({ ...c, brain: b }))} demoSet={casesFor(cast) ? { choice: setChoice, onChoice: setSetChoice, total: catalog?.total } : null}>
                 <UseCasePicker catalog={catalog} selectedId={selectedId} onPick={pick} failed={!catalog && !!error} keep={demoIds || several ? (u) => (!demoIds || demoIds.has(u.id)) && (!several || isHandoff(u)) : null} />
                 <AgentInstructions config={instrConfig} text={instrEdit} onText={setInstrEdit} />
               </SetupSidebar>
             </Rail>}
-            {agentSlot}
+            <AgentRunLayout key="details" {...layoutProps} agent={agentSlot} />
           </div>
         )}
         {current === "runs" && <RunHistory refresh={runCount} />}
         {current === "diagram" && <DiagramView vertical={vertical} resetSignal={resetSignal} lastRun={last} />}
-        {talkOpen && story && <TalkTrack talk={story.talkTrack} onRun={talkRun} activeUc={guideRunning} cases={casesFor(cast)} cast={cast} prompts={prompts} onCase={caseRun} onLink={caseLink} onClose={() => { setTalkOpen(false); if (current === "talk") select("agent"); }} />}
         {current === "talk" && !story && <p className="muted">{error ? "The talk track could not be loaded." : "Loading..."}</p>}
         {extraKey && opened[extraKey] && <ExtraPage opens={extraKey} entry={opened[extraKey]} />}
       </div>
@@ -654,31 +698,29 @@ export default function App() {
     </EvidenceColumn>
   );
   const overlays = <>
+    <PresenterDialog open={presenter} onClose={() => setPresenter(false)}>
+      <AgentInstructions config={instrConfig} text={instrEdit} onText={setInstrEdit} />
+      <AgendaSteps step={agendaStep} onStep={(i) => setAgendaStep(Math.max(0, Math.min(DEMO_GUIDE.length - 1, i)))} onRun={guideRun} onCompare={guideCompare} activeUc={guideRunning} cast={cast} prompts={prompts} only={Boolean(demoIds)} />
+      {sayNotes.length > 0 && <aside className="say" data-testid="presenter-say" aria-label="Talk track">{sayNotes.map((t) => <p key={t.id}><strong>{t.title}.</strong> {t.say}</p>)}</aside>}
+      {(evRun?.hops || []).length > 0 && <HopCaption hops={evRun.hops} selected={selHop} onSelect={setSelHop} />}
+    </PresenterDialog>
+    {talkOpen && story && <TalkTrack talk={story.talkTrack} onRun={talkRun} activeUc={guideRunning} cases={casesFor(cast)} cast={cast} prompts={prompts} onCase={caseRun} onLink={caseLink} onClose={() => { setTalkOpen(false); if (current === "talk") select("agent"); }} />}
+    {current === "talk" && !story && <p className="muted">{error ? "The talk track could not be loaded." : "Loading..."}</p>}
+    {talkOpen && !story && <p className="app-notice notice" role="status">{error ? "The talk track could not be loaded." : "Loading the talk track."}</p>}
     <ModeModal mode={info && mode ? (mode === "live" ? "real" : "mock") : null} lines={{ mock: info?.hosted ? MODE_LINES.hosted : MODE_LINES.mock, real: MODE_LINES.real }} suppress={storyOn} storageKey="aag-mode" />
     <span hidden aria-hidden="true" data-testid="mode" data-mode={mode || ""} />
-    <SignInDialog isOpen={signOpen} username={signin?.username} onClose={() => { setSignOpen(false); pendingRun.current = null; }} onSignedIn={afterSignIn} />
+    <SignInDialog isOpen={signOpen} attempt={pendingRun.current?.signinGeneration} username={signin?.username} onClose={invalidateSignin} onSignedIn={afterSignIn} />
     <DemoGuide isOpen={guideOpen} onClose={() => setGuideOpen(false)} onRun={guideRun} onCompare={(s) => { setGuideOpen(false); guideCompare(s); }} activeUc={guideRunning} catalog={catalog} cast={cast} prompts={prompts} only={Boolean(demoIds)} />
-    {phoneApproval && <MockPhone approval={phoneApproval} onDecided={onPhoneDecided} onClose={() => {}} approvedSentence={phoneApproval.kind !== "real" && last?.run?.fareRule ? FARE_PHONE_APPROVED : undefined} />}
+    {phoneApproval && <MockPhone approval={phoneApproval} onDecided={onPhoneDecided} onDecisionPending={(pending) => { phoneDecisionPending.current = true; phoneDecision.current = pending; }} onClose={() => {}} approvedSentence={phoneApproval.kind !== "real" && last?.run?.fareRule ? FARE_PHONE_APPROVED : undefined} />}
   </>;
-  const openQuickConfig = () => {
-    if (!qcOpen) {
-      if (page || current !== "agent") select("agent");
-      // The shared view switch is controlled by ConsumerViews; call its existing Details action, not a second view store.
-      document.querySelector('[data-testid="extra-view-switch"][title^="Today"]')?.click();
-    }
-    setQcOpen((open) => !open);
-  };
   return (
     <div className="app" data-presenter={presenter ? "true" : undefined} data-text={cfg.text}>
       <button type="button" className="skip" onClick={() => document.getElementById("main")?.focus()} data-testid="skip">Skip to the main content</button>
       {info && !hasServedBanner && <p className="banner" data-testid="banner">{info.hosted ? info.hostedBanner : (info.banner || BANNER_LOCAL)}</p>}
-      <ConsumerViews labId={LAB_ID} site={site} user={userId} prompts={consumerPrompts.map((p) => ({ id: p.uc, text: p.text }))} busy={busy} onAsk={(text) => say(text, "site")}
-        shellBar={shellBarProps} agent={agentEl} layoutProps={layoutProps} details={detailsPage}
-        overlays={<>
-          {!presenter && <button type="button" className="tbtn tbtn--icon" title="Quick Config" aria-label="Quick Config" aria-expanded={qcOpen} onClick={openQuickConfig} data-testid="qc-open"><svg className="ic" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" width="1.25em" height="1.25em"><path d="M4 7h16M4 17h16M8 4v6m8 4v6" /></svg></button>}
-          {storyOn && <StoryBoundary onExit={leaveStory}><Suspense fallback={null}><StoryRoot mode={mode === "live" ? "real" : "mock"} ready onExit={leaveStory} prefix={STORY_PREFIX} /></Suspense></StoryBoundary>}
-          {overlays}
-        </>} />
+      <ShellBar {...shellBarProps} />
+      {detailsPage(agentEl)}
+      {overlays}
+      {storyOn && <StoryBoundary onExit={leaveStory}><Suspense fallback={null}><StoryRoot mode={mode === "live" ? "real" : "mock"} ready={Boolean(mode)} onExit={leaveStory} prefix={STORY_PREFIX} /></Suspense></StoryBoundary>}
     </div>
   );
 }

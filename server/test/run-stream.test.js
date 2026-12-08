@@ -3,6 +3,7 @@
 // (JSON-equal) to the same hops in the done line's run. A refusal before the stream (401 sign-in) is still ordinary JSON.
 // Mock runs ignore stream and stay one JSON document.
 import test from 'node:test';
+import { randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { createReal, realConfig } from '../src/real.js';
 import { get, post, W, withServer } from './helpers.js';
@@ -30,11 +31,11 @@ async function runStream(url, id, body = {}, headers = {}) {
 
 test('a streamed Real run: one hop line per hop, then the done line; hop lines JSON-equal the done run hops', async () => {
   await withFull(async (url) => {
-    assert.equal((await post(url, '/api/signin', { password: DEMO_PASSWORD })).status, 200);
+    assert.equal((await post(url, '/api/signin', { password: DEMO_PASSWORD, attemptId: randomUUID() })).status, 200);
     // The page's switch: PUT /mode live (per workspace). POST /mode {source:"real"} only moves the default workspace.
     const w = await fetch(`${url}/api/mode`, { method: 'PUT', headers: { 'content-type': 'application/json', origin: url, 'x-workspace': 'ws1' }, body: JSON.stringify({ mode: 'live' }) });
     assert.equal(w.status, 200);
-    assert.equal((await post(url, '/api/signin', { password: DEMO_PASSWORD })).status, 200);
+    assert.equal((await post(url, '/api/signin', { password: DEMO_PASSWORD, attemptId: randomUUID() })).status, 200);
     const { status, contentType, events } = await runStream(url, 'UC1', { vertical: 'banking' }, { 'x-workspace': 'ws1', traceparent: TP });
     assert.equal(status, 200);
     assert.match(contentType, /text\/x-ndjson/);
@@ -73,7 +74,7 @@ test('a mock run ignores stream: the answer is one JSON document, unchanged', as
 test('no secret and no password ever reaches a streamed hop line', async () => {
   await withFull(async (url) => {
     assert.equal((await post(url, "/api/mode", { source: "real" })).status, 200);
-    assert.equal((await post(url, '/api/signin', { password: DEMO_PASSWORD })).status, 200);
+    assert.equal((await post(url, '/api/signin', { password: DEMO_PASSWORD, attemptId: randomUUID() })).status, 200);
     const { events } = await runStream(url, 'UC1', { vertical: 'banking' });
     const text = JSON.stringify(events);
     for (const s of [DEMO_PASSWORD, USER_CLIENT_SECRET, CLIENT_SECRET]) {
@@ -85,7 +86,7 @@ test('no secret and no password ever reaches a streamed hop line', async () => {
 
 test('GET /api/run-last serves the workspace last run whole (the e2e reads it instead of draining a stream); Reset clears it', async () => {
   await withFull(async (url) => {
-    assert.equal((await post(url, '/api/signin', { password: DEMO_PASSWORD }, { 'x-workspace': 'ws-last' })).status, 200);
+    assert.equal((await post(url, '/api/signin', { password: DEMO_PASSWORD, attemptId: randomUUID() }, { 'x-workspace': 'ws-last' })).status, 200);
     const w = await fetch(`${url}/api/mode`, { method: 'PUT', headers: { 'content-type': 'application/json', origin: url, 'x-workspace': 'ws-last' }, body: JSON.stringify({ mode: 'live' }) });
     assert.equal(w.status, 200);
     const before = await fetch(`${url}/api/run-last`, { headers: { 'x-workspace': 'ws-last' } }).then((r) => r.json());

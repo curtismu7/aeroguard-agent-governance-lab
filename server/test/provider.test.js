@@ -1,6 +1,7 @@
 // The provider choice (design-real-local.md C.1): `auto` = SE when its settings are present and a cheap health probe passes, else the lab's own; AAG_PROVIDER
 // forces one; the choice is made ONCE per run and never switches. These are MAPPING tests of the lab's own rules, not Ping's behaviour.
 import test from 'node:test';
+import { randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { PROVIDER_SETTINGS, providerSettingOf, createProviders, LOCAL_TOOLS, TOOL_SCOPES, PUBLIC_TOOLS, GROUP_GATED_TOOLS, CALL_UNLISTED, toolScopeOf } from '../src/provider.js';
@@ -149,7 +150,7 @@ test('the pick is made once per run: a run whose picked provider fails does NOT 
   try {
     await withServer(async (url) => {
       assert.equal((await post(url, '/api/mode', { source: 'real' })).status, 200);
-      assert.equal((await post(url, '/api/signin', { password: (await import('./fakePingone.js')).DEMO_PASSWORD })).status, 200);
+      assert.equal((await post(url, '/api/signin', { password: (await import('./fakePingone.js')).DEMO_PASSWORD, attemptId: randomUUID() })).status, 200);
       const before = ts.seen.length;
       const r = await run(url, 'UC1', { vertical: 'software' });
       assert.equal(r.status, 200); assert.equal(chose, 1, 'choose was called exactly once');
@@ -179,7 +180,7 @@ test('the gate and the pick agree for all four provider states; a null pick runs
         assert.equal(gate.real, s.want.UC1 !== null, `${s.name}: the picker says ${JSON.stringify(gate)}`);
         const pick = await providers.choose({ capability: 'tools' });
         assert.equal(pick?.provider ?? null, s.want.UC1, `${s.name}: the pick`);
-        await post(url, '/api/mode', { source: 'real' }); await post(url, '/api/signin', { password: DEMO_PASSWORD });
+        await post(url, '/api/mode', { source: 'real' }); await post(url, '/api/signin', { password: DEMO_PASSWORD, attemptId: randomUUID() });
         const seen = ts.seen.length;
         const r = await run(url, 'UC1', { vertical: 'software' });
         assert.equal(r.status, 200, s.name);

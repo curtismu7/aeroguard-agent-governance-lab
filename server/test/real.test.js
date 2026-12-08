@@ -1,6 +1,7 @@
 // Full Real (owner, 2026-11-10) against FAKES only: the fake PingOne (pi.flow, flows API, resume, code, client credentials, the two token exchanges that
 // mint and carry act) and the fake Agent Gateway (MCP). Nothing here reaches a real PingOne or SE.
 import test from 'node:test';
+import { randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { createReal, realConfig, assertAuthUrl, scrubError, mapAnswer, REDIRECT_URI, PASSWORD_SHOWN } from '../src/real.js';
 import { createLive, liveConfig } from '../src/live.js';
@@ -12,7 +13,7 @@ import { loadCast } from '../src/cast.js';
 import { installNetguard } from '../src/netguard.js';
 import { fullWanted, missingFull, FULL_KEYS } from '../src/settings.js';
 import { get, post, run, W, withServer } from './helpers.js';
-import { AGENT_AUDIENCE, AGENT_CLIENT_ID, AGENT_CLIENT_SECRET, AGENT_SCOPE, AUDIENCE, CLIENT_SECRET, DEMO_PASSWORD, DEMO_USERNAME, ENV_ID, SCOPE, USER_CLIENT_SECRET, fullSettingsFor, settingsFor, startFakePingOne } from './fakePingone.js';
+import { AGENT_AUDIENCE, AGENT_CLIENT_ID, AGENT_CLIENT_SECRET, AGENT_SCOPE, AUDIENCE, CLIENT_SECRET, DEMO_PASSWORD, DEMO_USERNAME, ENV_ID, RECOVERY_CODE, SCOPE, USER_CLIENT_SECRET, fullSettingsFor, settingsFor, startFakePingOne } from './fakePingone.js';
 import { AUDIT_TRAIL, startFakeGateway } from './fakeGateway.js';
 import { HITL_SECRET, startFakeToolServer, stubLocal } from './fakeToolServer.js';
 import { findWords } from './wordScan.js';
@@ -32,7 +33,7 @@ async function withFull(fn, { signin = 'ok', exchange = 'ok', gateway = 'ok', en
   try { await withServer((url) => fn(url, { p1, gw, real }), { env, real }); } finally { await p1.close(); await gw.close(); }
 }
 const toReal = (url, h = {}) => post(url, '/api/mode', { source: 'real' }, h);
-const signIn = async (url, password = DEMO_PASSWORD, h = {}) => { const r = await post(url, '/api/signin', { password }, h); return { status: r.status, text: await r.clone().text(), body: await r.json() }; };
+const signIn = async (url, password = DEMO_PASSWORD, h = {}) => { const r = await post(url, '/api/signin', { password, attemptId: randomUUID() }, h); return { status: r.status, text: await r.clone().text(), body: await r.json() }; };
 const SECRETS = [DEMO_PASSWORD, USER_CLIENT_SECRET, AGENT_CLIENT_SECRET, CLIENT_SECRET];
 const noSecret = (text, what) => { for (const s of SECRETS) assert.ok(!text.includes(s), `${what} carries a secret or the password`); };
 const TX = 'urn:ietf:params:oauth:grant-type:token-exchange';
@@ -343,7 +344,7 @@ test('sign-in input is bounded and never echoed; unknown fields refused; GET /ap
   });
   await withServer(async (url) => {
     const g = await (await get(url, '/api/signin')).json(); assert.equal(g.available, false); assert.equal(g.username, null); assert.match(g.reason, /AAG_USER_CLIENT_ID/);
-    const r = await post(url, '/api/signin', { password: 'whatever-1' }); assert.equal(r.status, 409);
+    const r = await post(url, '/api/signin', { password: 'whatever-1', attemptId: randomUUID() }); assert.equal(r.status, 409);
   }, { env: ENV });
 });
 
@@ -382,6 +383,68 @@ test('a sign-in is a token session per workspace; another workspace signs in fro
     assert.equal((await run(url, 'UC1', { vertical: 'banking' }, W('ws-b'))).status, 200, 'the other workspace signs in from the PingOne session: no password');
     await post(url, '/api/signout', {}, W('ws-a'));
     assert.equal((await run(url, 'UC1', { vertical: 'banking' }, W('ws-a'))).status, 401);
+  });
+});
+
+test('Reset preserves SSO: a new silent sign-in still succeeds; explicit Sign out rejects a late recovery from any workspace', async () => {
+  await withFull(async (url, { p1 }) => {
+    await toReal(url, W('ws-reset-a')); await toReal(url, W('ws-reset-b'));
+    await signIn(url, DEMO_PASSWORD, W('ws-reset-a'));
+    assert.equal((await post(url, '/api/reset', {}, W('ws-reset-a'))).status, 200);
+    p1.state.deferSilent = () => {};
+    const silent = get(url, '/api/signin', W('ws-reset-a'));
+    while (typeof p1.state.deferSilent !== 'function' || p1.state.deferSilent.toString() === '() => {}') await new Promise((resolve) => setImmediate(resolve));
+    // No explicit Sign out: Reset must leave the shared PingOne session usable.
+    p1.state.deferSilent();
+    const afterReset = await silent;
+    assert.equal(afterReset.status, 200); assert.equal((await afterReset.json()).signedIn, true);
+
+    p1.state.deferRecover = () => {};
+    await post(url, '/api/signin/forgot', { attemptId: randomUUID() }, W('ws-reset-b'));
+    const recovery = post(url, '/api/signin/recover', { recoveryCode: RECOVERY_CODE, newPassword: 'Brand-New-Pass-77' }, W('ws-reset-b'));
+    while (typeof p1.state.deferRecover !== 'function' || p1.state.deferRecover.toString() === '() => {}') await new Promise((resolve) => setImmediate(resolve));
+    await post(url, '/api/signout', {}, W('ws-reset-a'));
+    p1.state.deferRecover();
+    const late = await recovery;
+    assert.equal(late.status, 401, 'explicit Sign out invalidates the shared SSO generation, whichever workspace finishes the recovery');
+    assert.equal((await late.json()).error, 'signin_cancelled');
+    assert.equal((await run(url, 'UC1', { vertical: 'banking' }, W('ws-reset-b'))).status, 401);
+  });
+});
+
+test('explicit sign-out also invalidates another workspace\'s silent sign-in; Reset alone does not', async () => {
+  await withFull(async (url, { p1 }) => {
+    await toReal(url, W('ws-old')); await toReal(url, W('ws-new'));
+    await signIn(url, DEMO_PASSWORD, W('ws-old'));
+    p1.state.deferSilent = () => {};
+    const silent = get(url, '/api/signin', W('ws-new'));
+    while (typeof p1.state.deferSilent !== 'function' || p1.state.deferSilent.toString() === '() => {}') await new Promise((resolve) => setImmediate(resolve));
+    await post(url, '/api/signout', {}, W('ws-old'));
+    p1.state.deferSilent();
+    const late = await silent;
+    assert.equal(late.status, 200);
+    assert.equal((await late.json()).signedIn, false, 'a stale shared-cookie answer cannot sign the other workspace in');
+    assert.equal((await run(url, 'UC1', { vertical: 'banking' }, W('ws-new'))).status, 401);
+  });
+});
+
+test('explicit sign-out invalidates an in-flight sign-in: the late completion cannot recreate either session', async () => {
+  await withFull(async (url, { p1 }) => {
+    await toReal(url);
+    p1.state.deferSignin = () => {};
+    let releaseSignin;
+    const first = signIn(url);
+    while (typeof p1.state.deferSignin !== 'function' || p1.state.deferSignin.toString() === '() => {}') await new Promise((resolve) => setImmediate(resolve));
+    releaseSignin = p1.state.deferSignin;
+    const out = await post(url, '/api/signout', {});
+    assert.equal(out.status, 200);
+    releaseSignin();
+    const late = await first;
+    assert.equal(late.status, 401); assert.equal(late.body.error, 'signin_cancelled');
+    assert.equal((await (await get(url, '/api/signin')).json()).signedIn, false);
+    const blocked = await run(url, 'UC1', { vertical: 'banking' });
+    assert.equal(blocked.status, 401); assert.equal(blocked.body.error, 'sign_in_required');
+    assert.equal(p1.seen.filter((x) => x.url.includes('/as/token')).length, 0, 'the stale response cannot spend its authorization code');
   });
 });
 
@@ -625,7 +688,7 @@ test('review fixes: a password echoed by PingOne never comes back; state and non
   }
   for (const [env, headers] of [[{ ...ENV, AAG_ALLOW_LIVE: '0' }, {}], [ENV, { 'x-forwarded-for': '10.0.0.1' }]]) {
     await withFull(async (url, { p1 }) => {
-      const r = await post(url, '/api/signin', { password: DEMO_PASSWORD }, headers);
+      const r = await post(url, '/api/signin', { password: DEMO_PASSWORD, attemptId: randomUUID() }, headers);
       assert.equal(r.status, 409); assert.equal(p1.seen.length, 0, 'nothing was sent to PingOne');
     }, { env });
   }

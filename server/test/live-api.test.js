@@ -108,7 +108,10 @@ test('clear history preserves mode and sign-in, and a Real run that finishes aft
     release();
     const lateResponse = await late;
     assert.equal(lateResponse.status, 200);
-    assert.match((await lateResponse.json()).obsNote, /cleared/);
+    const lateBody = await lateResponse.json();
+    assert.equal(lateBody.run, null, 'a late Real answer cannot resurrect a cleared conversation');
+    assert.equal(lateBody.obs, null);
+    assert.match(lateBody.obsNote, /cleared/);
     assert.equal((await (await get(url, '/api/runs', W('one'))).json()).count, 0);
     assert.equal((await post(url, '/api/runs/clear', { extra: true }, W('one'))).status, 400);
   }, { env: { ...LIVE_ENV, ALLOW_MOCK_SIGNIN: '1' }, live, real, providers: { snapshot: () => ({}), choose: async () => null } });

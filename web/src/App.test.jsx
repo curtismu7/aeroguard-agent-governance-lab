@@ -477,7 +477,7 @@ describe("theme, presenter, reset", () => {
     expect(screen.getByTestId("search").value).toBe("p");
   });
 
-  test("the shared header is on every page, without the old banner", async () => {
+  test("the ordinary Details shell is on every page, with its neutral banner", async () => {
     await boot();
     const u = userEvent.setup();
     for (const id of ["runs", "diagram", "talk", "agent"]) {

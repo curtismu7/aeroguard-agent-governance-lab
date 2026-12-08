@@ -8,7 +8,7 @@ import { HandoffCard } from "./HandoffCard";
 // One exchange: what the visitor typed (or picked), then ONE reply: the agent's answer, or the refusal or hold as the system that answered gave it,
 // labelled with who answered. How the use case was chosen, the hops, the tokens, go deeper and the use case panel are in the evidence column, not
 // here (owner, 2026-11-09).
-export default function Turn({ turn, onHop, onPreview, userId, running, showSteps = true, thinking = false, stepsNode = null, mark = null, consumer = false, narrow = null }) {
+export default function Turn({ turn, onHop, onPreview, userId, running, showSteps = true, thinking = false, stepsNode = null, mark = null, narrow = null }) {
   const res = turn.result;
   const run = res?.ok ? res.body.run : null;
   const uc = turn.uc;
@@ -40,7 +40,7 @@ export default function Turn({ turn, onHop, onPreview, userId, running, showStep
           {restoredRun && (<>
             {!turn.refused && turn.text && <div className="turn__answer" data-testid="turn-answer"><p data-testid="turn-answer-text">{visible(turn.text)}</p></div>}
             <p className="muted" data-testid="turn-restored">
-              {turn.refused ? "The server refused this run before you left." : <>From before you left{!consumer && turn.outcome ? <>: <Tag state={outcomeState(turn.outcome)}>{turn.outcome}</Tag></> : ""}.</>}
+              {turn.refused ? "The server refused this run before you left." : <>From before you left{turn.outcome ? <>: <Tag state={outcomeState(turn.outcome)}>{turn.outcome}</Tag></> : ""}.</>}
               {" "}The evidence is not kept: run it again to see it.
             </p>
           </>)}
@@ -57,10 +57,10 @@ export default function Turn({ turn, onHop, onPreview, userId, running, showStep
           {reply && !reply.approval && (
             <div className="turn__answer" data-testid="turn-answer">
               <p data-testid="turn-answer-text">{visible(reply.text)}</p>
-              {!consumer && <span><Tag state={outcomeState(run.outcome)} testId="turn-outcome">{run.outcome}</Tag></span>}
+              <span><Tag state={outcomeState(run.outcome)} testId="turn-outcome">{run.outcome}</Tag></span>
             </div>
           )}
-          {run && !consumer && <button type="button" className="turn__ev" onClick={() => onHop?.(turn, null)} data-testid="turn-evidence">See evidence →</button>}
+          {run && <button type="button" className="turn__ev" onClick={() => onHop?.(turn, null)} data-testid="turn-evidence">See evidence →</button>}
           </>}
         </div>
       </div>

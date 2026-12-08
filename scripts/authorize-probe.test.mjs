@@ -181,13 +181,15 @@ test('--record writes one JSON file per row, mode 600, and refuses a directory i
     assert.equal(fs.statSync(path.join(rec, files[0])).mode & 0o777, 0o600);
 
     const before = s.seen.decision.length;
-    const inRepo = path.join(root, '.data', 'probe-record-test'); // this repository: a directory inside it
+    // A source archive is not a git checkout. Make the temporary parent itself the repository so this
+    // tests the same refusal from a clone, a worktree and the isolated source-container gate.
+    const fakeRepo = tmp(); fs.mkdirSync(path.join(fakeRepo, '.git'));
+    const inRepo = path.join(fakeRepo, 'records');
     const bad = await drive(s, { record: inRepo });
     assert.equal(bad.code, 2);
     assert.match(bad.out, /OUTSIDE any git repository/);
     assert.equal(s.seen.decision.length, before, 'nothing was sent');
     assert.ok(!fs.existsSync(inRepo), 'nothing was created');
-    const fakeRepo = tmp(); fs.mkdirSync(path.join(fakeRepo, '.git'));
     assert.equal((await drive(s, { record: path.join(fakeRepo, 'sub', 'deeper') })).code, 2);
     assert.equal(probe.insideGitRepo(os.tmpdir()), false);
   } finally { await s.close(); }
