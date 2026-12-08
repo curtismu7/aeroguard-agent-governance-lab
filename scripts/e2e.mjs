@@ -100,7 +100,7 @@ const extraNavCount = async (page, id) => {
   if (phone) {
     // Observation only: scenario steps, never this helper, answer an approval dialog.
     if (!(await sheet.isVisible().catch(() => false))) await page.getByTestId('menu-button').click();
-    const count = await sheet.getByTestId(`nav-${id}`).count();
+    const count = await sheet.getByTestId(`sheet-nav-${id}`).count();
     await page.getByTestId('menu-button').click();
     return count;
   }
@@ -114,47 +114,47 @@ const nav = async (page, id) => {
   // Wait until that click is committed before choosing another tab; otherwise Chrome can
   // activate the tab and the stale popup event lands afterward, restoring the previous view.
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-  const inSheet = phone && (await sheet.isVisible().catch(() => false));
-  if (phone && !inSheet) {
+  let inSheet = await sheet.isVisible().catch(() => false);
+  if (!inSheet && !(await page.locator('.shell-bar__nav').isVisible())) {
     await page.getByTestId('menu-button').click();
     await sheet.waitFor({ state: 'visible' });
+    inSheet = true;
   }
-  // TopMenu retains a hidden phone-sheet copy at desktop width. Scope to the copy that is actually visible.
-  const tab = (inSheet || phone ? sheet : page.locator('.top-menu__row > .shell-nav')).getByTestId(`nav-${id}`);
+  // At desktop width the shared overflow guard can also move the links into Menu.
+  // Scope the click and the selected-state check to that one visible navigation copy.
+  const tab = (inSheet ? sheet : page.locator('.shell-bar__nav')).getByTestId(inSheet ? `sheet-nav-${id}` : `nav-${id}`);
   await tab.click();
-  if (inSheet || phone) await sheet.waitFor({ state: 'detached' });
-  // Programmatic navigation from a popped-out window can settle after this click's pointerup.
-  // Wait for this selected state, not merely the React onClick task, and retain the exact
-  // target/geometry if a cross-window stale event is ever observed again.
+  if (inSheet) await sheet.waitFor({ state: 'detached' });
+  // A sheet selection removes its own link. Verify its destination and main-content focus,
+  // rather than reopening the sheet (which can race the next navigation).
   try {
-    await page.waitForFunction((wanted) => {
-      const tabs = [...document.querySelectorAll('.top-menu__row > .shell-nav [role="tab"]')];
-      return tabs.length > 0 && tabs.some((tab) => tab.getAttribute('data-testid') === `nav-${wanted}` && tab.getAttribute('aria-selected') === 'true') && location.hash === `#${wanted}`;
-    }, id, { timeout: 5000 });
+    await page.waitForFunction(({ wanted, sheetCopy }) => {
+      if (location.hash !== `#${wanted}`) return false;
+      if (sheetCopy) return document.activeElement?.id === 'main';
+      const selected = document.querySelector(`.shell-bar__nav [data-testid="nav-${wanted}"]`);
+      return selected?.getAttribute('aria-current') === 'page' && selected.checkVisibility();
+    }, { wanted: id, sheetCopy: inSheet }, { timeout: 5000 });
   } catch (error) {
     console.log(`INFO  navigation could not select ${id}:`, JSON.stringify(await page.evaluate((wanted) => {
       const box = (el) => { if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height, scroll: el.scrollLeft, scrollWidth: el.scrollWidth, hit: document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.outerHTML.slice(0, 220) }; };
-      const scope = '.top-menu__row > .shell-nav';
-      return { hash: location.hash, active: document.activeElement?.getAttribute('data-testid'), brand: box(document.querySelector('.shell-brand')), identity: box(document.querySelector('.top-menu__signin-slot')), row: box(document.querySelector('.top-menu__row')), nav: box(document.querySelector(scope)), strip: box(document.querySelector(`${scope} .shell-nav__list`)), more: box(document.querySelector(`${scope} .shell-more`)), target: box(document.querySelector(`${scope} [data-testid="nav-${wanted}"]`)), tabs: [...document.querySelectorAll(`${scope} [role="tab"]`)].map((t) => [t.textContent, t.getAttribute('aria-selected'), box(t)]) };
+      const scope = '.shell-bar__nav';
+      return { hash: location.hash, active: document.activeElement?.getAttribute('data-testid'), brand: box(document.querySelector('.shell-brand')), identity: box(document.querySelector('.top-menu__signin-slot')), row: box(document.querySelector('.top-menu__row')), nav: box(document.querySelector(scope)), strip: box(document.querySelector(`${scope} .shell-nav__list`)), more: box(document.querySelector(`${scope} .shell-more`)), target: box(document.querySelector(`${scope} [data-testid="nav-${wanted}"]`)), tabs: [...document.querySelectorAll(`${scope} [role="link"]`)].map((t) => [t.textContent, t.getAttribute('aria-current'), box(t)]) };
     }, id)));
     throw error;
   }
 };
 const demoGuide = async (page) => {
   const sheet = page.getByTestId('menu-sheet');
-  if ((await page.viewportSize()).width < 600) {
+  if (!(await page.getByTestId('help-menu').isVisible())) {
     if (!(await sheet.isVisible().catch(() => false))) await page.getByTestId('menu-button').click();
     await sheet.getByRole('button', { name: 'Demo guide', exact: true }).click();
-  } else await page.getByTestId('help-link').click();
+  } else {
+    await page.getByTestId('help-menu').click();
+    await page.getByTestId('help-link').click();
+  }
 };
 const more = async (page, value) => {
-  let scope = page;
-  if ((await page.viewportSize()).width < 600) {
-    scope = page.getByTestId('menu-sheet');
-    if (!(await scope.isVisible().catch(() => false))) await page.getByTestId('menu-button').click();
-  }
-  await scope.getByTestId('nav-more').selectOption(value);
-  if ((await page.viewportSize()).width < 600) await page.getByTestId('menu-button').click();
+  await nav(page, value);
 };
 const reset = async (page) => {
   if (await page.getByTestId('reset').isVisible().catch(() => false)) await page.getByTestId('reset').click();
@@ -288,6 +288,14 @@ const fullPort = port + 3;
 const fullBase = `http://127.0.0.1:${fullPort}`;
 const fullP1 = await startFakePingOne();
 const fullGw = await startFakeGateway({ isDelegated: (tok) => fullP1.issued.delegated.has(tok) });
+// One E2E-only paused balance call proves Start over cannot be undone by a late Real stream.
+// Account discovery must finish first; this hook never intercepts ordinary Story runs.
+let holdRealCall = null;
+fullGw.state.deferToolsCall = (rpc) => {
+  if (!holdRealCall || rpc.params?.name !== 'get_account_balance') return null;
+  holdRealCall.toolsCall = rpc;
+  return new Promise((resolve) => { holdRealCall.resolve = resolve; });
+};
 const fullFile = path.join(settingsDir, 'full.env');
 fs.writeFileSync(fullFile, `${Object.entries({ ...settingsFor(), ...fullSettingsFor(fullGw.url) }).map(([k, v]) => `${k}=${v}`).join('\n')}\n`, { mode: 0o600 });
 const fullEnv = { ...process.env, PORT: String(fullPort), ALLOW_MOCK_SIGNIN: '1', AAG_ENV_FILE: fullFile, AAG_LIVE_TEST_BASE: fullP1.base };
@@ -370,7 +378,7 @@ let browser;
 try {
   browser = await chromium.launch({ executablePath: process.env.E2E_CHROMIUM || undefined });
   // Today's demo set (the lab opens on all use cases; the eight are one click away): every block below drives the whole catalog, so its pages are pinned to "All use cases" (the choice is read from localStorage `aag.set`).
-  // The toggle block uses `rawContext`, which leaves the saved choice alone. Every block also pins the setup sidebar open (`aag.setup` = "0"): the lab opens it collapsed, and these blocks drive its picker.
+  // The toggle block uses `rawContext`, which leaves the saved choices alone. Every block also pins the setup sidebar open (`aag.setup` = "0"): the lab opens it collapsed, and these blocks drive its picker.
   const rawContext = browser.newContext.bind(browser);
   browser.newContext = async (o) => { const c = await rawContext({ ...o, reducedMotion: 'reduce' }); await c.addInitScript(() => { try { window.localStorage.setItem('aag.set', 'all'); window.localStorage.setItem('aag.setup', '0'); window.sessionStorage.setItem('cal.workspace', 'w-eeeeeeeeeeeeeeee'); window.sessionStorage.setItem('aag-mode-seen-mock', '1'); window.sessionStorage.setItem('aag-mode-seen-real', '1'); } catch { /* storage blocked */ } }); return c; };
   // Set only initial preferences: a later wrapper can add a one-shot init script without erasing choices on reload.
@@ -403,7 +411,7 @@ try {
       await modeMarker(page).waitFor({ state: 'attached', timeout: 60000 });
       check((await t('mode-modal').innerText()).includes(MODE_LOCAL), `${tag}: the opening Mock modal carries the HIVE and lab-invented disclosure`);
       await t('mode-modal-ok').click();
-      check((await t('mode-modal').count()) === 0 && (await t('banner').count()) === 0, `${tag}: dismissing the modal leaves no simulation banner`);
+      check((await t('mode-modal').count()) === 0 && (await t('banner').count()) === 1, `${tag}: dismissing the modal retains one neutral banner`);
       // The canonical shell stays on every page; the disabled Real is a focused button that explains why, not a missing selector.
       check((await modeMarker(page, 'mock').count()) === 1 && (await t('mode-seg').count()) === 1 && (await t('mode-mock').getAttribute('aria-pressed')) === 'true' && (await t('mode-real').getAttribute('aria-disabled')) === 'true' && (await t('view-menu').isVisible()) === (width >= 600), `${tag}: the canonical Mock | Real and View controls match the viewport`);
 
@@ -419,15 +427,15 @@ try {
       const view = width < 600 ? t('menu-sheet') : t('view-pop');
       if (width < 600) { if (!(await view.isVisible().catch(() => false))) await t('menu-button').click(); }
       else await t('view-menu').click();
-      await view.getByRole('button', { name: 'A+, larger text', exact: true }).click();
-      check(await view.getByRole('button', { name: 'A+, larger text', exact: true }).isDisabled() && (await overflow()) <= 0, `${tag}: large text fits the header and phone sheet without sideways overflow`);
+      await view.getByRole('group', { name: 'Text size', exact: true }).getByRole('button', { name: 'Large', exact: true }).click();
+      check((await view.getByRole('group', { name: 'Text size', exact: true }).getByRole('button', { name: 'Large', exact: true }).getAttribute('aria-pressed')) === 'true' && (await overflow()) <= 0, `${tag}: large text fits the header and phone sheet without sideways overflow`);
       await page.screenshot({ path: path.join(shots, `${tag}-large-text.png`), fullPage: false });
       if (width < 600) await t('menu-button').click();
       else await page.keyboard.press('Escape');
       check(/^Workspace: w-[0-9a-f]{16}$/.test(await t('workspace').innerText()), `${tag}: the header shows the workspace id`);
-      const navScope = width < 600 ? page.getByTestId('menu-sheet') : page.locator('.top-menu__row');
-      if (width < 600 && !(await navScope.isVisible())) await t('menu-button').click();
-      check((await navScope.getByRole('tab').allInnerTexts()).join('|') === 'Agent|Run history|Diagram|Talk track', `${tag}: the side nav holds only the agent's own areas`);
+      const navScope = (await page.locator('.shell-bar__nav').isVisible()) ? page.locator('.shell-bar__nav') : page.getByTestId('menu-sheet');
+      if (!(await navScope.isVisible())) await t('menu-button').click();
+      check((await navScope.getByRole('link').allInnerTexts()).join('|') === 'Agent|Run history|Diagram|Talk track', `${tag}: the side nav holds only the agent's own areas`);
       await theme(page, 'auto');
       check((await page.evaluate(() => document.documentElement.getAttribute('data-theme'))) === null, `${tag}: Auto theme sets no data-theme`);
       if (width < 600) {
@@ -435,10 +443,10 @@ try {
         console.log(`INFO  ${tag}: the content starts ${top} px from the top`);
         check(top < 240, `${tag}: the compact header leaves the content near the top (${top} px)`);
         check(await page.locator('.shell-bar').evaluate((el) => el.getBoundingClientRect().height <= 64), `${tag}: the compact header is at most 64px tall`);
-        check((await t('menu-button').isVisible()) && !(await page.locator('.top-menu__row > .shell-nav').isVisible()), `${tag}: the phone bar replaces the nav with the shared Menu button`);
-        await t('menu-button').click();
+        check((await t('menu-button').isVisible()) && !(await page.locator('.shell-bar__nav').isVisible()), `${tag}: the phone bar replaces the nav with the shared Menu button`);
+        if (!(await t('menu-sheet').isVisible().catch(() => false))) await t('menu-button').click();
         if (tag === 'phone-light') await page.screenshot({ path: path.join(shots, 'phone-light-menu.png'), fullPage: false });
-        check((await page.getByTestId('menu-sheet').getByRole('tab').allInnerTexts()).join('|') === 'Agent|Run history|Diagram|Talk track', `${tag}: the phone Menu sheet carries all four nav tabs`);
+        check((await page.getByTestId('menu-sheet').getByRole('link').allInnerTexts()).join('|') === 'Agent|Run history|Diagram|Talk track', `${tag}: the phone Menu sheet carries all four nav tabs`);
         await t('menu-button').click();
       }
 
@@ -496,12 +504,12 @@ try {
       const gwPanel = t('gateway-trace');
       check((await gwPanel.count()) === 1 && (await gwPanel.getByRole('heading', { name: 'What the agent gateway did' }).count()) === 1 && (await t('gateway-trace-basis').innerText()) === "These decisions were computed by the lab's own gateway steps, in the order a gateway runs them.", `${tag}: UC9's Run shows the gateway panel with the neutral basis line`);
       check((await page.evaluate(() => { const r = document.querySelector('[data-testid="result"]'); const g = document.querySelector('[data-testid="gateway-trace"]'); return Boolean(r && g && (r.compareDocumentPosition(g) & Node.DOCUMENT_POSITION_FOLLOWING)); })) === true, `${tag}: the panel is under the Run result`);
-      // keyboard and landmarks: focus stays on Run, one main landmark holding the tabpanel, no dangling aria-controls, Cmd/Ctrl+P is not presenter mode
+      // keyboard and landmarks: focus stays on Run, one main landmark holds the agent region, no dangling aria-controls, Cmd/Ctrl+P is not presenter mode
       await t('run').focus(); await page.keyboard.press('Enter');
       check((await page.evaluate(() => document.activeElement?.getAttribute('data-testid'))) === 'run', `${tag}: focus stays on the Run button after Enter`);
       await t('result').waitFor(); await sleep(150);
       check((await page.evaluate(() => document.activeElement?.getAttribute('data-testid'))) === 'run', `${tag}: focus is still on Run when the result lands`);
-      check((await page.getByRole('main').count()) === 1 && (await page.getByRole('main').getByRole('tabpanel').count()) === 1, `${tag}: one main landmark, with the tabpanel inside it`);
+      check((await page.getByRole('main').count()) === 1 && (await page.getByRole('main').getByRole('region', { name: 'Agent', exact: true }).count()) === 1, `${tag}: one main landmark contains the agent region`);
       check((await page.evaluate(() => [...document.querySelectorAll('[aria-controls]')].filter((e) => !document.getElementById(e.getAttribute('aria-controls'))).length)) === 0, `${tag}: no aria-controls points at a missing element`);
       await page.keyboard.press('Control+p'); await page.keyboard.press('Meta+p');
       check((await t('presenter').getAttribute('aria-pressed')) === 'false', `${tag}: Ctrl+P and Cmd+P do not toggle presenter mode`);
@@ -509,8 +517,9 @@ try {
       await pick('UC-LEARN2'); await t('run').click(); await t('guided-note').waitFor();
       check((await t('guided-note').innerText()) === 'guided, not computed' && (await t('matches').count()) === 0, `${tag}: a guided run says guided, not computed`);
       check((await t('gateway-trace').count()) === 0, `${tag}: a guided run reaches no gateway, so no trace panel is drawn`);
-      // the one link allowed is the shared Shelf button in the header (a.shelf-link, the family's launcher); link-outs are plain labels
-      check((await page.locator('a[href]:not(.shelf-link)').count()) === 0 && (await page.locator('a.shelf-link').count()) <= 1 && (await page.locator('.shell-bar a.shelf-link').count()) === (await page.locator('a.shelf-link').count()), `${tag}: no link anywhere but the header Shelf button (link-outs are plain labels)`);
+      // Shared ShellBar owns same-page section links; new-window links remain limited to Shelf, with the opener isolated.
+      const links = await page.locator('a[href]').evaluateAll((els) => els.map((a) => ({ hash: a.getAttribute('href').startsWith('#'), shelf: ['shelf-link', 'sheet-shelf-link'].includes(a.getAttribute('data-testid')), target: a.getAttribute('target'), rel: a.getAttribute('rel') || '' })));
+      check(links.every((a) => a.hash || (a.shelf && a.target === '_blank' && /\bnoreferrer\b/.test(a.rel))), `${tag}: links are same-page sections or the shared Shelf launcher`);
       await more(page,'page-approval'); await t('extra-approval').waitFor();
       check((await overflow()) <= 0, `${tag}: the extra page does not scroll sideways (${await overflow()} px)`);
       await nav(page, 'agent');
@@ -591,7 +600,7 @@ try {
       check((await t('nav').count()) === 0 && (await t('top-menu').isVisible()), `${tag}: presenter mode hides the nav and keeps the shared header`);
       check((await overflow()) <= 0, `${tag}: presenter mode does not scroll sideways (${await overflow()} px)`);
       check((await page.locator('main').boundingBox()).width > width * 0.8, `${tag}: presenter mode gives the content the full width`);
-      await page.keyboard.press('Escape'); await (width < 600 ? t('menu-button') : t('nav')).waitFor();
+      await page.keyboard.press('Escape'); await ((await page.locator('.shell-bar__nav').isVisible()) ? page.locator('.shell-bar__nav') : t('menu-button')).waitFor();
 
       await reset(page); await sleep(500);
       check((await extraNavCount(page, 'page-consent')) === 0 && (await extraNavCount(page, 'page-approval')) === 0, `${tag}: Reset removed the extra pages`);
@@ -628,11 +637,10 @@ try {
       await t('wtt-select').waitFor();
       await theme(page, scheme);
       check(await oneRow(), `${tag}: the shell bar is one row`);
-      // the brand is two lines tall (owner 2026-12-06): the name and the "Demo Lab" tagline from 1536px, the name wrapped below that
+      // The lab supplies one full name; the brand mark is separate, and any truncation keeps the native full-name tooltip.
       check(await rect('.shell-bar').then((r) => r.h <= 72), `${tag}: the shell bar is at most 72px tall`);
-      const brand = await page.evaluate(() => { const n = document.querySelector('.shell-brand__name'); const g = document.querySelector('.shell-brand__tag'); return { cut: n.scrollWidth > n.clientWidth + 1, text: n.textContent, tag: g.getBoundingClientRect().width > 1 }; });
-      check(!brand.cut && brand.text === `${AIRLINE.shortName} Agent Governance`, `${tag}: the whole lab name shows, never cut (${brand.text})`);
-      check(brand.tag === (width >= 1536), `${tag}: the Demo Lab tagline shows from 1536px and is hidden below`);
+      const brand = await t('shell-brand').evaluate((el) => ({ text: el.querySelector('.shell-brand__name').textContent, title: el.title }));
+      check(brand.text === `${AIRLINE.shortName} Agent Governance Demo Lab` && brand.title === brand.text, `${tag}: the accessible lab name and its full-name tooltip match (${brand.text})`);
       const wtt = await t('what-to-type').innerText();
       check((await t('wtt-heading').innerText()).toUpperCase() === `WHAT TO TYPE · AIRLINES · ${AIRLINE.name.toUpperCase()}` && wtt.includes('show my upcoming trips'), `${tag}: What to type names the vertical and lists its prompts`);
       check((await t('wtt-select').locator('optgroup[label="Opens its own app"]').count()) >= 1, `${tag}: What to type has an Opens its own app group`);
@@ -670,7 +678,7 @@ try {
       check((await page.getByTestId('sequence-svg').getAttribute('data-zoom')) !== 'fit', `${tag}: + overrides the fit`);
       await t('seq-fit').click(); f = await fit();
       check(f.zoom === 'fit', `${tag}: Fit returns to the fitted view`);
-      check(await oneRow(), `${tag}: the shell bar is still one row with the More menu (${await t('nav-more').count()})`);
+      check(await oneRow(), `${tag}: the shell bar is still one row with the shared section links`);
 
       // the actor card is a FloatingDialog (owner 2026-11-09): drag it by the title bar, it has Pop out, and the pop-out is a live same-origin window
       await page.getByRole('button', { name: 'Gateway actor details (top)' }).click();
@@ -712,7 +720,7 @@ try {
       if (await t('mp-deny').isVisible().catch(() => false)) { await t('mp-deny').click(); await t('mp-outcome').waitFor(); }
       check(!/mock result of|Here is what I found/.test(await t('agent-column').innerText()), `${tag}: nothing in the chat says mock result of`);
       check(await oneRow(), `${tag}: the shell bar is still one row after a second extra page`);
-      check((await page.evaluate(() => [...document.querySelectorAll('[data-testid="nav-more"] option')].length)) === 3, `${tag}: both extra pages are in the More menu`);
+      check((await t('nav-page-consent').count()) === 1 && (await t('nav-page-approval').count()) === 1, `${tag}: both extra pages have their own shared section links`);
       if (scheme === 'light') await page.screenshot({ path: path.join(shots, `agent-${width}.png`) });
 
       // a hand-off chip: the reply is one line and the card's buttons in the conversation, in view; why it hands off is in the evidence column
@@ -752,7 +760,7 @@ try {
   {
     const tag = 'demo-set';
     const ctx = await defaultContext({ viewport: { width: 1280, height: 900 } });
-    await ctx.addInitScript(() => { try { window.localStorage.setItem("aag.setup", "0"); window.sessionStorage.setItem("cal.workspace", "w-eeeeeeeeeeeeeeee"); window.sessionStorage.setItem('aag-mode-seen-mock', '1'); window.sessionStorage.setItem('aag-mode-seen-real', '1'); } catch { /* storage blocked */ } });   // the sidebar opens collapsed: this block drives its picker
+    await ctx.addInitScript(() => { try { window.localStorage.setItem("aag.setup", "0"); window.sessionStorage.setItem("cal.workspace", "w-eeeeeeeeeeeeeeee"); window.sessionStorage.setItem('aag-mode-seen-mock', '1'); window.sessionStorage.setItem('aag-mode-seen-real', '1'); } catch { /* storage blocked */ } });   // this Details-only picker block keeps the expanded setup sidebar and agent+evidence start view
     const page = await ctx.newPage();
     const t = (id) => page.getByTestId(id);
     await page.goto(`${base}/`); await t('uc-UC1').waitFor(); // on All use cases the first track is open and the others are folded
@@ -842,6 +850,9 @@ try {
     const diff = async (k) => (await t(`compare-row-${k}`).getAttribute('data-diff')) === 'true';
     check((await diff('verdict')) && (await diff('policy')) && (await diff('decision')) && (await diff('seat')) && !(await diff('agent')) && !(await diff('principal')) && !(await diff('tool')), `${tag}: same fare, domestic against international: verdict, policy, decision and seat rows differ; agent, principal and tool do not`);
     check((await t('compare-why').innerText()).includes('The flag, not the price, made the difference.'), `${tag}: the pair says the flag, not the price, made the difference`);
+    // The first pair is driven from the non-modal Presenter window; close that auxiliary window before using ordinary page controls behind it.
+    await t('presenter-dialog').getByRole('button', { name: 'Leave presenter mode', exact: true }).click();
+    await t('presenter-dialog').waitFor({ state: 'detached' });
     await t('compare-two-fares').click();
     for (let i = 0; i < 60 && !((await t('decision-card').count()) === 2 && (await t('compare-running').count()) === 0); i++) await sleep(200);
     check((await diff('seat')) && (await t('compare-why').innerText()).includes('$780 is over it'), `${tag}: the two-fares pair differs on the seat row`);
@@ -849,7 +860,9 @@ try {
     for (let i = 0; i < 60 && !((await t('decision-card').count()) === 2 && (await t('compare-running').count()) === 0); i++) await sleep(200);
     check((await t('compare-why').innerText()).includes('a person must approve it') && (await t('compare-side-1').getByTestId('decision-word').innerText()) === 'ESCALATED', `${tag}: poisoned instructions end in a person's approval (ESCALATED), not a refusal`);
     check((await overflow()) <= 0, `${tag}: Compare does not scroll sideways (${await overflow()} px)`);
-    await walk(page, `${tag}: Compare`);
+    await page.keyboard.press('p');
+    await t('agenda-steps').waitFor();
+    await walk(page, `${tag}: Compare; Presenter reopened`);
     check((await idsShown()).length === 0, `${tag}: no use case id is shown anywhere (${(await idsShown()).join(' | ')})`);
     check(external.length === 0 && errors.length === 0, `${tag}: no request to another origin and no console error (${errors.slice(0, 2).join(' | ')})`);
     await ctx.close();
@@ -864,7 +877,7 @@ try {
     page.on('pageerror', (e) => errors.push(e.message));
     page.on('console', (m) => { if (m.type() === 'error' && !/status of (403|409|501)/.test(m.text())) errors.push(m.text()); });
     const t = (id) => page.getByTestId(id);
-    await page.goto(`${base}/`); await t('wtt-select').waitFor();
+    await page.goto(`${base}/?details=1`); await t('wtt-select').waitFor();
     check((await t('nav-page-a2a').count()) === 0, `${tag}: no Agent to agent page before a run`);
     await t('composer-input').fill('hand my trip question to the bookings specialist'); await t('composer-send').click();
     const turn = page.getByTestId('turn').last();
@@ -872,32 +885,28 @@ try {
     check((await turn.getAttribute('data-status')) === 'done' && (await turn.getByTestId('handoff-card').count()) === 0, `${tag}: "hand my trip question to the bookings specialist" runs UC2 here (no hand-off card)`);
     check((await turn.getByTestId('go-deeper').count()) === 0 && (await t('evidence-column').getByTestId('go-deeper').textContent()).includes('Go deeper in a2a-lab'), `${tag}: the evidence column (not the reply) offers going deeper in a2a-lab`);
     check((await turn.getByTestId('turn-answer-text').innerText()).startsWith('The bookings specialist answered for you: your next trip is PGA214'), `${tag}: UC2's reply is the specialist's trip answer, never the sensitive record`);
-    check((await t('nav-page-a2a').innerText()) === 'Agent to agent', `${tag}: the Agent to agent page is in the More menu`);
+    check((await t('nav-page-a2a').count()) === 1 && (await t('nav-page-a2a').innerText()) === 'Agent to agent', `${tag}: the Agent to agent page is in the shared More section links (visible inline or through Menu)`);
     await more(page,'page-a2a');
     const a2a = t('extra-a2a');
     await a2a.waitFor();
     const text = async () => a2a.textContent(); // textContent: headings are styled
     const pageOk = async () => { const x = await text(); return x.includes('Agent to agent') && x.includes('Opened by “A2A delegation”') && x.includes('agent-card, delegation and trust hops') && x.includes('PERMIT') && x.includes('Hops for this page') && (await a2a.getByTestId(/^row-\d+$/).count()) === 4; }; // the same Sequence as the Agent page, drawn from the page's four hops only
     check((await page.evaluate(() => window.location.hash)) === '#page-a2a' && (await pageOk()), `${tag}: the page shows its label, what it is, the outcome and only the four delegation hops of “A2A delegation”`);
-    // the More menu shows the selected page's whole label (it was cut to "Agent to a"), and the shell bar still fits at 1280 and 375 px
+    // The selected page's whole label fits its shared link at 1280 px and inside the phone sheet at 375 px.
     const moreLabel = () => page.evaluate(() => {
-      const selects = [...document.querySelectorAll('[data-testid="nav-more"]')];
-      const sel = selects.find((el) => el.getBoundingClientRect().width > 0 && el.checkVisibility());
-      if (!sel) return { label: '', need: 0, have: 0, inBar: false, noSideScroll: document.documentElement.scrollWidth <= document.documentElement.clientWidth };
-      const cs = getComputedStyle(sel);
-      const c = document.createElement('canvas').getContext('2d'); c.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
-      const need = c.measureText(sel.selectedOptions[0].textContent).width + parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) + 16; // + the arrow
+      const el = [...document.querySelectorAll('[data-testid="nav-page-a2a"], [data-testid="sheet-nav-page-a2a"]')].find((n) => n.getBoundingClientRect().width > 0 && n.checkVisibility());
+      if (!el) return { label: '', need: 0, have: 0, inBar: false, noSideScroll: document.documentElement.scrollWidth <= document.documentElement.clientWidth };
       const bar = document.querySelector('.shell-bar').getBoundingClientRect();
-      const r = sel.getBoundingClientRect(); const sheet = sel.closest('.sheet')?.getBoundingClientRect(); const frame = sheet || bar;
-      return { label: sel.selectedOptions[0].textContent, need: Math.ceil(need), have: Math.floor(r.width), inBar: r.right <= frame.right + 1 && r.left >= frame.left && r.top >= frame.top && r.bottom <= frame.bottom + 1, noSideScroll: document.documentElement.scrollWidth <= document.documentElement.clientWidth };
+      const r = el.getBoundingClientRect(); const frame = el.closest('.sheet')?.getBoundingClientRect() || bar;
+      return { label: el.textContent, need: el.scrollWidth, have: el.clientWidth, inBar: r.right <= frame.right + 1 && r.left >= frame.left && r.top >= frame.top && r.bottom <= frame.bottom + 1, noSideScroll: document.documentElement.scrollWidth <= document.documentElement.clientWidth };
     });
     for (const w of [1280, 375]) {
       await page.setViewportSize({ width: w, height: 900 }); await page.waitForTimeout(150);
-      if (w < 600 && !(await t('nav-more').last().isVisible().catch(() => false))) await page.getByTestId('menu-button').click();
-      await page.waitForFunction(() => [...document.querySelectorAll('[data-testid="nav-more"]')].some((el) => el.getBoundingClientRect().width > 0 && el.checkVisibility()));
+      if (!(await t('menu-sheet').isVisible().catch(() => false)) && !(await page.locator('.shell-bar__nav').isVisible())) await page.getByTestId('menu-button').click();
+      await page.waitForFunction(() => [...document.querySelectorAll('[data-testid="nav-page-a2a"], [data-testid="sheet-nav-page-a2a"]')].some((el) => el.getBoundingClientRect().width > 0 && el.checkVisibility()));
       const m = await moreLabel();
-      console.log(`INFO  ${tag}: More geometry at ${w}:`, JSON.stringify(m));
-      check(m.label === 'Agent to agent' && m.have >= m.need && m.inBar && m.noSideScroll, `${tag}: at ${w} px the More menu shows "${m.label}" whole (${m.have} px for ${m.need}) inside the shell bar, no sideways scroll`);
+      console.log(`INFO  ${tag}: section-link geometry at ${w}:`, JSON.stringify(m));
+      check(m.label === 'Agent to agent' && m.have >= m.need && m.inBar && m.noSideScroll, `${tag}: at ${w} px the section link shows "${m.label}" whole (${m.have} px for ${m.need}) inside its container, no sideways scroll`);
     }
     await page.setViewportSize({ width: 1280, height: 900 });
     await nav(page, 'agent'); await t('agent-column').waitFor();
@@ -995,7 +1004,8 @@ try {
     await page.goto(`${fullBase}/`);
     await t('uc-UC1').waitFor();
     await modeMarker(page, 'live').waitFor({ state: 'attached', timeout: 15000 });
-    check((await t('mode-seg').count()) === 1 && (await t('mode-real').getAttribute('aria-pressed')) === 'true' && (await t('mode-real').getAttribute('aria-disabled')) !== 'true' && (await t('sign-in').isVisible()), `${tag}: with full settings the lab opens in Real by itself through the canonical control and shows Sign in`);
+    check((await t('mode-seg').count()) === 1 && (await t('mode-real').getAttribute('aria-pressed')) === 'true' && (await t('mode-real').getAttribute('aria-disabled')) !== 'true' && (width < 600 ? (await t('menu-button').click(), await t('sheet-sign-in').isVisible()) : await t('sign-in').isVisible()), `${tag}: with full settings the lab opens in Real by itself through the canonical control and shows Sign in`);
+    if (width < 600) await t('menu-button').click();
     // The default airline vertical runs Real on the lab's own tool server (phase B): its reads run as the signed-in person, so no persona and no inputs and the note says so;
     // a use case that stays on the lab's own steps (UC48, the over-the-limit booking: its approval is staged by the lab) keeps its persona and inputs and has no note.
     await t('search').fill('UC1'); await page.locator('[data-testid="uc-UC1"]').click(); await t('search').fill('');
@@ -1072,8 +1082,10 @@ try {
     const tab2 = await ctx.newPage();
     await tab2.goto(`${fullBase}/`);
     await tab2.getByTestId('uc-UC1').waitFor();
-    await tab2.getByTestId('who').waitFor({ timeout: 10000 }); // a new tab opens in Real by itself
-    check((await tab2.getByTestId('who').innerText()).includes(DEMO_USERNAME) && (await tab2.getByTestId('signin-dialog').count()) === 0 && fullP1.seen.filter((c) => c.method === 'POST' && /\/flows\//.test(c.url)).length === passwordsBefore, `${tag}: a second tab is signed in from the PingOne session: the header names the user, no dialog, no password sent again`);
+    const tab2Account = tab2.getByTestId(width < 600 ? 'sheet-sign-out' : 'who');
+    await (width < 600 ? tab2.getByTestId('who') : tab2Account).waitFor({ state: width < 600 ? 'attached' : 'visible', timeout: 10000 }); // a new tab opens in Real by itself
+    if (width < 600) { await tab2.getByTestId('menu-button').click(); await tab2Account.waitFor(); }
+    check((await tab2Account.innerText()).includes(DEMO_USERNAME) && (await tab2.getByTestId('signin-dialog').count()) === 0 && fullP1.seen.filter((c) => c.method === 'POST' && /\/flows\//.test(c.url)).length === passwordsBefore, `${tag}: a second tab is signed in from the PingOne session: the header names the user, no dialog, no password sent again`);
     await tab2.close();
     const authz = fullP1.seen.filter((x) => x.url.includes('/as/authorize'));
     check(authz.length >= 1 && authz.every((x) => new URL(x.url, 'http://x').searchParams.get('response_mode') === 'pi.flow' && new URL(x.url, 'http://x').searchParams.get('code_challenge_method') === 'S256'), `${tag}: the sign-in was pi.flow with PKCE S256`);
@@ -1110,28 +1122,41 @@ try {
     check(![DEMO_PASSWORD, USER_CLIENT_SECRET, AGENT_CLIENT_SECRET, CLIENT_SECRET].some((x) => body.includes(x)) && !(await page.content()).includes(DEMO_PASSWORD), `${tag}: the page holds no password and no client secret`);
     check((await overflow()) <= 0, `${tag}: the Real result does not scroll sideways (${await overflow()} px)`);
     await page.setViewportSize({ width: 1280, height: 900 });
-    await page.locator('.top-menu__row > .shell-nav [role="tab"]').first().waitFor({ state: 'visible' });
+    // The shared overflow guard may move the primary links into Menu. Measure whichever visible copy it leaves, including every extra section link.
     const headerGeo = await page.evaluate(() => {
       const rect = (selector) => { const el = [...document.querySelectorAll(selector)].find((n) => n.checkVisibility()); if (!el) return null; const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom }; };
       const overlap = (a, b) => a && b && Math.max(a.left, b.left) < Math.min(a.right, b.right) && Math.max(a.top, b.top) < Math.min(a.bottom, b.bottom);
-      const row = rect('.top-menu__row'); const slot = rect('.top-menu__signin-slot'); const more = rect('.top-menu__row .shell-more');
-      const tools = [...document.querySelectorAll('.top-menu__row > :not(.shell-nav)')].filter((el) => el.checkVisibility()).map((el) => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom }; });
-      const nav = rect('.top-menu__row .shell-nav'); const towardsControls = more && tools.some((r) => overlap(more, r)); const towardsIdentity = slot && [...tools, more].filter(Boolean).some((r) => overlap(slot, r));
-      const tabWidths = [...document.querySelectorAll('.top-menu__row > .shell-nav [role="tab"]')].filter((el) => el.checkVisibility()).map((el) => ({ id: el.dataset.testid, width: el.getBoundingClientRect().width, text: el.scrollWidth }));
-      const strip = document.querySelector('.top-menu__row > .shell-nav .shell-nav__list');
-      return { slot, row, nav, more, tools, tabWidths, stripWidth: strip?.getBoundingClientRect().width, controlsOverlap: towardsControls || towardsIdentity };
+      const row = rect('.top-menu__row'); const slot = rect('.top-menu__signin-slot');
+      const tools = [...document.querySelector('.top-menu__row').children].filter((el) => !el.matches('.top-menu__signin-slot') && el.checkVisibility()).map((el) => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom }; });
+      const nav = rect('.shell-bar__nav'); const towardsControls = nav && tools.some((r) => overlap(nav, r)); const towardsIdentity = slot && [nav, ...tools].filter(Boolean).some((r) => overlap(slot, r));
+      const tabWidths = [...document.querySelectorAll('.shell-bar__nav a[href]')].filter((el) => el.checkVisibility()).map((el) => ({ id: el.dataset.testid, width: el.getBoundingClientRect().width, text: el.scrollWidth }));
+      const strip = nav;
+      return { slot, row, nav, tools, tabWidths, stripWidth: strip?.right - strip?.left, controlsOverlap: towardsControls || towardsIdentity };
     });
-    check(!headerGeo.controlsOverlap && (!headerGeo.more || headerGeo.more.left >= headerGeo.row.left && headerGeo.more.right <= headerGeo.row.right), `${tag}: the signed-in identity, navigation and docked More selector do not cover any visible controls (${JSON.stringify(headerGeo)})`);
+    check(!headerGeo.controlsOverlap, `${tag}: the signed-in identity, navigation and controls do not overlap (${JSON.stringify(headerGeo)})`);
     check(await page.locator('.shell-bar').evaluate((el) => el.getBoundingClientRect().height <= 72), `${tag}: at 1280px, signed in, the shell bar is at most 72px tall`);
-    check(headerGeo.tabWidths.length === 4 && headerGeo.tabWidths.every((tab) => tab.width >= tab.text) && headerGeo.stripWidth > 44, `${tag}: at 1280px, primary tab labels keep their full measured width before the pointer moves; More stays separate (${JSON.stringify(headerGeo.tabWidths)}, strip ${headerGeo.stripWidth})`);
+    let sheetGeo = null;
+    if (!headerGeo.nav) {
+      await t('menu-button').click(); await t('menu-sheet').waitFor();
+      sheetGeo = await page.evaluate(() => {
+        const visible = (selector) => [...document.querySelectorAll(selector)].filter((el) => el.checkVisibility());
+        const tabWidths = visible('.sheet__nav a[href]').map((el) => ({ id: el.dataset.testid.replace(/^sheet-/, ''), width: el.getBoundingClientRect().width, text: el.scrollWidth }));
+        const sheet = document.querySelector('[data-testid="menu-sheet"]').getBoundingClientRect();
+        const nav = document.querySelector('.sheet__nav').getBoundingClientRect();
+        return { tabWidths, stripWidth: nav.width, contained: nav.left >= sheet.left && nav.right <= sheet.right && tabWidths.every((tab) => tab.width + 1 >= tab.text) };
+      });
+      await page.keyboard.press('Escape'); await t('menu-sheet').waitFor({ state: 'detached' });
+    }
+    const navGeo = headerGeo.nav ? headerGeo : sheetGeo;
+    check(navGeo && ['nav-agent', 'nav-runs', 'nav-diagram', 'nav-talk'].every((id) => navGeo.tabWidths.some((tab) => tab.id === id)) && navGeo.tabWidths.every((tab) => tab.width + 1 >= tab.text) && navGeo.stripWidth > 44 && (headerGeo.nav || sheetGeo.contained), `${tag}: at 1280px, visible inline or sheet primary and extra section-link labels keep their full measured width before the pointer moves (${JSON.stringify(navGeo?.tabWidths)}, strip ${navGeo?.stripWidth})`);
     await page.setViewportSize({ width, height });
     if (width < 600) {
       // signed in on a phone (owner 2026-12-06): one row, the PAG mark stands in for the name, which the heading still carries for screen readers
-      const ph = await page.evaluate(() => ({ h: document.querySelector('.shell-bar').getBoundingClientRect().height, mark: document.querySelector('[data-testid="brand-mark"]').checkVisibility() && document.querySelector('[data-testid="brand-mark"]').textContent, h1: document.querySelector('.shell-bar h1').textContent }));
-      check(ph.h <= 64 && ph.mark === 'PAG' && ph.h1.includes(`${AIRLINE.shortName} Agent Governance`), `${tag}: signed in on a phone the bar is one row at most 64px, with the PAG mark for the name (${Math.round(ph.h)}px)`);
+      const ph = await page.evaluate(() => ({ h: document.querySelector('.shell-bar').getBoundingClientRect().height, mark: document.querySelector('.shell-brand .brand-mark')?.textContent, title: document.querySelector('[data-testid="shell-brand"]').title }));
+      check(ph.h <= 64 && ph.mark === 'PAG' && ph.title === `${AIRLINE.shortName} Agent Governance Demo Lab`, `${tag}: signed in on a phone the bar is one row at most 64px, with the PAG mark and full accessible brand (${Math.round(ph.h)}px)`);
     }
     if (await overflow() > 0) console.log('INFO  Real overflow:', JSON.stringify(await page.evaluate(() => [...document.body.querySelectorAll('*')].map((el) => { const r = el.getBoundingClientRect(); return { el: el.tagName.toLowerCase() + (el.className && typeof el.className === 'string' ? '.' + el.className.trim().replace(/\s+/g, '.') : '') + (el.getAttribute('data-testid') ? `[${el.getAttribute('data-testid')}]` : ''), left: r.left, right: r.right, width: r.width, scrollWidth: el.scrollWidth, clientWidth: el.clientWidth }; }).filter((x) => x.scrollWidth > x.clientWidth + 1 || x.left < -1 || x.right > document.documentElement.clientWidth + 1).slice(0, 35))));
-    if (await overflow() > 0) console.log('INFO  Real header geometry:', JSON.stringify(await page.evaluate(() => ['.shell-bar', '.shell-brand', '.top-menu', '.top-menu__signin-slot', '.top-menu__row', '.shell-nav', '.shell-more', '.lab-evidence-slot', '.evcol', '.evcol__panel', '.evcol__canvas', '.rl'].map((selector) => [...document.querySelectorAll(selector)].map((el) => { const r = el.getBoundingClientRect(); const c = getComputedStyle(el); return { selector, left: r.left, width: r.width, right: r.right, clientWidth: el.clientWidth, scrollWidth: el.scrollWidth, minWidth: c.minWidth, maxWidth: c.maxWidth, flex: c.flex, overflowX: c.overflowX, path: (() => { const out = []; for (let n = el; n && out.length < 7; n = n.parentElement) out.unshift(n.tagName.toLowerCase() + (n.id ? '#' + n.id : '') + (typeof n.className === 'string' && n.className ? '.' + n.className.trim().replace(/\s+/g, '.') : '')); return out.join(' > '); })() }; })))));
+    if (await overflow() > 0) console.log('INFO  Real header geometry:', JSON.stringify(await page.evaluate(() => ['.shell-bar', '.shell-brand', '.top-menu', '.top-menu__signin-slot', '.top-menu__row', '.shell-bar__nav', '.shell-more', '.lab-evidence-slot', '.evcol', '.evcol__panel', '.evcol__canvas', '.rl'].map((selector) => [...document.querySelectorAll(selector)].map((el) => { const r = el.getBoundingClientRect(); const c = getComputedStyle(el); return { selector, left: r.left, width: r.width, right: r.right, clientWidth: el.clientWidth, scrollWidth: el.scrollWidth, minWidth: c.minWidth, maxWidth: c.maxWidth, flex: c.flex, overflowX: c.overflowX, path: (() => { const out = []; for (let n = el; n && out.length < 7; n = n.parentElement) out.unshift(n.tagName.toLowerCase() + (n.id ? '#' + n.id : '') + (typeof n.className === 'string' && n.className ? '.' + n.className.trim().replace(/\s+/g, '.') : '')); return out.join(' > '); })() }; })))));
     await page.screenshot({ path: path.join(shots, `${tag}.png`), fullPage: true });
     // The gateway scope's resource stops passing act through: the lab stops BEFORE the gateway and says so.
     const gwBefore = fullGw.seen.length; fullP1.state.resources.gateway.act = 'absent';
@@ -1168,6 +1193,142 @@ try {
     check(toOwn.status === 200 && ownRun?.mode === 'mock' && fullGw.seen.length === seen && msrc.length > 0 && msrc.every((x) => x === 'mock' || x === 'not-run'), `${tag}: switched with POST /api/mode, no restart: the run is on the lab's own steps, no gateway call, every hop source mock or not-run`);
     check(external.length === 0, `${tag}: the browser made no request to another origin (${external.length})`);
     check(errors.every((e) => /status of (401|403|409)/.test(e)), `${tag}: no unexpected console error (${errors.filter((e) => !/status of (401|403|409)/.test(e)).slice(0, 2).join(' | ')})`);
+    await ctx.close();
+  }
+
+  // ---- A completed Real response after Start over is unrecorded and cannot restore the cleared turn. ----
+  {
+    const tag = 'details-real-start-over';
+    await fetch(`${fullBase}/api/signout`, { method: 'POST', headers: { 'content-type': 'application/json', origin: fullBase, 'x-workspace': 'w-eeeeeeeeeeeeeeee' }, body: '{}' });
+    fullGw.seen.length = 0; fullP1.seen.length = 0; fullGw.state.behaviour = 'ok';
+    fullP1.state.sso.mode = 'ok'; fullP1.state.full.signin = 'ok';
+    await fetch(`${fullBase}/api/reset`, { method: 'POST', headers: { 'content-type': 'application/json', origin: fullBase, 'x-workspace': 'w-eeeeeeeeeeeeeeee' }, body: '{}' });
+    const ctx = await browser.newContext({ viewport: { width: 1600, height: 950 }, colorScheme: 'light' });
+    const page = await ctx.newPage();
+    const external = []; const errors = [];
+    page.on('request', (r) => { if (!r.url().startsWith(fullBase) && !/^(data|blob):/.test(r.url())) external.push(r.url()); });
+
+    page.on('pageerror', (e) => errors.push(e.message));
+    page.on('console', (m) => { if (m.type() === 'error' && !/status of 401/.test(m.text())) errors.push(m.text()); });
+    const t = (id) => page.getByTestId(id);
+    await page.goto(`${fullBase}/?details=1`); await t('evidence-column').waitFor();
+    await page.locator('#main').waitFor();
+    if (await t('mode-modal-ok').isVisible().catch(() => false)) await t('mode-modal-ok').click();
+
+    await t('vertical').selectOption('banking');
+    await t('search').fill('UC1'); await t('uc-UC1').click(); await t('search').fill('');
+    holdRealCall = { toolsCall: null };
+    const realRuns = [];
+    // Response arrives when the run's headers land; requestfinished would wait for the page's NDJSON reader to drain the same stream.
+    page.on('response', (r) => { if (r.request().method() === 'POST' && /\/api\/run\/UC1$/.test(r.url())) realRuns.push(r.url()); });
+    await t('run').click(); await t('signin-dialog').waitFor();
+    await t('signin-password').fill(DEMO_PASSWORD); await t('signin-submit').click();
+    await t('signin-dialog').waitFor({ state: 'detached' });
+    for (let i = 0; i < 200 && !fullGw.seen.some((c) => c.rpc?.method === 'tools/call' && c.rpc?.params?.name === 'get_account_balance'); i += 1) await sleep(50);
+    if (!fullGw.seen.some((c) => c.rpc?.method === 'tools/call' && c.rpc?.params?.name === 'get_account_balance')) {
+      holdRealCall = null;
+      throw new Error(`${tag}: the real balance tool call never reached the paused fake gateway`);
+    }
+    check(holdRealCall?.toolsCall?.params?.name === 'get_account_balance', `${tag}: the fake gateway paused the real balance tool call after account discovery`);
+
+    await t('start-over').click();
+    await page.waitForFunction(() => !document.querySelector('[data-testid="turn-running"]'));
+    await t('start-over-status').filter({ hasText: 'Started over.' }).waitFor();
+    check(await page.locator('#main').isVisible() && (await t('turn').count()) === 0 && (await t('turn-running').count()) === 0 && (await t('outcome').count()) === 0, `${tag}: Start over clears the in-flight Real turn and outcome before release, preserving the view`);
+    check((await t('evidence-column').innerText()).includes('nothing run yet'), `${tag}: the Details page's empty Evidence column stays empty`);
+    await page.screenshot({ path: path.join(shots, `${tag}-cleared.png`), fullPage: false });
+    const beforeRelease = realRuns.length;
+    check(beforeRelease === 2, `${tag}: the initial 401 and successful sign-in produce exactly one authenticated retry`);
+    holdRealCall.resolve(); holdRealCall = null;
+    await page.waitForTimeout(300); // loopback completion time; reading the NDJSON response would race Chromium's own stream reader
+    check(realRuns.length === beforeRelease, `${tag}: releasing the paused tool adds no third run after Start over`);
+    const history = await (await fetch(`${fullBase}/api/runs`, { headers: { 'x-workspace': 'w-eeeeeeeeeeeeeeee' } })).json();
+
+    check(history.count === 0 && await page.locator('#main').isVisible() && (await t('turn').count()) === 0 && (await t('turn-running').count()) === 0 && (await t('outcome').count()) === 0 && (await t('evidence-column').innerText()).includes('nothing run yet'), `${tag}: the late Real completion stays unrecorded and restores no turn or outcome evidence`);
+    check((await t('who').innerText()).includes(DEMO_USERNAME) && errors.length === 0 && external.length === 0, `${tag}: Start over preserves sign-in with no console error or outbound browser request (${errors.slice(0, 2).join(' | ')})`);
+    await ctx.close();
+  }
+
+  // ---- Details Real approvals retain their receipt across a renewed sign-in (no live tenant). ----
+  for (const source of ['full-page', 'walkthrough']) {
+    const tag = `details-real-approval-${source}`;
+    // The fifth instance's UC6 local-provider hold carries a genuine challenge. The fourth
+    // instance's UC1 SE-gateway hold does not: using that fixture would correctly start a
+    // Mock approval with no Real continuation. Keep delayed SE streaming coverage separate.
+    await fetch(`${soloBase}/api/signout`, { method: 'POST', headers: { 'content-type': 'application/json', origin: soloBase, 'x-workspace': 'w-eeeeeeeeeeeeeeee' }, body: '{}' });
+    soloP1.seen.length = 0;
+    await fetch(`${soloBase}/api/reset`, { method: 'POST', headers: { 'content-type': 'application/json', origin: soloBase, 'x-workspace': 'w-eeeeeeeeeeeeeeee' }, body: '{}' });
+    let expired = false;
+    // One approved continuation must complete a NEW password sign-in: clearing the lab's Real session alone would let the shared PingOne SSO cookie skip the password.
+    soloP1.state.full.signin = 'ok';
+    const info = await (await fetch(`${soloBase}/api/info`, { headers: { 'x-workspace': 'w-eeeeeeeeeeeeeeee' } })).json();
+    check(info.provider?.setting === 'local' && info.provider?.local?.state === 'ready' && info.real?.level === 'full', `${tag}: the fixture has a ready local provider and full Real`);
+    const ctx = await browser.newContext({ viewport: { width: 1600, height: 950 }, colorScheme: 'light' });
+    const page = await ctx.newPage();
+    const external = []; const errors = []; const runs = []; const approvals = []; const signIns = [];
+
+    page.on('response', (r) => {
+      if (r.request().method() === 'POST' && r.url() === `${soloBase}/api/signin`) signIns.push(r.status());
+    });
+    page.on('request', (r) => {
+      if (!r.url().startsWith(soloBase) && !/^(data|blob):/.test(r.url())) external.push(r.url());
+      if (r.method() === 'POST' && /\/api\/run\/[^/]+$/.test(r.url())) runs.push({ uc: r.url().split('/').pop(), body: JSON.parse(r.postData() || '{}') });
+      if (r.method() === 'POST' && r.url().endsWith('/api/approval/start')) approvals.push({ start: JSON.parse(r.postData() || '{}') });
+      if (r.method() === 'POST' && r.url().endsWith('/api/approval/decide')) approvals.push(JSON.parse(r.postData() || '{}'));
+    });
+    page.on('pageerror', (e) => errors.push(e.message));
+    page.on('console', (m) => { if (m.type() === 'error' && !/status of 401/.test(m.text())) errors.push(m.text()); });
+    const t = (id) => page.getByTestId(id);
+    soloP1.state.sso.mode = 'ok';
+    await page.goto(`${soloBase}/?details=1`);
+    await t('evidence-column').waitFor().catch(async (error) => {
+      await page.screenshot({ path: path.join(shots, `${tag}-load-failure.png`), fullPage: true });
+      console.error(`DIAG  ${tag}: body=${(await page.locator('body').innerText()).slice(0, 1400)}; errors=${errors.join(' | ')}`);
+      throw error;
+    });
+    await page.locator('#main').waitFor();
+    await modeMarker(page, 'live').waitFor({ state: 'attached' });
+    await t('vertical').selectOption('airlines'); await page.waitForFunction(() => document.querySelector('[data-testid="vertical"]')?.value === 'airlines' && document.querySelector('[data-testid="wtt-select"] option[value="UC6"], [data-testid="uc-UC6"]'));
+    await t('starters').waitFor(); // Startup recovery has settled; an explicit run must not race an unnecessary rebuild.
+    if (await t('mode-modal-ok').isVisible().catch(() => false)) await t('mode-modal-ok').click();
+    // Sign in through the header first. The three UC6 POSTs then have one meaning: initial hold,
+    // refused receipt continuation after session revocation, and successful receipt continuation.
+    await t('sign-in').click(); await t('signin-dialog').waitFor();
+    await t('signin-password').fill(DEMO_PASSWORD); await t('signin-submit').click();
+    await t('signin-dialog').waitFor({ state: 'detached' });
+    if (source === 'full-page') {
+      await t('full-sequence').click(); await t('page-sequence').waitFor();
+      await t('search').fill('UC6'); await t('uc-UC6').click(); // picking a case on the evidence page runs it
+    } else {
+      await page.keyboard.press('p'); await t('agenda-pill-escalate').click(); await t('agenda-run-UC6').click();
+    }
+    await t('signin-dialog').waitFor({ state: 'detached', timeout: 15000 }); // existing fake SSO finishes this sign-in
+    await t('mp-approve').waitFor({ timeout: 20000 });
+    const held = await (await fetch(`${soloBase}/api/run-last`, { headers: { 'x-workspace': 'w-eeeeeeeeeeeeeeee' } })).json();
+    check(runs.length === 1 && held.run?.outcome === 'REAL_HOLD' && typeof held.run?.challenge === 'string' && held.run?.provider === 'local' && approvals.length === 1 && approvals[0].start?.kind === 'real' && approvals[0].start?.challengeId === held.run.challenge, `${tag}: the first signed-in ${source} run reaches a challenge-bearing Real hold on the local provider`);
+    expired = true;
+    // Revoke this workspace's Real session and the fake PingOne SSO cookie together. The continuation must do a second genuine password sign-in, not silently reuse SSO.
+    await fetch(`${soloBase}/api/signout`, { method: 'POST', headers: { 'content-type': 'application/json', origin: soloBase, 'x-workspace': 'w-eeeeeeeeeeeeeeee' }, body: '{}' });
+    soloP1.state.sso.mode = 'expired';
+    await t('mp-approve').click();
+    await t('signin-dialog').waitFor({ timeout: 15000 }).catch(async (error) => {
+      console.error(`DIAG  ${tag}: no renewed sign-in; runs=${JSON.stringify(runs)}; approvals=${JSON.stringify(approvals)}; body=${(await page.locator('body').innerText()).slice(0, 2400)}; p1=${JSON.stringify(soloP1.seen.map((c) => ({ method: c.method, url: c.url })))}`);
+      await page.screenshot({ path: path.join(shots, `${tag}-no-renewed-signin.png`), fullPage: true });
+      throw error;
+    });
+    await t('signin-password').fill(DEMO_PASSWORD); await t('signin-submit').click();
+    await t(source === 'full-page' ? 'full-outcome' : 'outcome').filter({ hasText: 'REAL_PERMIT' }).waitFor({ timeout: 20000 });
+    const receiptIds = [...new Set(runs.map((r) => r.body.approvalId).filter(Boolean))];
+    const permitted = await (await fetch(`${soloBase}/api/run-last`, { headers: { 'x-workspace': 'w-eeeeeeeeeeeeeeee' } })).json();
+    const decisions = approvals.filter((a) => !a.start);
+    check(runs.length === 3 && runs.every((r) => r.uc === 'UC6' && r.body.vertical === 'airlines') && runs.slice(1).every((r) => r.body.approvalId === receiptIds[0]) && receiptIds.length === 1 && approvals.length === 2 && decisions.length === 1 && decisions[0].approved === true, `${tag}: hold, refused continuation and successful retry preserve one approvalId across renewed 401 sign-in`);
+    check(permitted.run?.outcome === 'REAL_PERMIT' && permitted.run?.provider === 'local' && permitted.run?.booking?.booked === 'business' && !permitted.run?.constrained, `${tag}: the receipt retry completes REAL_PERMIT through the local provider, booking business as asked`);
+    const passwords = soloP1.seen.filter((c) => c.method === 'POST' && /\/flows\//.test(c.url) && JSON.stringify(c.body || {}).includes('password')).length;
+    await page.waitForFunction((base) => fetch(`${base}/api/signin`, { headers: { 'x-workspace': 'w-eeeeeeeeeeeeeeee' } }).then((r) => r.json()).then((b) => b.signedIn === true).catch(() => false), soloBase);
+    // A walkthrough run starts without a chat turn. Its approval continuation uses the same no-turn path
+    // as the original run; it must not invent a turn when the receipt retry finishes.
+    check(passwords === 2 && signIns.filter((status) => status === 200).length === 2 && expired && (await t('turn').count()) === 0 && errors.length === 0 && external.length === 0, `${tag}: reauthentication is real, the ${source} layout is preserved, and the browser reaches no external origin`);
+    await page.screenshot({ path: path.join(shots, `${tag}.png`) });
     await ctx.close();
   }
 
@@ -1789,19 +1950,19 @@ try {
     await demoGuide(page); await t('demo-guide').waitFor();
     await walk(page, `${tag}: the Demo guide`);
     await page.keyboard.press('Escape'); await t('demo-guide').waitFor({ state: 'detached' }).catch(() => {});
-    if ((await page.viewportSize()).width < 600) { await t('menu-button').click(); await page.getByTestId('menu-sheet').getByTestId('qc-open').click(); }
+    if ((await page.viewportSize()).width < 600) { await t('menu-button').click(); await page.getByTestId('menu-sheet').getByTestId('sheet-qc-open').click(); }
     else await t('qc-open').click();
     await t('quick-config').waitFor();
     await walk(page, `${tag}: Quick Config`);
     await t('qc-close').click();
     await page.keyboard.press('p'); await t('presenter-say').waitFor();
     await walk(page, `${tag}: Presenter mode`);
-    const compact = (await page.viewportSize()).width < 600;
-    await page.keyboard.press('Escape'); await (compact ? t('menu-button') : t('nav')).waitFor();
+    const compact = !(await page.locator('.shell-bar__nav').isVisible());
+    await page.keyboard.press('Escape'); await (compact ? t('menu-button') : page.locator('.shell-bar__nav')).waitFor();
     // The talk track opens in its own window by default (owner 2026-11-18: second monitor, never over the chat); the page keeps a placeholder
     if (compact) { await t('menu-button').click(); }
-    const [pop] = await Promise.all([page.waitForEvent('popup'), (compact ? page.getByTestId('menu-sheet') : page).getByTestId('nav-talk').click()]);
-    if (compact) await t('menu-button').click();
+    const [pop] = await Promise.all([page.waitForEvent('popup'), (compact ? page.getByTestId('menu-sheet') : page).getByTestId(compact ? 'sheet-nav-talk' : 'nav-talk').click()]);
+    if (compact && (await t('menu-sheet').isVisible().catch(() => false))) await t('menu-button').click();
     const tp = (id) => pop.getByTestId(id);
     await tp('talk-track').waitFor();
     check(await t('fd-placeholder').isVisible(), `${tag}: the talk track opens in its own window by default (the page shows its placeholder)`);
@@ -1825,12 +1986,19 @@ try {
     await walk(page, `${tag}: Run history from the audit case`);
     await pop.close();
     await t('fd-placeholder').waitFor({ state: 'detached' });
+    // Closing the popped-out window returns the live Talk track to its docked panel. Dismiss that
+    // panel through its own Close button; at this width it also covers the compact navigation sheet.
+    if (await t('talk-track-dialog').isVisible().catch(() => false)) {
+      if (await t('menu-sheet').isVisible().catch(() => false)) await page.keyboard.press('Escape');
+      await t('talk-track-dialog').getByTestId('fd-titlebar').getByRole('button', { name: 'Close', exact: true }).click();
+      await t('talk-track-dialog').waitFor({ state: 'detached' });
+    }
     await nav(page, 'runs'); await t('history').waitFor();
     await walk(page, `${tag}: Run history`);
     await page.locator('main').focus();
     await nav(page, 'diagram');
-    await page.getByRole('tabpanel').waitFor();
-    if ((await page.locator('.react-flow__node').count()) === 0) console.log(`INFO  ${tag}: Diagram navigation state:`, JSON.stringify(await page.evaluate(() => ({ hash: location.hash, selectedTab: document.querySelector('[role="tab"][aria-selected="true"]')?.textContent, main: document.querySelector('main')?.textContent.slice(0, 600), presenter: document.querySelector('.app')?.getAttribute('data-presenter'), nodes: document.querySelectorAll('.react-flow__node').length }))));
+    await page.locator('[data-testid="dg-delegation-chain"]').waitFor();
+    if ((await page.locator('.react-flow__node').count()) === 0) console.log(`INFO  ${tag}: Diagram navigation state:`, JSON.stringify(await page.evaluate(() => ({ hash: location.hash, selectedTab: document.querySelector('.shell-bar__nav a[aria-current="page"]')?.textContent, main: document.querySelector('main')?.textContent.slice(0, 600), presenter: document.querySelector('.app')?.getAttribute('data-presenter'), nodes: document.querySelectorAll('.react-flow__node').length }))));
     await page.locator('.react-flow__node').first().waitFor();
     await walk(page, `${tag}: the Diagram page`);
     check(errors.length === 0, `${tag}: no unexpected console error (${errors.slice(0, 2).join(' | ')})`);
@@ -1846,8 +2014,8 @@ try {
     const t = (id) => page.getByTestId(id);
     await page.goto(`${fullBase}/`); await t('uc-UC1').waitFor();
     await t('nav-talk').click(); await t('talk-cases').waitFor();
-    const geo = await page.evaluate(() => { const d = document.querySelector('[data-testid=talk-track-dialog]').getBoundingClientRect(); const n = document.querySelector('[data-testid=nav]').getBoundingClientRect(); return { top: d.top, width: d.width, navBottom: n.bottom, wide: document.documentElement.scrollWidth > window.innerWidth }; });
-    check(geo.top >= geo.navBottom, `${tag}: the docked dialog opens below the nav (top ${Math.round(geo.top)}, nav bottom ${Math.round(geo.navBottom)})`);
+    const geo = await page.evaluate(() => { const d = document.querySelector('[data-testid=talk-track-dialog]').getBoundingClientRect(); const n = document.querySelector('[data-testid="shell-bar"]').getBoundingClientRect(); return { top: d.top, width: d.width, navBottom: n.bottom, wide: document.documentElement.scrollWidth > window.innerWidth }; });
+    check(geo.top >= geo.navBottom, `${tag}: the docked dialog opens below the shared bar (top ${Math.round(geo.top)}, bar bottom ${Math.round(geo.navBottom)})`);
     check(geo.width <= 2200 * 0.5 && !geo.wide, `${tag}: the docked dialog takes at most half of the 2200 px screen and the page has no sideways scroll (${Math.round(geo.width)} px)`);
     await t('case-pick-audit-trail').click(); await t('case-run').click(); await t('history').waitFor();
     check((await t('talk-track-dialog').count()) === 0, `${tag}: Run closes the docked talk track so the result is not covered`);

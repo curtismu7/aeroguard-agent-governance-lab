@@ -81,7 +81,7 @@ test('the CI workflow is GitHub-hosted, Node 26 only, and carries the forbidden-
   assert.match(ci, /forbidden-strings:/); assert.match(ci, /gitleaks/); assert.match(ci, /PORT=7816 npm run doctor/);
   assert.match(ci, /actions\/checkout@v5/); assert.match(ci, /actions\/setup-node@v5/);
   assert.match(ci, /scripts\/validate-content-pack\.mjs/);
-  assert.match(ci, /AI-DEMO-Standalone\/b96c2348aedc2d1b853817d36cef651b04e7a8a5\/shared\/standalone-ui\.css/, 'CI never compares the pinned copy with mutable shared main');
+  assert.match(ci, /AI-DEMO-Standalone\/977378caa6abbcfd199fddeb7926d19d8fefc8c9\/shared\/standalone-ui\.css/, 'CI never compares the pinned copy with mutable shared main');
 });
 
 test('README follows the README standard: title ends in LAB, plain Tier, Repo and Catalog lines, the port text, the 12 sections in order', () => {
@@ -235,16 +235,16 @@ test('step 1 (Agno layout): layout.css follows the CSS standard like app.css (to
   assert.match(read('web/src/App.jsx'), /import "\.\/layout\.css"/);
 });
 
-test('Presenter mode keeps the top menu cluster right-aligned and its labels readable (lab-local layout.css; the vendored top-menu.css stays untouched)', () => {
+test('Presenter mode and the top menu are styled only by the shared header sheets', () => {
   const css = read('web/src/layout.css');
-  assert.match(css, /^\.shell-right \{[^}]*margin-left: auto;/m);
-  assert.match(css, /^\.shell-bar \.top-menu__ctl \{ color: var\(--on-box\); \}/m);
+  assert.ok(!/(^|\s)[^{}]*\.(?:shell-bar|shell-right|top-menu)[^{]*\{/.test(css), 'no lab-owned header styling');
+  assert.match(read('web/src/top-menu/top-menu.sha256'), /^[a-f0-9]{64}  TopMenu.jsx$/m);
+  assert.match(read('web/src/top-menu/top-menu.sha256'), /^[a-f0-9]{64}  top-menu.css$/m);
 });
 
-test('the vendored TopMenu sign-in slot shares the canonical row rather than covering the nav (lab-local layout.css)', () => {
+test('the shared TopMenu sign-in slot needs no lab layout override or reserved second row', () => {
   const css = read('web/src/layout.css');
-  // static, and without the shared translateX(-50%) centring shift, which would slide it over the brand
-  assert.match(css, /^\.shell-bar \.top-menu__signin-slot \{ position: static; transform: none; \}/m);
+  assert.ok(!/\.top-menu__signin-slot/.test(css), 'no lab-owned sign-in positioning');
   assert.ok(!/\.shell-bar:has\(\.top-menu__signin-slot\)/.test(css), 'no obsolete reserved second header row');
 });
 

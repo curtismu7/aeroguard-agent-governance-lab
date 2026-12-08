@@ -23,7 +23,8 @@ const RESULTS = {
 
 export async function startFakeGateway({ behaviour = 'ok', isDelegated = () => true } = {}) {
   const seen = [];
-  const state = { behaviour, elsewhere: 0 };
+  // Optional test hook: return a Promise to defer one tools/call response. Ordinary calls and the default fixture are unchanged.
+  const state = { behaviour, elsewhere: 0, deferToolsCall: null };
   const server = http.createServer((req, res) => {
     const chunks = [];
     req.on('data', (c) => chunks.push(c));
@@ -46,6 +47,12 @@ export async function startFakeGateway({ behaviour = 'ok', isDelegated = () => t
       if (rpc.method === 'notifications/initialized') { res.writeHead(202); res.end(); return undefined; }
       if (rpc.method === 'tools/list') return reply(200, { jsonrpc: '2.0', id: rpc.id, result: { tools: (b === 'no-tool' ? TOOLS.filter((t) => t !== 'get_account_balance') : b === 'no-weather' ? TOOLS.filter((t) => t !== 'get_weather') : b === 'no-sensitive' ? TOOLS.filter((t) => t !== 'get_sensitive_account_details') : TOOLS).map((name) => ({ name, inputSchema: { type: 'object' } })) } });
       if (rpc.method === 'tools/call') {
+        const deferred = state.deferToolsCall?.(rpc);
+        if (deferred) return deferred.then(() => {
+          const name = rpc.params?.name;
+          const out = Object.hasOwn(RESULTS, name) ? RESULTS[name] : { ok: true, tool: name };
+          return reply(200, { jsonrpc: '2.0', id: rpc.id, result: { content: [{ type: 'text', text: JSON.stringify(out) }] } });
+        });
         const name = rpc.params?.name;
         if (name !== 'get_my_accounts') {
           if (b === 'deny') return reply(403, { error: 'forbidden' }, { 'x-gw-audit-trail': AUDIT_TRAIL });

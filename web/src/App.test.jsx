@@ -58,10 +58,10 @@ describe("header, mode disclosure and side nav", () => {
 
   test("header: shared shell, workspace id, View menu, Reset, Present and the Mock | Real control", async () => {
     await boot();
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(LAB_TITLE);
+    expect(screen.getByTestId("shell-brand").textContent).toBe(`PAG${LAB_TITLE}`);
     expect(screen.getByTestId("mode-seg")).toBeTruthy();
     expect(screen.queryByTestId("real-hosted-note")).toBeNull();
-    expect(screen.queryByTestId("banner")).toBeNull();
+    expect(screen.getAllByTestId("banner")).toHaveLength(1);
     expect(screen.getByTestId("mode").textContent).toBe("");
     expect(screen.getByTestId("mode").hasAttribute("hidden")).toBe(true);
     expect(screen.getByTestId("mode-real")).toHaveTextContent("Real");
@@ -76,7 +76,7 @@ describe("header, mode disclosure and side nav", () => {
 
   test("the side nav holds only the agent's own areas by default, and every API call carries the workspace id", async () => {
     await boot();
-    const tabs = within(screen.getByTestId("nav")).getAllByRole("tab").map((t) => t.textContent);
+    const tabs = within(screen.getByRole("navigation", { name: "Lab sections" })).getAllByRole("link").map((t) => t.textContent);
     expect(tabs).toEqual(BASE_NAV.map((n) => n.label));
     expect(tabs).toEqual(["Agent", "Run history", "Diagram", "Talk track"]);
     const id = screen.getByTestId("workspace").textContent.replace("Workspace: ", "");
@@ -84,14 +84,13 @@ describe("header, mode disclosure and side nav", () => {
     for (const c of api.calls) expect(c.headers["x-workspace"]).toBe(id);
   });
 
-  test("the nav is a tablist you can walk with the arrow keys", async () => {
+  test("the shared ShellBar navigation changes sections and marks the current link", async () => {
     await boot();
     const u = userEvent.setup();
-    screen.getByTestId("nav-agent").focus();
-    await u.keyboard("{ArrowDown}");
-    expect(screen.getByTestId("nav-runs").getAttribute("aria-selected")).toBe("true");
-    await u.keyboard("{ArrowUp}");
-    expect(screen.getByTestId("nav-agent").getAttribute("aria-selected")).toBe("true");
+    await u.click(screen.getByTestId("nav-runs"));
+    expect(screen.getByTestId("nav-runs").getAttribute("aria-current")).toBe("page");
+    await u.click(screen.getByTestId("nav-agent"));
+    expect(screen.getByTestId("nav-agent").getAttribute("aria-current")).toBe("page");
   });
 });
 
@@ -235,7 +234,7 @@ describe("run view", () => {
     expect(r.textContent).toMatch(/data stub/);
     expect(screen.queryByTestId("result")).toBeNull();
     // a stub 501 does not invent a mock or real claim in the old banner
-    expect(screen.queryByTestId("banner")).toBeNull();
+    expect(screen.getAllByTestId("banner")).toHaveLength(1);
   });
 
   test("a trigger that is a link in the product is shown as a plain label, never as a link", async () => {
@@ -273,26 +272,24 @@ describe("extra pages (opens)", () => {
     await search(u, "scope");
     await u.click(screen.getByTestId("uc-UC5"));
     await runIt(u);
-    expect(within(screen.getByTestId("nav")).getAllByRole("tab")).toHaveLength(4);
-    expect(screen.queryByTestId("nav-more")).toBeNull();
+    expect(within(screen.getByRole("navigation", { name: "Lab sections" })).getAllByRole("link")).toHaveLength(4);
+    expect(screen.queryByTestId("nav-page-consent")).toBeNull();
     await search(u, "");
     await u.click(screen.getByTestId("uc-UC1"));
     await runIt(u);
-    // the tabs stay the agent's four areas; the extra page joins the one More menu beside them (the shell bar stays one row)
-    expect(within(screen.getByTestId("nav")).getAllByRole("tab").map((t) => t.textContent)).toEqual(["Agent", "Run history", "Diagram", "Talk track"]);
-    const more = screen.getByTestId("nav-more");
-    expect([...more.options].map((o) => o.textContent)).toEqual(["More (1)", "Consent and step-up"]);
-    expect(screen.getByTestId("nav-page-consent").value).toBe("page-consent");
+    // The extra page joins the shared ShellBar links alongside the agent's four areas.
+    expect(within(screen.getByRole("navigation", { name: "Lab sections" })).getAllByRole("link").map((t) => t.textContent)).toEqual(["Agent", "Run history", "Diagram", "Talk track", "Consent and step-up"]);
+    expect(screen.getByTestId("nav-page-consent").textContent).toBe("Consent and step-up");
   });
 
   test("the extra page shows the hops that belong to it, the product page as a label, and goes away on Reset", async () => {
     await boot();
     const u = await pick("UC1");
     await runIt(u);
-    await u.selectOptions(screen.getByTestId("nav-more"), "page-consent");
+    await u.click(screen.getByTestId("nav-page-consent"));
     const page = screen.getByTestId("extra-consent");
-    expect(screen.getByRole("tabpanel").getAttribute("aria-labelledby")).toBe("tab-more");
-    expect(screen.getByTestId("nav-more").value).toBe("page-consent");
+    expect(screen.getByTestId("extra-consent")).toBeTruthy();
+    expect(screen.getByTestId("nav-page-consent").getAttribute("aria-current")).toBe("page");
     expect(page.textContent).toMatch(/Opened by “Delegated access/); expect(page.textContent).not.toMatch(/\bUC\d/);
     expect(page.textContent).toMatch(/chat chip: "show my balance"/);
     expect(within(page).getAllByTestId(/^row-\d+$/)).toHaveLength(2); // the same Sequence as the Agent page, drawn from this page's two hops
@@ -300,14 +297,14 @@ describe("extra pages (opens)", () => {
     await u.click(screen.getByTestId("reset"));
     await waitFor(() => expect(screen.queryByTestId("nav-page-consent")).toBeNull());
     expect(screen.queryByTestId("extra-consent")).toBeNull();
-    expect(screen.getByTestId("nav-agent").getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByTestId("nav-agent").getAttribute("aria-current")).toBe("page");
     expect(api.calls.some((c) => c.method === "POST" && c.path === "/api/reset")).toBe(true);
   });
 
   test("a hash for an extra page that is not open falls back to the agent page", async () => {
     window.location.hash = "#page-approval";
     await boot();
-    expect(screen.getByTestId("nav-agent").getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByTestId("nav-agent").getAttribute("aria-current")).toBe("page");
     expect(screen.queryByTestId("extra-approval")).toBeNull();
   });
 
@@ -317,7 +314,7 @@ describe("extra pages (opens)", () => {
     await search(u, "inspector");
     await u.click(screen.getByTestId("uc-UC-LEARN2"));
     await runIt(u);
-    await u.selectOptions(screen.getByTestId("nav-more"), "page-learning-link");
+    await u.click(screen.getByTestId("nav-page-learning-link"));
     expect(screen.getByTestId("extra-linkout").textContent).toMatch(/pingone-mcp-inspector/);
     expect(document.querySelectorAll(".agno a[href], .content a[href]")).toHaveLength(0); // the page itself renders no links (the header's Shelf/Help links are not page content)
   });
@@ -368,7 +365,7 @@ describe("the opening mode and Mock | Real control follow the final UI standard"
     expect(screen.getByTestId("mode").textContent).toBe("");
     expect(screen.getByTestId("mode-seg")).toBeTruthy();
     expect(screen.getByTestId("mode-real").getAttribute("aria-pressed")).toBe("true");
-    expect(screen.queryByTestId("banner")).toBeNull();
+    expect(screen.getAllByTestId("banner")).toHaveLength(1);
     expect(modePosts()).toHaveLength(0);
   });
 
@@ -400,11 +397,11 @@ describe("the opening mode and Mock | Real control follow the final UI standard"
   test("a run in the server's Real mode opens no extra page", async () => {
     await boot({ mode: "live", live: "allowed" });
     const u = userEvent.setup();
-    const tabs = within(screen.getByTestId("nav")).getAllByRole("tab").length;
+    const tabs = within(screen.getByRole("navigation", { name: "Lab sections" })).getAllByRole("link").length;
     await u.click(screen.getByTestId("uc-UC7")); // opens the Human approval page when a run of it succeeds on the engine
     await runIt(u);
     expect(screen.getByTestId("outcome").textContent).toBe("LIVE_OK");
-    expect(within(screen.getByTestId("nav")).getAllByRole("tab")).toHaveLength(tabs);
+    expect(within(screen.getByRole("navigation", { name: "Lab sections" })).getAllByRole("link")).toHaveLength(tabs);
     expect(screen.queryByTestId("nav-page-approval")).toBeNull();
   });
 
@@ -469,23 +466,23 @@ describe("theme, presenter, reset", () => {
     const u = userEvent.setup();
     await u.keyboard("p");
     expect(screen.queryByTestId("nav")).toBeNull();
-    expect(screen.queryByTestId("banner")).toBeNull();
+    expect(screen.getAllByTestId("banner")).toHaveLength(1);
     expect(screen.getByTestId("presenter").getAttribute("aria-pressed")).toBe("true");
     expect(screen.getByTestId("presenter-say").textContent).toContain(`${AIRLINE.shortName} today: the split between HIVE and Ping`);
     await u.keyboard("{Escape}");
-    expect(screen.getByTestId("nav")).toBeTruthy();
+    expect(screen.getByRole("navigation", { name: "Lab sections" })).toBeTruthy();
     await u.click(screen.getByTestId("search"));
     await u.keyboard("p");
-    expect(screen.getByTestId("nav")).toBeTruthy();
+    expect(screen.getByRole("navigation", { name: "Lab sections" })).toBeTruthy();
     expect(screen.getByTestId("search").value).toBe("p");
   });
 
-  test("the shared header is on every page, without the old banner", async () => {
+  test("the ordinary Details shell is on every page, with its neutral banner", async () => {
     await boot();
     const u = userEvent.setup();
     for (const id of ["runs", "diagram", "talk", "agent"]) {
       await u.click(screen.getByTestId(`nav-${id}`));
-      expect(screen.queryByTestId("banner")).toBeNull();
+      expect(screen.getAllByTestId("banner")).toHaveLength(1);
       expect(screen.getByTestId("top-menu")).toBeTruthy();
     }
   });
@@ -566,11 +563,10 @@ describe("fix pass 2026-11-01", () => {
     expect(screen.getByTestId("persona").value).toBe("premium");
   });
 
-  test("the page has a main landmark with the tabpanel inside it, and a skip button that is the first Tab stop and moves focus to main", async () => {
+  test("the page has a main landmark and a skip button that is the first Tab stop and moves focus to main", async () => {
     await boot();
     const main = screen.getByRole("main");
-    const panel = within(main).getByRole("tabpanel");
-    expect(panel.getAttribute("aria-labelledby")).toBe("tab-agent");
+    expect(within(main).getByTestId("agent-column")).toHaveAccessibleName("Agent");
     expect(main.getAttribute("role")).toBeNull();
     const u = userEvent.setup();
     await u.tab();
@@ -579,19 +575,15 @@ describe("fix pass 2026-11-01", () => {
     expect(document.activeElement).toBe(main);
   });
 
-  test("aria-controls is only on the selected tab, and always points at an element that exists", async () => {
+  test("ShellBar links identify their sections and only the current one carries aria-current", async () => {
     await boot();
     const u = await pick("UC1");
     await runIt(u);
     for (const id of ["agent", "page-consent", "diagram"]) {
-      if (id.startsWith("page-")) await u.selectOptions(screen.getByTestId("nav-more"), id);
-      else await u.click(screen.getByTestId(`nav-${id}`));
-      const more = screen.getByTestId("nav-more").getAttribute("aria-controls");
-      if (id.startsWith("page-")) expect(document.getElementById(more)).not.toBeNull(); else expect(more).toBeNull();
-      for (const tab of within(screen.getByTestId("nav")).getAllByRole("tab")) {
-        const c = tab.getAttribute("aria-controls");
-        if (tab.getAttribute("aria-selected") === "true") expect(document.getElementById(c)).not.toBeNull();
-        else expect(c).toBeNull();
+      await u.click(screen.getByTestId(`nav-${id}`));
+      expect(screen.getByTestId(`nav-${id}`).getAttribute("aria-current")).toBe("page");
+      for (const link of within(screen.getByRole("navigation", { name: "Lab sections" })).getAllByRole("link")) {
+        expect(link.getAttribute("href").slice(1)).toBe(link.getAttribute("data-testid").slice(4));
       }
     }
   });
@@ -624,7 +616,7 @@ describe("fix pass 2026-11-01", () => {
   test("the header has no REAL / MOCK pill beside the title and no Mode switch", async () => {
     await boot({});
     expect(screen.queryByTestId("mode-badge")).toBeNull();
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(LAB_TITLE);
+    expect(screen.getByTestId("shell-brand").textContent).toBe(`PAG${LAB_TITLE}`);
   });
 
   test("keyboard focus stays on the Run button while the run is in flight and after it, and a second press does nothing", async () => {
@@ -844,6 +836,7 @@ describe("decision card and the session walkthrough (agenda)", () => {
   test("the demo guide follows the agenda: seven steps, one Run button per use case, no mention of the old brief", async () => {
     await boot();
     const u = userEvent.setup();
+    await u.click(screen.getByTestId("help-menu"));
     await u.click(screen.getByTestId("help-link"));
     const guide = await screen.findByTestId("demo-guide");
     expect(guide.querySelectorAll(".guide__step")).toHaveLength(7);

@@ -304,12 +304,51 @@ export function createReal({ config = { problem: 'not configured' }, missing = F
   const configured = () => !config.problem;
   const endpoints = () => [config.base, config.gateway?.url, config.toolsSeUrl, config.hitlUrl, config.authorize?.decisionUrl].filter(Boolean);
   const sessions = new Map(); // workspace id -> { accessToken, claims, idClaims, expiresAt, steps }
+  // Closing a dialog, Reset and Sign out invalidate the attempt, not merely its UI. In particular, an answer already in
+  // flight cannot write a workspace token after the person signed out, or recreate the shared PingOne session.
+  // Only a live attempt or a waiting flow has an entry. Cancellation of an idle workspace is a no-op: the public route
+  // cannot create unbounded records for arbitrary workspace ids. A completed or failed terminal response releases its entry.
+  // Op Symbols are never recycled: a cancelled attempt cannot inherit a replacement's generation after either settles.
+  const signinEpochs = new Map(); // workspace id -> { Symbol identity, HTTP request identity } for its newest live attempt
+  // HTTP routing can deliver Cancel before the attempt's POST reaches signIn/forgot. Each exact UUID has its own brief
+  // record. Entries are bounded by the workspace cap; a duplicate Cancel never refreshes an attempt's deadline.
+  const cancelledAttempts = new Map(); // `${ws}\0${attemptId}` -> expiresAt, insertion ordered
+  const CANCELLED_ATTEMPT_MS = 60_000;
+  const cancelKey = (ws, attemptId) => `${ws}\0${attemptId}`;
+  const pruneCancelled = () => { for (const [key, expiresAt] of cancelledAttempts) { if (expiresAt > now()) break; cancelledAttempts.delete(key); } };
+  const takeCancelledAttempt = (ws, attemptId) => { const key = cancelKey(ws, attemptId); const expiresAt = cancelledAttempts.get(key); if (expiresAt === undefined) return false; cancelledAttempts.delete(key); return expiresAt > now(); };
+  let ssoEpoch = 0;
+  const nextSigninEpoch = (ws, attemptId) => { const next = Object.assign(Symbol('signin'), { attemptId }); signinEpochs.set(ws, next); return next; };
+  const releaseSignin = (ws, ctx) => { if (ctx.epoch === signinEpochs.get(ws)) signinEpochs.delete(ws); };
+  const settleSignin = (ws, ctx, out) => {
+    if (!pending.has(ws)) releaseSignin(ws, ctx);
+    return out;
+  };
+  const cancelSignIn = (ws, attemptId) => {
+    // No id means an internal workspace-wide invalidation (explicit Sign out). An HTTP cancel belongs to its own request only.
+    if (attemptId !== undefined) {
+      const key = cancelKey(ws, attemptId);
+      if (signinEpochs.get(ws)?.attemptId !== attemptId) {
+        pruneCancelled();
+        if (!cancelledAttempts.has(key)) {
+          cancelledAttempts.set(key, now() + CANCELLED_ATTEMPT_MS);
+          if (cancelledAttempts.size > MAX_SESSIONS) cancelledAttempts.delete(cancelledAttempts.keys().next().value);
+        }
+        return;
+      }
+      cancelledAttempts.delete(key);
+    } else { for (const key of cancelledAttempts.keys()) if (key.startsWith(`${ws}\0`)) cancelledAttempts.delete(key); }
+    if (signinEpochs.delete(ws)) pending.delete(ws);
+  };
+  // Continuations use the epoch already installed by signIn() or forgot(), so a delayed HTTP cancellation cannot affect a replacement.
   // The PingOne session (owner, 2026-11-16: "once logged in, I should not have to login again. Use P1 session"): the cookies PingOne set during the last
   // password sign-in, kept in memory only for this process (never returned, logged or put in a hop except the flow's own steps, never written to disk).
   // A workspace with no valid token (a new tab, an expired token, a Reset) signs in again by sending them to authorize: PingOne answers COMPLETED with a code
   // while its own session lives, and no password is needed. The password sign-in remains the fallback. UNVERIFIED against a real tenant.
-  let sso = null; // { cookies: Map(name -> value) } or null
-  let lastSilentFail = -Infinity;
+  let sso = null; // { cookies: Map(name -> value), identity: Symbol } or null
+  let lastSilentFail = { identity: null, at: -Infinity };
+  // Only a failure of the SSO it started with can end or negatively cache that shared session.
+  const endSso = (ctx) => { if (sso?.identity === ctx.ssoIdentity) sso = null; };
   let inFlight = 0;
 
   async function p1(url, init, traceparent) {
@@ -350,11 +389,11 @@ export function createReal({ config = { problem: 'not configured' }, missing = F
   // the PKCE verifier, state and nonce, and the steps shown so far. Never a password or a code. UNVERIFIED against a real tenant (the fake models the states).
   const pending = new Map(); // workspace id -> { kind: 'change' | 'recover', ctx, flowId, expiresAt }
   let lastCodeAt = -Infinity;
-  const sweepPending = () => { for (const [k, v] of pending) if (v.expiresAt <= now()) pending.delete(k); };
+  const sweepPending = () => { for (const [k, v] of pending) if (v.expiresAt <= now()) { pending.delete(k); releaseSignin(k, v.ctx); } };
 
   function newCtx(ws, traceparentIn, { silent = false } = {}) {
     const trace = newTrace(traceparentIn, `signin:${ws}`);
-    const ctx = { silent, steps: [], jar: new Map(silent ? sso.cookies : []), trace, secrets: [], sent: false, verifier: randomBytes(32).toString('base64url'), state: randomBytes(12).toString('base64url'), nonce: randomBytes(12).toString('base64url') };
+    const ctx = { silent, ssoEpoch, ssoIdentity: silent ? sso.identity : null, steps: [], jar: new Map(silent ? sso.cookies : []), trace, secrets: [], sent: false, verifier: randomBytes(32).toString('base64url'), state: randomBytes(12).toString('base64url'), nonce: randomBytes(12).toString('base64url') };
     ctx.tp = () => formatTraceparent(trace.traceId, trace.span());
     ctx.keep = (cookies) => { for (const c of cookies) { const pair = String(c).split(';')[0]; const i = pair.indexOf('='); if (i > 0) ctx.jar.set(pair.slice(0, i).trim(), pair.slice(i + 1)); } };
     ctx.cookieHeader = () => [...ctx.jar].map(([k, v]) => `${k}=${v}`).join('; ');
@@ -370,6 +409,8 @@ export function createReal({ config = { problem: 'not configured' }, missing = F
     return ctx;
   }
   const flowUrl = (flowId) => `${config.base}/flows/${flowId}`;
+  const cancelled = (ws, ctx) => ctx.epoch !== signinEpochs.get(ws) || ctx.ssoEpoch !== ssoEpoch;
+  const rejectCancelled = (ws, ctx) => cancelled(ws, ctx) ? ctx.fail(401, 'signin_cancelled', 'Sign-in was cancelled or signed out before it finished. Sign in again.') : null;
   // A POST to the flows API with one of PingOne's vendor content types; the step records the request with the secrets replaced by PASSWORD_SHOWN.
   async function flowPost(ctx, flowId, type, body, label, shownBody) {
     const t = ctx.tp();
@@ -399,6 +440,8 @@ export function createReal({ config = { problem: 'not configured' }, missing = F
   // 3 and 4. the code (in the completed flow, or from resume with the flow's cookies), then the code for tokens. Makes the workspace's session.
   async function finishFlow(ws, ctx, flow, flowId, trace) {
     const { steps, scrub, fail, tp, keep, cookieHeader, jar } = ctx;
+    // Check before redeeming a code: cancellation after the password answer must not consume the code or issue tokens.
+    const beforeCode = rejectCancelled(ws, ctx); if (beforeCode) return beforeCode;
     let code = str(flow.authorizeResponse?.code, 2000); let gotState = flow.authorizeResponse?.state;
     if (!code) {
       const t3 = tp();
@@ -406,6 +449,7 @@ export function createReal({ config = { problem: 'not configured' }, missing = F
       keep(r.cookies); // the PingOne session cookie can arrive here too
       steps.push({ step: 'resume: the authorization code', traceparent: t3, request: { method: 'GET', url: `${config.base}/as/resume?flowId=${flowId}`, headers: { cookie: cookieHeader() } }, response: { status: r.status, body: r.json?.authorizeResponse ? { authorizeResponse: { code: str(r.json.authorizeResponse.code, 2000), state: str(r.json.authorizeResponse.state, 200) } } : p1Codes(r) } });
       if (r.unreachable) return fail(503, 'signin_unreachable', 'PingOne did not answer the sign-in. Check the network.', r);
+      const afterResume = rejectCancelled(ws, ctx); if (afterResume) return afterResume;
       code = str(r.json?.authorizeResponse?.code, 2000); gotState = r.json?.authorizeResponse?.state;
       if (r.status !== 200 || !code) return fail(502, 'signin_refused', `PingOne did not hand back an authorization code (${failText(r)}).`, r);
     }
@@ -420,16 +464,19 @@ export function createReal({ config = { problem: 'not configured' }, missing = F
     const idClaims = typeof tok.json.id_token === 'string' ? decodeJwt(tok.json.id_token)?.claims ?? null : null;
     if (idClaims && idClaims.nonce !== ctx.nonce) return fail(502, 'signin_refused', 'The ID token does not carry the nonce the lab sent; the lab refuses it.');
     const dec = decodeJwt(at);
+    // The token call may also have raced Sign out: keep the code/token evidence, but never commit its session or cookies.
+    const afterToken = rejectCancelled(ws, ctx); if (afterToken) return afterToken;
     const life = Number.isFinite(tok.json.expires_in) && tok.json.expires_in > 0 ? Math.min(tok.json.expires_in, 24 * 3600) : 3600;
     const session = { accessToken: at, header: dec?.header ?? null, claims: dec?.claims ?? null, idClaims, expiresAt: now() + life * 1000, steps, traceId: trace.traceId, viaP1Session: ctx.silent };
     sessions.set(ws, session);
     pending.delete(ws);
-    if (jar.size) sso = { cookies: new Map(jar) };
+    if (jar.size) sso = { cookies: new Map(jar), identity: Symbol('sso') };
     return scrub({ ok: true, user: userOf(session), steps });
   }
 
   // The flow waits for the person: keep it for ten minutes and tell the dialog which step to show.
   function holdFor(ws, ctx, flowId, kind, message) {
+    const stale = rejectCancelled(ws, ctx); if (stale) return stale;
     sweepPending();
     if (!pending.has(ws) && pending.size >= MAX_SESSIONS) return ctx.fail(429, 'too_many', 'too many sign-ins waiting; try again in a few minutes');
     pending.set(ws, { kind, ctx, flowId, expiresAt: now() + PENDING_MS });
@@ -438,15 +485,18 @@ export function createReal({ config = { problem: 'not configured' }, missing = F
   const CHANGE_MESSAGE = 'PingOne asks you to choose a new password before signing in (the password is temporary or has expired).';
   const RECOVER_MESSAGE = 'PingOne found the user. Enter the recovery code from the email together with a new password. The code is 8 characters and lasts 5 minutes.';
 
-  async function signIn(ws, password, traceparentIn, { silent = false } = {}) {
+  async function signIn(ws, password, traceparentIn, { silent = false, attemptId } = {}) {
     if (!configured()) throw new RealRefused('not_configured', config.problem, 503);
     if (silent && !sso) return { ok: false, status: 401, error: 'no_p1_session', message: 'There is no PingOne session to use: sign in with your password.', steps: [] };
     if (inFlight >= MAX_IN_FLIGHT) throw new RealRefused('busy', 'two calls are already in flight; wait for one to finish', 429);
     if (!sessions.has(ws) && sessions.size >= MAX_SESSIONS) throw new RealRefused('too_many', 'too many signed-in workspaces; Reset one first', 429);
+    if (takeCancelledAttempt(ws, attemptId)) { const ctx = newCtx(ws, traceparentIn, { silent }); return ctx.fail(401, 'signin_cancelled', 'Sign-in was cancelled before it started. Sign in again.'); }
     inFlight += 1;
     const ctx = newCtx(ws, traceparentIn, { silent });
+    ctx.epoch = nextSigninEpoch(ws, silent ? undefined : attemptId); ctx.ssoEpoch = ssoEpoch;
     ctx.secrets.push(password);
     const { steps, fail } = ctx;
+    let waiting = false;
     try {
       pending.delete(ws); // a fresh sign-in replaces a flow that was waiting
       const s = await startFlow(ctx);
@@ -454,7 +504,7 @@ export function createReal({ config = { problem: 'not configured' }, missing = F
       let flow = s.flow; const flowId = s.flowId;
       if (flow.status !== 'USERNAME_PASSWORD_REQUIRED' && flow.status !== 'COMPLETED') return fail(409, 'signin_step_unsupported', 'PingOne asked for a sign-in step this lab does not drive (only username and password). Check the user app\'s sign-on policy.');
       // The PingOne session is gone (it ended or was never valid for this app): forget it, and ask for the password the usual way.
-      if (silent && flow.status === 'USERNAME_PASSWORD_REQUIRED') { sso = null; return fail(401, 'p1_session_ended', 'The PingOne session has ended, so PingOne asked for the password again. Sign in once more.'); }
+      if (silent && flow.status === 'USERNAME_PASSWORD_REQUIRED') { endSso(ctx); return fail(401, 'p1_session_ended', 'The PingOne session has ended, so PingOne asked for the password again. Sign in once more.'); }
       // 2. username and password, once.
       if (flow.status === 'USERNAME_PASSWORD_REQUIRED') {
         const t2 = ctx.tp();
@@ -466,11 +516,11 @@ export function createReal({ config = { problem: 'not configured' }, missing = F
         if (r.status === 400 || r.status === 401) return fail(401, 'signin_rejected', 'PingOne did not accept the username or password.', r);
         if (r.status !== 200 || !r.json) return fail(502, 'signin_refused', `PingOne refused the sign-in (${failText(r)}).`, r);
         flow = r.json;
-        if (flow.status === 'MUST_CHANGE_PASSWORD' || flow.status === 'PASSWORD_EXPIRED') return holdFor(ws, ctx, flowId, 'change', CHANGE_MESSAGE);
+        if (flow.status === 'MUST_CHANGE_PASSWORD' || flow.status === 'PASSWORD_EXPIRED') { const out = holdFor(ws, ctx, flowId, 'change', CHANGE_MESSAGE); waiting = out.more === 'change_password'; return out; }
         if (flow.status !== 'COMPLETED') return fail(409, 'signin_step_unsupported', 'PingOne asked for a step after the password that this lab does not drive (for example MFA). Check the user app\'s sign-on policy.');
       }
-      return await finishFlow(ws, ctx, flow, flowId, ctx.trace);
-    } finally { inFlight -= 1; }
+      return settleSignin(ws, ctx, await finishFlow(ws, ctx, flow, flowId, ctx.trace));
+    } finally { inFlight -= 1; if (!waiting && !pending.has(ws)) releaseSignin(ws, ctx); }
   }
 
   // Does PingOne's sign-on policy for the user app offer password recovery? (owner 2026-11-18: the owner's tenant has none, so the link must not show.)
@@ -494,11 +544,14 @@ export function createReal({ config = { problem: 'not configured' }, missing = F
   }
 
   // "Forgot password?": start a fresh flow, let PingOne look the user up (the username is the lab's own, never typed here), and wait for the code.
-  async function forgot(ws, traceparentIn) {
+  async function forgot(ws, traceparentIn, { attemptId } = {}) {
     if (!configured()) throw new RealRefused('not_configured', config.problem, 503);
+    if (takeCancelledAttempt(ws, attemptId)) return { ok: false, status: 401, error: 'signin_cancelled', message: 'Password recovery was cancelled before it started.', steps: [] };
     if (inFlight >= MAX_IN_FLIGHT) throw new RealRefused('busy', 'two calls are already in flight; wait for one to finish', 429);
     inFlight += 1;
     const ctx = newCtx(ws, traceparentIn);
+    ctx.epoch = nextSigninEpoch(ws, attemptId);
+    let waiting = false;
     try {
       pending.delete(ws);
       const s = await startFlow(ctx);
@@ -509,8 +562,8 @@ export function createReal({ config = { problem: 'not configured' }, missing = F
       if (r.unreachable) return lost(ctx, r);
       if (r.status !== 200 || !r.json) return ctx.fail(r.status === 400 || r.status === 404 ? 409 : 502, 'recovery_not_started', 'PingOne could not start a password recovery for this user (it needs an enabled user with an email address and a password).', r);
       if (r.json.status !== 'RECOVERY_CODE_REQUIRED') return ctx.fail(409, 'signin_step_unsupported', 'PingOne answered the recovery with a step this lab does not drive.');
-      return holdFor(ws, ctx, s.flowId, 'recover', RECOVER_MESSAGE);
-    } finally { inFlight -= 1; }
+      const out = holdFor(ws, ctx, s.flowId, 'recover', RECOVER_MESSAGE); waiting = out.more === 'recovery_code'; return out;
+    } finally { inFlight -= 1; if (!waiting && !pending.has(ws)) releaseSignin(ws, ctx); }
   }
   const pendingOf = (ws, kind) => { sweepPending(); const p = pending.get(ws); return p && p.kind === kind ? p : null; };
   const noPending = (kind) => ({ ok: false, status: 409, error: 'no_signin_waiting', message: kind === 'recover' ? 'There is no password recovery waiting (it lasts ten minutes). Choose "Forgot password?" again.' : 'There is no password change waiting (it lasts ten minutes). Sign in again.', steps: [] });
@@ -538,17 +591,19 @@ export function createReal({ config = { problem: 'not configured' }, missing = F
     if (inFlight >= MAX_IN_FLIGHT) throw new RealRefused('busy', 'two calls are already in flight; wait for one to finish', 429);
     inFlight += 1;
     const ctx = p.ctx; ctx.secrets.push(recoveryCode, newPassword); ctx.sent = true;
+    let waiting = true;
     try {
       const r = await flowPost(ctx, p.flowId, RECOVER_TYPE, { recoveryCode, newPassword }, 'flows API: recover the password (code and new password)', { recoveryCode: PASSWORD_SHOWN, newPassword: PASSWORD_SHOWN });
-      if (r.unreachable) return lost(ctx, r);
+      if (r.unreachable) { waiting = false; return lost(ctx, r); }
       if (r.status === 400 || r.status === 401 || r.status === 403) return ctx.fail(401, 'recovery_rejected', 'PingOne did not accept the code or the new password. The code lasts 5 minutes and five wrong tries end it; the new password must meet the password policy.', r);
-      if (r.status !== 200 || !r.json) return ctx.fail(502, 'recovery_refused', `PingOne refused the recovery (${failText(r)}).`, r);
+      if (r.status !== 200 || !r.json) { waiting = false; return ctx.fail(502, 'recovery_refused', `PingOne refused the recovery (${failText(r)}).`, r); }
       const status = r.json.status;
-      if (status === 'COMPLETED') return await finishFlow(ws, ctx, r.json, p.flowId, ctx.trace);
-      if (status === 'MUST_CHANGE_PASSWORD' || status === 'PASSWORD_EXPIRED') return holdFor(ws, ctx, p.flowId, 'change', CHANGE_MESSAGE);
-      if (status === 'USERNAME_PASSWORD_REQUIRED') { pending.delete(ws); return ctx.more('password', 'The password was changed. Sign in with the new password.'); }
+      if (status === 'COMPLETED') { waiting = false; return await finishFlow(ws, ctx, r.json, p.flowId, ctx.trace); }
+      if (status === 'MUST_CHANGE_PASSWORD' || status === 'PASSWORD_EXPIRED') { const out = holdFor(ws, ctx, p.flowId, 'change', CHANGE_MESSAGE); waiting = out.more === 'change_password'; return out; }
+      if (status === 'USERNAME_PASSWORD_REQUIRED') { waiting = false; return ctx.more('password', 'The password was changed. Sign in with the new password.'); }
+      waiting = false;
       return ctx.fail(409, 'signin_step_unsupported', 'PingOne asked for a step after the recovery that this lab does not drive (for example MFA). Check the user app\'s sign-on policy.');
-    } finally { inFlight -= 1; }
+    } finally { inFlight -= 1; if (!waiting) { if (pending.get(ws)?.ctx === ctx) pending.delete(ws); if (!pending.has(ws)) releaseSignin(ws, ctx); } }
   }
 
   // The forced change: the temporary or expired password and the new one.
@@ -558,26 +613,29 @@ export function createReal({ config = { problem: 'not configured' }, missing = F
     if (inFlight >= MAX_IN_FLIGHT) throw new RealRefused('busy', 'two calls are already in flight; wait for one to finish', 429);
     inFlight += 1;
     const ctx = p.ctx; ctx.secrets.push(currentPassword, newPassword); ctx.sent = true;
+    let waiting = true;
     try {
       const r = await flowPost(ctx, p.flowId, RESET_TYPE, { currentPassword, newPassword }, 'flows API: change the password', { currentPassword: PASSWORD_SHOWN, newPassword: PASSWORD_SHOWN });
-      if (r.unreachable) return lost(ctx, r);
+      if (r.unreachable) { waiting = false; return lost(ctx, r); }
       if (r.status === 400 || r.status === 401 || r.status === 403) return ctx.fail(401, 'change_rejected', 'PingOne did not accept the current password or the new one (the new password must meet the password policy and differ from the old).', r);
-      if (r.status !== 200 || !r.json) return ctx.fail(502, 'change_refused', `PingOne refused the password change (${failText(r)}).`, r);
-      if (r.json.status !== 'COMPLETED') return ctx.fail(409, 'signin_step_unsupported', 'PingOne asked for a step after the password change that this lab does not drive (for example MFA). Check the user app\'s sign-on policy.');
-      return await finishFlow(ws, ctx, r.json, p.flowId, ctx.trace);
-    } finally { inFlight -= 1; }
+      if (r.status !== 200 || !r.json) { waiting = false; return ctx.fail(502, 'change_refused', `PingOne refused the password change (${failText(r)}).`, r); }
+      if (r.json.status !== 'COMPLETED') { waiting = false; return ctx.fail(409, 'signin_step_unsupported', 'PingOne asked for a step after the password change that this lab does not drive (for example MFA). Check the user app\'s sign-on policy.'); }
+      waiting = false; return await finishFlow(ws, ctx, r.json, p.flowId, ctx.trace);
+    } finally { inFlight -= 1; if (!waiting) { if (pending.get(ws)?.ctx === ctx) pending.delete(ws); if (!pending.has(ws)) releaseSignin(ws, ctx); } }
   }
-  const cancelSignIn = (ws) => pending.delete(ws);
 
   async function ensureSession(ws, traceparentIn) {
     const have = sessionOf(ws);
     if (have) return have;
-    if (!configured() || !sso || now() - lastSilentFail < 5000) return null;
+    if (!configured() || !sso) return null;
+    const identity = sso.identity;
+    if (lastSilentFail.identity === identity && now() - lastSilentFail.at < 5000) return null;
     try {
       const out = await signIn(ws, null, traceparentIn, { silent: true });
       if (out.ok) return sessionOf(ws);
+      // A failed attempt may suppress another attempt for its own SSO for five seconds, never a replacement.
+      lastSilentFail = { identity, at: now() };
     } catch { /* busy or not configured: no silent sign-in this time */ }
-    lastSilentFail = now();
     return null;
   }
 
@@ -1027,7 +1085,7 @@ export function createReal({ config = { problem: 'not configured' }, missing = F
     // PingOne Authorize for the airline booking: on when all three AAG_AUTHORIZE_* settings are valid. The config (with the secret) never leaves the parent: index.js builds authorize.js from it.
     authorizeOn: () => configured() && Boolean(config.authorize), authorizeProblem: () => (configured() ? config.authorizeProblem ?? null : null),
     a2aReady: () => configured() && Boolean(config.a2a), a2aProblem: () => (configured() ? config.a2aProblem ?? null : null),
-    signIn, forgot, sendCode, recover, changePassword, cancelSignIn, recoveryOffered, session: sessionOf, signOut: (ws) => { pending.delete(ws); return sessions.delete(ws); }, userOf, run,
+    signIn, forgot, sendCode, recover, changePassword, cancelSignIn, recoveryOffered, session: sessionOf, signOut: (ws, { shared = false } = {}) => { cancelSignIn(ws); if (shared) ssoEpoch += 1; return sessions.delete(ws); }, userOf, run, authAttemptCountForTest: () => signinEpochs.size, cancelAttemptCountForTest: () => cancelledAttempts.size,
     // A workspace's session, or one signed in silently from the PingOne session (null when there is none or it has ended). Waits 5 s after a failed try.
     ensureSession,
     // Forget the PingOne session: an explicit Sign out. (Reset ends only the workspace's token session, so the next run signs in silently.)

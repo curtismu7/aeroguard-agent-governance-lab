@@ -88,7 +88,7 @@ export async function startFakePingOne({ behaviour = 'ok', delayMs = 0, agentSco
   };
   // agentGrants: the scopes the agent app may ask for (the owner setup script grants them all).
   // tools.groups: what the tools resource's groups attribute puts in an exchanged token (settable per test; [] = a standard-tier user, null = no groups claim at all).
-  const state = { behaviour, delayMs, sso: { mode: 'ok' }, password: DEMO_PASSWORD, recovery: { code: RECOVERY_CODE, sent: 0, forgot: [], recover: [], reset: [], next: 'completed' }, full: { signin: 'ok', exchange: 'ok', forgot: 'ok' }, a2a: { specialist: 'ok', exchange1: 'ok', exchange2: 'ok' }, resources, agentGrants: [agentScope, SCOPE, ...TOOLS_SCOPES], tools: { groups: [] } };
+  const state = { behaviour, delayMs, sso: { mode: 'ok' }, password: DEMO_PASSWORD, recovery: { code: RECOVERY_CODE, sent: 0, forgot: [], recover: [], reset: [], next: 'completed' }, deferSignin: null, deferRecover: null, deferChange: null, deferSilent: null, full: { signin: 'ok', exchange: 'ok', forgot: 'ok' }, a2a: { specialist: 'ok', exchange1: 'ok', exchange2: 'ok' }, resources, agentGrants: [agentScope, SCOPE, ...TOOLS_SCOPES], tools: { groups: [] }, deferSigninOnce: false };
   const flows = new Map(); // flow id -> { cookie, challenge, state, nonce, done }
   // The PingOne session (owner, 2026-11-16): a completed password sign-in sets the P1SSO cookie; authorize with a valid one answers COMPLETED with a code and no
   // password step. state.sso.mode: 'ok' | 'expired' (the cookie is no longer honoured: the password is asked for again).
@@ -155,12 +155,15 @@ export async function startFakePingOne({ behaviour = 'ok', delayMs = 0, agentSco
           if (q.client_id !== USER_CLIENT_ID || q.response_type !== 'code' || q.code_challenge_method !== 'S256' || !q.code_challenge || !q.redirect_uri || !String(q.scope || '').split(' ').includes('openid') || !String(q.scope || '').split(' ').includes(agentScope)) return send(400, { error: 'invalid_request', error_description: 'fake: authorize needs the user client, code, PKCE S256, a redirect_uri and the openid and agent scopes' });
           const ssoCookie = /(?:^|;\s*)P1SSO=([^;]+)/.exec(String(req.headers.cookie || ''))?.[1];
           if (ssoCookie && ssoValid.has(ssoCookie) && state.sso.mode === 'ok') {
-            const code = randomBytes(16).toString('hex'); codes.set(code, { challenge: q.code_challenge, nonce: q.nonce });
-            return send(200, { id: randomBytes(8).toString('hex'), status: 'COMPLETED', authorizeResponse: { code, state: q.state } });
+            const finish = () => { const code = randomBytes(16).toString('hex'); codes.set(code, { challenge: q.code_challenge, nonce: q.nonce }); send(200, { id: randomBytes(8).toString('hex'), status: 'COMPLETED', authorizeResponse: { code, state: q.state } }); };
+            if (state.deferSilent) return new Promise((resolve) => { state.deferSilent = () => { finish(); resolve(); }; });
+            return finish();
           }
           const id = randomBytes(8).toString('hex'); const st = randomBytes(12).toString('hex');
           flows.set(id, { cookie: st, challenge: q.code_challenge, state: q.state, nonce: q.nonce, done: false });
-          return send(200, { id, status: 'USERNAME_PASSWORD_REQUIRED', _links: { 'usernamePassword.check': { href: `http://fake.invalid/${ENV_ID}/flows/${id}` }, ...(state.full.forgot === 'not-offered' ? {} : { 'password.forgot': { href: `http://fake.invalid/${ENV_ID}/flows/${id}` } }) } }, { 'set-cookie': [`ST=${st}; Path=/; HttpOnly`, 'interactionId=fake-interaction; Path=/'] });
+          const answer = () => send(200, { id, status: 'USERNAME_PASSWORD_REQUIRED', _links: { 'usernamePassword.check': { href: `http://fake.invalid/${ENV_ID}/flows/${id}` }, ...(state.full.forgot === 'not-offered' ? {} : { 'password.forgot': { href: `http://fake.invalid/${ENV_ID}/flows/${id}` } }) } }, { 'set-cookie': [`ST=${st}; Path=/; HttpOnly`, 'interactionId=fake-interaction; Path=/'] });
+          if (state.sso.mode === 'expired' && state.deferSilentEnd) return new Promise((resolve) => { state.deferSilentEnd = () => { answer(); resolve(); }; });
+          return answer();
         }
         const fm = /^\/[^/]+\/flows\/([a-z0-9]+)$/.exec(u.pathname);
         if (req.method === 'POST' && fm) {
@@ -196,19 +199,29 @@ export async function startFakePingOne({ behaviour = 'ok', delayMs = 0, agentSco
             if (state.full.signin === 'echo-pw') return send(400, { code: 'INVALID_DATA', message: `fake echo: ${b.newPassword} ${b.recoveryCode}`, details: [{ code: 'INVALID_VALUE', message: `bad ${b.recoveryCode}` }] });
             if (!f.recovering || b.recoveryCode !== state.recovery.code || typeof b.newPassword !== 'string' || b.newPassword.length < 8) return invalid('recoveryCode');
             state.password = b.newPassword;
-            if (state.recovery.next === 'password') return send(200, { id: fm[1], status: 'USERNAME_PASSWORD_REQUIRED' });
+            if (state.recovery.next === 'password') {
+              const answer = () => send(200, { id: fm[1], status: 'USERNAME_PASSWORD_REQUIRED' });
+              if (state.deferRecover) return new Promise((resolve) => { state.deferRecover = () => { answer(); resolve(); }; });
+              return answer();
+            }
             if (state.recovery.next === 'must-change') { f.mustChange = true; return send(200, { id: fm[1], status: 'MUST_CHANGE_PASSWORD' }); }
             if (state.recovery.next === 'mfa') return send(200, { id: fm[1], status: 'MFA_REQUIRED' });
+            if (state.deferRecover) return new Promise((resolve) => { state.deferRecover = () => { complete(); resolve(); }; });
             return complete();
           }
           if (ctype === 'application/vnd.pingidentity.password.reset+json') {
             state.recovery.reset.push({ currentPassword: b.currentPassword, newPassword: b.newPassword });
+            if (state.recovery.resetResult === 'mfa') return send(200, { id: fm[1], status: 'MFA_REQUIRED' });
             if (state.full.signin === 'echo-pw') return send(400, { code: 'INVALID_DATA', message: `fake echo: ${b.currentPassword} ${b.newPassword}`, details: [{ code: 'INVALID_VALUE', message: `bad ${b.newPassword}` }] });
             if (!f.mustChange || b.currentPassword !== state.password || typeof b.newPassword !== 'string' || b.newPassword.length < 8 || b.newPassword === b.currentPassword) return invalid('newPassword');
             state.password = b.newPassword; f.mustChange = false;
+            if (state.deferChange) return new Promise((resolve) => { state.deferChange = () => { complete(); resolve(); }; });
             return complete();
           }
           if (ctype !== 'application/vnd.pingidentity.usernamePassword.check+json') return send(415, { code: 'UNSUPPORTED_MEDIA_TYPE', message: 'fake: use the vendor content type' });
+          // A loopback-only race fixture: the app can sign out after the password reached PingOne but before its flow completes.
+          // One-shot holds capture the first password answer only; its replacement proceeds without stealing the release handle.
+          if (state.deferSignin && state.deferSigninOnce !== 'holding') return new Promise((resolve) => { state.deferSignin = () => { complete(); resolve(); }; if (state.deferSigninOnce) state.deferSigninOnce = 'holding'; });
           if (state.full.signin === 'echo-pw') return send(400, { code: 'INVALID_DATA', message: `fake echo: ${b.password}`, details: [{ code: 'INVALID_VALUE', message: `bad ${b.password}` }] });
           if (state.full.signin === 'bad-password' || b.username !== DEMO_USERNAME || b.password !== state.password) return send(400, { code: 'INVALID_DATA', message: 'fake: the request could not be completed', details: [{ code: 'INVALID_VALUE', target: 'password', message: 'Invalid username or password' }] });
           if (state.full.signin === 'mfa') return send(200, { id: fm[1], status: 'MFA_REQUIRED' });

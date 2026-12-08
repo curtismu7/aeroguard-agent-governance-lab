@@ -80,6 +80,7 @@ export const realBody = (ucId = "UC1", { stopAt = null, outcome = "REAL_PERMIT",
   run: {
     schema: "aeroguard-agent-governance-run/1", mode: "live", kind: "real", useCase: { id: ucId, track: "foundations", title: "t", maturity: "works", flag: null }, vertical: "banking", expectedOutcome: "PERMIT",
     real: { level: "full", tool: "get_account_balance" }, labSimulated: false, computed: false, persona: null, outcome, matchesExpected: null, reply,
+    ...(outcome === "REAL_HOLD" ? { challenge: "challenge-stub-1" } : {}),
     hops: REAL_KINDS.map(([kind, label, from, to], i) => {
       const ran = stopAt === null || i <= stopAt;
       return { ...hop(i + 1, kind, { from, to }), title: label, label: ran ? label : `${label} [NOT RUN]`, mock: false, live: false, source: ran ? "real" : "not-run", verdict: !ran ? "skip" : i === stopAt ? "deny" : "ok", ...(kind === "authorize-decision" && ran ? { decision: { outcome: stopAt === 5 ? "DENY" : "PERMIT", by: "the Agent Gateway" } } : {}) };
@@ -221,7 +222,7 @@ export const RUNS = { workspace: "w-test", mode: "mock", count: 0, max: 100, run
 export function mockApi(state = {}) {
   const s = { mode: "mock", live: "refused", liveReason: "Real is not configured: fill PINGONE_ENVIRONMENT_ID, PINGONE_CLIENT_ID, PINGONE_CLIENT_SECRET in this app's .env beside docker-compose.yml (copy .env.example; PINGONE_REGION is com, eu, ca or asia), then start the lab again (Docker: docker compose up -d).", runs: [], runAnswer: null, ...state };
   const opening = s.mode; // what the server derives on a fresh workspace: Reset returns to it
-  const calls = [];
+  const calls = s.calls || [];
   const json = (status, body) => Promise.resolve({ ok: status >= 200 && status < 300, status, json: () => Promise.resolve(body) });
   const fn = (url, opts = {}) => {
     const method = opts.method || "GET";
@@ -231,7 +232,11 @@ export function mockApi(state = {}) {
     if (path === "/api/info") return json(200, { ...INFO, ...(s.info || {}) });
     if (path === "/api/story") return query.get("vertical") === "government" ? json(501, { error: "vertical_stub" }) : json(200, STORY);
     if (path === "/api/prompts") return json(200, { prompts: s.prompts || [] });
-    if (path === "/api/usecases") return json(200, catalog(query.get("vertical") || "banking"));
+    if (path === "/api/usecases") {
+      const c = catalog(query.get("vertical") || "banking");
+      if (s.realGate) c.tracks = c.tracks.map((t) => ({ ...t, usecases: t.usecases.map((u) => ({ ...u, realGate: { real: s.realGate[u.id] === true } })) }));
+      return json(200, c);
+    }
     if (path === "/api/mode" && method === "GET") return json(200, { workspace: "w-test", mode: s.mode, modes: ["mock", "live"], live: s.live, liveReason: s.live === "allowed" ? null : s.liveReason });
     if (path === "/api/mode" && method === "POST") {
       const body = JSON.parse(opts.body);
@@ -253,8 +258,9 @@ export function mockApi(state = {}) {
     if (path === "/api/diagram") return json(200, DIAGRAM);
     if (path === "/api/shelf") return json(200, { shelfUrl: null }); // ShelfLink: null -> the button renders nothing
     if (path === "/api/runs") return json(200, { ...RUNS, count: s.runs.length, runs: s.runs });
+    if (path === "/api/runs/clear") { if (s.clearFails) return json(500, { error: "server_error" }); s.runs = []; return json(200, { cleared: true, workspace: "w-test" }); }
     if (path === "/api/reset") { s.runs = []; s.mode = opening; s.signedIn = false; return json(200, { reset: "ok", workspace: "w-test" }); }
-    if (path.startsWith("/api/run/")) {
+    if (path.startsWith("/api/run/") && method === "POST") {
       // postJsonStream (owner 2026-11-28): the page asks for a stream; the fixture's runAnswer stands in for the whole
       // answer either way. A rejected promise still simulates a dead server; a Response with a non-ndjson content-type
       // (or any plain object) is read as one JSON document, exactly as the page's stream reader does.

@@ -22,6 +22,29 @@ test('a new workspace is refused at the cap (nothing evicted); an idle one expir
   assert.equal(ws.peek('a').seq, 0, 'a expired'); assert.equal(ws.peek('b').seq, 2); assert.equal(ws.peek('c').seq, 3);
 });
 
+test('clear history keeps the workspace mode and drops a run that finishes after the clear', async () => {
+  const ws = createWorkspaces({ defaultMode: 'live' });
+  await ws.write('one', (s) => { s.mode = 'mock'; s.seq = 4; s.generation = 1; s.runs.push({ id: 'old' }); s.lastRun = { id: 'old' }; });
+  const late = ws.write('one', (s) => { throw new Error('a finishing run is discarded'); });
+  const clearing = ws.write('one', async () => {}, { generation: ws.generation('one') });
+  const clear = ws.clearHistory('one');
+  assert.equal((await late).historyCleared, true);
+  await clearing;
+  await clear;
+  assert.deepEqual(ws.peek('one'), { mode: 'mock', seq: 0, runs: [], lastRun: null });
+});
+
+test('clear history may be repeated and creates no unknown workspace', async () => {
+  const ws = createWorkspaces();
+  await ws.clearHistory('absent');
+  assert.equal(ws.size(), 0);
+  await ws.write('one', (s) => { s.generation = 4; });
+  await ws.clearHistory('one');
+  await ws.clearHistory('one');
+  const seen = await ws.write('one', (s) => ({ generation: s.generation, mode: s.mode }));
+  assert.deepEqual(seen, { generation: 6, mode: 'mock' });
+});
+
 test('peek never creates a workspace and returns a fresh default for an unknown one', () => {
   const ws = createWorkspaces({ defaultMode: 'live' });
   assert.deepEqual(ws.peek("nope"), { mode: "live", seq: 0, runs: [], lastRun: null }); assert.equal(ws.size(), 0);

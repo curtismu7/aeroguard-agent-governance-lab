@@ -215,7 +215,10 @@ describe("the Run page for a tool server run", () => {
     const hold = toolsRun("UC8", { outcome: "REAL_HOLD", stopAt: 5, challenge: "chal-1", reply: { who: "Tool server", approval: { head: "Held for approval", body: "The tool server answered 428." } } });
     const u = await boot({ realAnswer: () => hold });
     await runUc(u, "UC7");
-    await screen.findByTestId("mock-phone-dialog");
+    const phone = await screen.findByTestId("mock-phone-dialog");
+    // New chat must be able to deny the hold before clearing. A dismissed phone remains reopenable below.
+    expect(phone.getAttribute("aria-modal")).toBeNull();
+    expect(document.querySelector(".fd-backdrop")).toBeNull();
     const start = api.calls.filter((c) => c.path === "/api/approval/start");
     expect(start).toHaveLength(1);
     expect(start[0].body).toMatchObject({ kind: "real", challengeId: "chal-1", provider: "local" });

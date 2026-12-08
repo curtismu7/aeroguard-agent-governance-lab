@@ -32,7 +32,7 @@ export default function TalkTrack({ talk, onRun, activeUc, onClose, cases = null
   const running = c && c.uc && activeUc === c.uc;
   return (
     <FloatingDialog isOpen noBackdrop onClose={onClose} title="Talk track" ariaLabel="Talk track"
-      defaultWidth={hasCases ? 980 : 560} defaultHeight={hasCases ? 770 : 720} defaultY={hasCases ? 110 : null} placement="right" className="talk-dialog" storageKey="aag.talktrack" testId="talk-track-dialog">
+      defaultWidth={hasCases ? 980 : 560} defaultHeight={hasCases ? 770 : 720} defaultY={hasCases ? 120 : null} placement="right" className="talk-dialog" storageKey="aag.talktrack" testId="talk-track-dialog">
       {hasCases && (
         <div className="cases" data-testid="talk-cases">
           <nav className="cases__list" aria-label="The eight cases">

@@ -1,7 +1,7 @@
 // The Sign in dialog's two extra steps (owner 2026-11-17): "Forgot password?" (code by email, then the code and a new password) and "Choose a new
 // password" (PingOne holds the sign-in for a temporary or expired password). The dialog only talks to this lab's own server; every secret is cleared once sent.
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import SignInDialog from "./components/SignInDialog";
 import { forgetWorkspace } from "./workspace";
@@ -33,6 +33,48 @@ const open = async (props = {}) => {
 const posts = (path) => calls.filter((c) => c.path === path && c.method === "POST");
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); forgetWorkspace(); try { window.localStorage.clear(); } catch { /* ignore */ } });
 
+describe("ordinary sign-in cancellation", () => {
+  test("Cancel and a parent close invalidate the ordinary password attempt on the server", async () => {
+    let releaseSignIn;
+    const delayed = new Promise((resolve) => { releaseSignIn = () => resolve({ status: 200, body: { signedIn: true, user: { name: "demo-user" }, steps: [] } }); });
+    stub({
+      "/api/signin/cancel": () => ({ status: 200, body: { cancelled: true } }),
+      "/api/signin/forgot": () => ({ status: 200, body: { signedIn: false, next: "recovery_code", message: "Recovery waits here." } }),
+    });
+    const ordinary = globalThis.fetch;
+    vi.stubGlobal("fetch", (url, init) => String(url) === "/api/signin"
+      ? (calls.push({ path: "/api/signin", method: "POST", body: JSON.parse(init.body) }), delayed.then((answer) => new Response(JSON.stringify(answer.body), { status: answer.status, headers: { "content-type": "application/json" } })))
+      : ordinary(url, init));
+    const first = render(<SignInDialog isOpen attempt={1} username="demo-user" />);
+    const u = userEvent.setup();
+    const dlg = await screen.findByTestId("signin-dialog");
+    await u.type(within(dlg).getByTestId("signin-password"), OLD_PW);
+    await u.click(within(dlg).getByTestId("signin-submit"));
+    await waitFor(() => expect(posts("/api/signin")).toHaveLength(1));
+    await u.click(within(dlg).getByTestId("signin-cancel"));
+    expect(posts("/api/signin/cancel")).toHaveLength(1);
+    const firstId = posts("/api/signin")[0].body.attemptId;
+    expect(firstId).toMatch(/^[0-9a-f-]{36}$/);
+    expect(posts("/api/signin/cancel")[0].body).toEqual({ attemptId: firstId });
+    await act(async () => { releaseSignIn(); await delayed; });
+    first.rerender(<SignInDialog isOpen={false} attempt={1} username="demo-user" />);
+    expect(screen.queryByTestId("signin-dialog")).toBeNull();
+    expect(posts("/api/signin/cancel")).toHaveLength(1, "the late response cannot close the dialog again");
+    await act(async () => { await delayed; });
+    expect(posts("/api/signin/cancel")).toHaveLength(1);
+    first.rerender(<SignInDialog isOpen attempt={2} username="demo-user" />);
+    await screen.findByTestId("signin-dialog");
+    await u.click(await screen.findByTestId("signin-forgot"));
+    await waitFor(() => expect(posts("/api/signin/forgot")).toHaveLength(1));
+    const secondId = posts("/api/signin/forgot")[0].body.attemptId;
+    expect(secondId).not.toBe(firstId);
+    first.rerender(<SignInDialog isOpen={false} attempt={2} username="demo-user" />);
+    expect(posts("/api/signin/cancel")).toHaveLength(2, "Reset, Start over and New chat close the active dialog through the same invalidation");
+    expect(posts("/api/signin/cancel")[1].body.attemptId).toBe(secondId);
+    expect(posts("/api/signin/cancel")[1].body.attemptId).toMatch(/^[0-9a-f-]{36}$/);
+  });
+});
+
 describe("Forgot password?", () => {
   test("the link asks the lab's server to start a recovery (no username typed), then the dialog asks for the emailed code and a new password", async () => {
     stub({ "/api/signin/forgot": () => ({ status: 200, body: { signedIn: false, next: "recovery_code", message: "PingOne found the user. Enter the recovery code." } }) });
@@ -40,7 +82,7 @@ describe("Forgot password?", () => {
     expect((await within(dlg).findByTestId("signin-forgot")).textContent).toMatch(/Forgot password\?/);
     await u.click(await within(dlg).findByTestId("signin-forgot"));
     await within(dlg).findByTestId("signin-recover-form");
-    expect(posts("/api/signin/forgot")).toHaveLength(1); expect(posts("/api/signin/forgot")[0].body).toEqual({});
+    expect(posts("/api/signin/forgot")).toHaveLength(1); expect(posts("/api/signin/forgot")[0].body).toEqual({ attemptId: expect.stringMatching(/^[0-9a-f-]{36}$/) });
     expect(within(dlg).getByTestId("fd-titlebar").textContent).toMatch(/Forgot password/);
     expect(within(dlg).getByTestId("signin-info").textContent).toMatch(/found the user/);
     expect(within(dlg).getByTestId("signin-username").readOnly).toBe(true);
@@ -64,6 +106,25 @@ describe("Forgot password?", () => {
     expect((await within(dlg).findByTestId("signin-error")).textContent).toMatch(/wait 20 seconds.*HTTP 429/);
   });
 
+  test("a recovery-code response from an obsolete attempt cannot mutate a newer dialog", async () => {
+    let release;
+    const waiting = new Promise((resolve) => { release = () => resolve(new Response(JSON.stringify({ signedIn: false, next: "recovery_code", message: "obsolete code message" }), { status: 200, headers: { "content-type": "application/json" } })); });
+    stub({ "/api/signin/forgot": () => ({ status: 200, body: { signedIn: false, next: "recovery_code", message: "Enter the code." } }) });
+    const inner = globalThis.fetch;
+    vi.stubGlobal("fetch", (url, opts) => String(url) === "/api/signin/code" ? (calls.push({ path: "/api/signin/code", method: "POST", body: {} }), waiting) : inner(url, opts));
+    const first = render(<SignInDialog isOpen attempt={1} username="demo-user" />);
+    const u = userEvent.setup();
+    const dlg = await screen.findByTestId("signin-dialog");
+    await u.click(await within(dlg).findByTestId("signin-forgot"));
+    await u.click(within(dlg).getByTestId("signin-send-code"));
+    await waitFor(() => expect(posts("/api/signin/code")).toHaveLength(1));
+    first.rerender(<SignInDialog isOpen attempt={2} username="demo-user" />);
+    await act(async () => { release(); await waiting; });
+    expect(screen.queryByText("obsolete code message")).toBeNull();
+    expect(screen.getByTestId("signin-recover-form")).toBeTruthy();
+    expect(screen.queryByTestId("signin-change-form")).toBeNull();
+  });
+
   test("the code and the new password are sent once, both fields are cleared, and a good answer signs in and hands the body to the page", async () => {
     stub({
       "/api/signin/forgot": () => ({ status: 200, body: { signedIn: false, next: "recovery_code", message: "m" } }),
@@ -80,6 +141,34 @@ describe("Forgot password?", () => {
     expect(posts("/api/signin/recover")).toHaveLength(1);
     expect(posts("/api/signin/recover")[0].body).toEqual({ recoveryCode: CODE.toLowerCase(), newPassword: NEW_PW });
     expect(document.body.innerHTML.includes(NEW_PW), "the new password is in no part of the page").toBe(false);
+  });
+
+  test("Back to sign in after a terminal recovery refusal uses a fresh identity, never its just-cancelled UUID", async () => {
+    const cancelled = new Set();
+    stub({
+      "/api/signin/forgot": () => ({ status: 200, body: { signedIn: false, next: "recovery_code", message: "m" } }),
+      "/api/signin/recover": () => ({ status: 401, body: { error: "recovery_refused", message: "Recovery did not finish." } }),
+      "/api/signin/cancel": (body) => { cancelled.add(body.attemptId); return { status: 200, body: { cancelled: true } }; },
+      "/api/signin": (body) => cancelled.has(body.attemptId)
+        ? { status: 401, body: { error: "signin_cancelled", message: "This attempt was cancelled." } }
+        : { status: 200, body: { signedIn: true, user: { name: "demo-user" }, steps: [] } },
+    });
+    const { dlg, u, onSignedIn } = await open();
+    await u.click(await within(dlg).findByTestId("signin-forgot"));
+    const cancelledId = posts("/api/signin/forgot")[0].body.attemptId;
+    await u.type(within(dlg).getByTestId("signin-code"), "WRONG123");
+    await u.type(within(dlg).getByTestId("signin-new"), NEW_PW);
+    await u.type(within(dlg).getByTestId("signin-confirm"), NEW_PW);
+    await u.click(within(dlg).getByTestId("signin-submit"));
+    await within(dlg).findByTestId("signin-error");
+    await u.click(within(dlg).getByTestId("signin-back"));
+    expect(posts("/api/signin/cancel")[0].body).toEqual({ attemptId: cancelledId });
+    await u.type(await within(dlg).findByTestId("signin-password"), OLD_PW);
+    await u.click(within(dlg).getByTestId("signin-submit"));
+    await waitFor(() => expect(onSignedIn).toHaveBeenCalledTimes(1));
+    expect(posts("/api/signin")).toHaveLength(1);
+    expect(posts("/api/signin")[0].body.attemptId).not.toBe(cancelledId);
+    expect(within(dlg).queryByTestId("signin-error")).toBeNull();
   });
 
   test("two different new passwords are refused in the dialog before anything is sent", async () => {
@@ -156,7 +245,8 @@ describe("Choose a new password", () => {
     expect(within(dlg).getByTestId("fd-titlebar").textContent).toMatch(/Choose a new password/);
     expect(within(dlg).getByTestId("signin-info").textContent).toMatch(/choose a new password/);
     for (const id of ["signin-current", "signin-new", "signin-confirm"]) expect(within(dlg).getByTestId(id).getAttribute("type")).toBe("password");
-    expect(posts("/api/signin")[0].body).toEqual({ password: OLD_PW });
+    expect(posts("/api/signin")[0].body).toMatchObject({ password: OLD_PW });
+    expect(posts("/api/signin")[0].body.attemptId).toMatch(/^[0-9a-f-]{36}$/);
   });
 
   test("both passwords go to the server once; a wrong current password is refused and everything is cleared; the right one signs in", async () => {

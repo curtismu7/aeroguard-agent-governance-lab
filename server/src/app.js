@@ -39,7 +39,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const WEB_DIST = process.env.WEB_DIST || path.resolve(HERE, '../../web/dist');
 const CONFIG = process.env.CUSTOMER_CONFIG || path.resolve(HERE, '../../customer.config.json');
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
-const KEYS = Object.freeze({ run: ['vertical', 'persona', 'mode', 'brain', 'said', 'instructions', 'approvalId', 'stream'], mode: ['mode'], reset: [], pick: ['vertical', 'text'], signin: ['password'], signinForgot: [], signinCode: [], signinRecover: ['recoveryCode', 'newPassword'], signinChange: ['currentPassword', 'newPassword'], signinCancel: [], signout: [] });
+const KEYS = Object.freeze({ run: ['vertical', 'persona', 'mode', 'brain', 'said', 'instructions', 'approvalId', 'stream'], mode: ['mode'], reset: [], pick: ['vertical', 'text'], signin: ['password', 'attemptId'], signinForgot: ['attemptId'], signinCode: [], signinRecover: ['recoveryCode', 'newPassword'], signinChange: ['currentPassword', 'newPassword'], signinCancel: ['attemptId'], signout: [] });
 
 // What a list or detail answer shows for a use case: the manifest row, plus the tool resolved for the vertical and whether the run is guided (the
 // lab opens the product's page and does not compute the outcome) or computed by the engine. `labInputs` are the lab-invented numbers and events fed to the engine (empty for most).
@@ -138,14 +138,16 @@ export function createApp({
   // A Real run (full or identity provider only) joins the workspace's history. The network calls are done outside the workspace lock; the cap is
   // checked again inside it. lastRun keeps the full run object so tests (and only tests: the page never calls it) can read it without draining a
   // streamed answer; Reset clears it with the rest.
-  const recordLive = async (id, uc, vertical, run, res) => {
+  const recordLive = async (id, uc, vertical, run, res, generation) => {
     const out = await workspaces.write(id, (s) => {
       if (s.runs.length >= MAX_RUNS) throw refuse('workspace_full', `this workspace already holds ${MAX_RUNS} runs; Reset it to continue`, 409);
       s.seq += 1;
       s.runs.push({ seq: s.seq, id: uc.id, vertical, persona: null, outcome: run.outcome, matchesExpected: null, traceId: run.traceId });
       s.lastRun = { ...run, seq: s.seq };
       return { seq: s.seq, run };
-    });
+    }, { generation });
+    // Match Mock: a generation-cleared Real run is unrecorded, not a completed turn the browser may put back.
+    if (out.historyCleared) return res.json({ ok: true, workspace: id, run: null, obs: null, obsNote: 'This run finished after Start over cleared the history, so it was not recorded.' });
     // Rule 27: a Real run's hops are recorded the same way; its rows say which hops were real calls and which were MOCK-labelled.
     const obsId = runLog.mock(() => runEvents(run), { source: 'real' });
     res.set('traceparent', out.run.traceparent);
@@ -274,6 +276,11 @@ export function createApp({
     if (out.more) return res.json({ signedIn: false, next: out.more, message: out.message, steps: out.steps });
     return res.status(out.status).json({ error: out.error, message: out.message, pingone: out.pingone ?? null, steps: out.steps });
   };
+  const attemptId = (b, res) => {
+    if (typeof b.attemptId === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(b.attemptId)) return b.attemptId;
+    res.status(400).json({ error: 'bad_attempt', detail: 'this sign-in attempt is missing its request identity; sign in again' });
+    return null;
+  };
   const runSignIn = (key, handler) => async (req, res, next) => {
     try {
       const id = ws(req, res); if (!id) return;
@@ -281,9 +288,11 @@ export function createApp({
       if (!strict(req, res, KEYS[key])) return;
       const why = signInRefusal(req);
       if (why) return res.status(409).json({ error: 'real_not_available', message: why });
+      const attempt = ['signin', 'signinForgot'].includes(key) ? attemptId(bodyOf(req), res) : undefined;
+      if (attempt === null) return;
       const tp = parseTraceparent(req.headers.traceparent) ? req.headers.traceparent : randomTraceparent();
       let out;
-      try { out = await handler(id, bodyOf(req), tp, res); if (out === undefined) return; } catch (e) {
+      try { out = await handler(id, bodyOf(req), tp, res, attempt); if (out === undefined) return; } catch (e) {
         if (e instanceof RealRefused) return res.status(e.status).json({ error: e.code, message: e.message });
         throw e;
       }
@@ -294,9 +303,9 @@ export function createApp({
     if (typeof v !== 'string' || v.length < 1 || v.length > 256) { res.status(400).json({ error: 'bad_password', detail: `type ${what} (1 to 256 characters)` }); return null; }
     return v;
   };
-  api.post('/signin', jsonWrites, runSignIn('signin', (id, b, tp, res) => {
+  api.post('/signin', jsonWrites, runSignIn('signin', (id, b, tp, res, attempt) => {
     const pw = secretText(b.password, res, 'the password'); if (pw === null) return undefined;
-    return real.signIn(id, pw, tp);
+    return real.signIn(id, pw, tp, { attemptId: attempt });
   }));
   // "Forgot password?", the code, the new password; and the forced change of a temporary or expired one (owner 2026-11-17). All drive PingOne's pi.flow
   // password actions on the server; a waiting flow lasts ten minutes and holds no password or code. Secrets are used once and never stored, logged or returned.
@@ -310,7 +319,7 @@ export function createApp({
       res.json({ recovery: recovery === true });
     } catch (e) { next(e); }
   });
-  api.post('/signin/forgot', jsonWrites, runSignIn('signinForgot', (id, b, tp) => real.forgot(id, tp)));
+  api.post('/signin/forgot', jsonWrites, runSignIn('signinForgot', (id, b, tp, res, attempt) => real.forgot(id, tp, { attemptId: attempt })));
   api.post('/signin/code', jsonWrites, runSignIn('signinCode', (id) => real.sendCode(id)));
   api.post('/signin/recover', jsonWrites, runSignIn('signinRecover', (id, b, tp, res) => {
     const code = typeof b.recoveryCode === 'string' ? b.recoveryCode.trim() : '';
@@ -327,14 +336,15 @@ export function createApp({
     const id = ws(req, res); if (!id) return;
     noStore(res);
     if (!strict(req, res, KEYS.signinCancel)) return;
-    real.cancelSignIn(id);
+    const attempt = attemptId(bodyOf(req), res); if (attempt === null) return;
+    real.cancelSignIn(id, attempt);
     res.json({ cancelled: true });
   });
   api.post('/signout', jsonWrites, (req, res) => {
     const id = ws(req, res); if (!id) return;
     noStore(res);
     if (!strict(req, res, KEYS.signout)) return;
-    real.signOut(id);
+    real.signOut(id, { shared: true });
     real.forgetP1(); // an explicit Sign out also forgets the PingOne session: the next sign-in asks for the password
     res.json({ signedIn: false });
   });
@@ -475,6 +485,7 @@ export function createApp({
       if (body.instructions !== undefined && (typeof body.instructions !== 'string' || body.instructions.length > MAX_INSTRUCTIONS)) return res.status(400).json({ error: 'bad_instructions', detail: `instructions must be a string of at most ${MAX_INSTRUCTIONS} characters` });
       const requested = body.mode === undefined ? modeFor(req, workspaces.peek(id).mode) : modeOf(body.mode);
       if (!requested) return res.status(400).json({ error: 'bad_mode', detail: 'mode must be mock or live' });
+      const generation = workspaces.generation(id);
       if (!isFullVertical(vertical)) return res.status(501).json({ error: 'vertical_stub', detail: 'this vertical is a data stub: it has a name and no pack yet' });
       // The mock engine's run. `gate` is set when this is a Real-mode request for a use case that cannot run Real: it runs here, labelled.
       const runMock = async (gate) => {
@@ -493,8 +504,9 @@ export function createApp({
           s.runs.push({ seq: s.seq, id: uc.id, vertical, persona: run.persona, outcome: run.outcome, matchesExpected: run.matchesExpected, ...(run.useCase?.labelSource ? { labelSource: run.useCase.labelSource } : {}), traceId: run.traceId });
           s.lastRun = { ...run, seq: s.seq };
           return { seq: s.seq, run };
-        });
+        }, { generation });
         // Rule 27: the run's hops become the observability record, computed once. The head key is `obs` (the answer already carries `run`, the engine's full run object).
+        if (out.historyCleared) return res.json({ ok: true, workspace: id, run: null, obs: null, obsNote: 'This run finished after Start over cleared the history, so it was not recorded.' });
         const obsId = runLog.mock(() => runEvents(out.run), { source: 'mock' });
         const head = obsId ? { obs: { id: obsId } } : { obs: null, obsNote: NO_RUN_BEGAN };
         res.set('traceparent', out.run.traceparent);
@@ -545,7 +557,7 @@ export function createApp({
                 vertical, tool: gate.tool, traceparent, session, receipt: approvalReceipt ?? null, a2a: gate.a2a === true, pick,
                 onHop: (hop) => line({ type: 'hop', hop }),
               });
-              return recordLive(id, uc, vertical, run, { set: () => {}, json: (payload) => { line({ type: 'done', ...payload }); res.end(); } });
+              return recordLive(id, uc, vertical, run, { set: () => {}, json: (payload) => { line({ type: 'done', ...payload }); res.end(); } }, generation);
             } catch (e) {
               if (e instanceof RealRefused) { line({ type: 'error', error: e.code === 'busy' ? 'live_busy' : e.code, detail: e.message }); return res.end(); }
               // A non-refusal failure (a bug, a network collapse): the headers are already ndjson, so the error handler
@@ -560,7 +572,7 @@ export function createApp({
             if (e instanceof RealRefused) return res.status(e.code === 'busy' ? 429 : e.status).json({ error: e.code === 'busy' ? 'live_busy' : e.code, detail: e.message });
             throw e;
           }
-          return recordLive(id, uc, vertical, run, res);
+          return recordLive(id, uc, vertical, run, res, generation);
         }
         let run;
         try { run = await live.run(uc, { vertical, traceparent }); } catch (e) {
@@ -570,9 +582,20 @@ export function createApp({
           }
           throw e;
         }
-        return recordLive(id, uc, vertical, run, res);
+        return recordLive(id, uc, vertical, run, res, generation);
       }
       return await runMock(null);
+    } catch (e) { return next(e); }
+  });
+
+  // Start over clears history only: the visitor's mode and Real sign-in are not a conversation and must survive it.
+  api.post('/runs/clear', jsonWrites, async (req, res, next) => {
+    try {
+      const id = ws(req, res); if (!id) return;
+      noStore(res);
+      if (!strict(req, res, KEYS.reset)) return;
+      await workspaces.clearHistory(id);
+      return res.json({ cleared: true, workspace: id });
     } catch (e) { return next(e); }
   });
 

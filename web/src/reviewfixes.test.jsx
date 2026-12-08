@@ -229,12 +229,12 @@ describe("the phone after an approval on an airline hold", () => {
   });
 });
 
-describe("a resumed vertical the server no longer has falls back to the default", () => {
+describe("a return after the retired lab resume store", () => {
   beforeEach(() => { window.location.hash = ""; window.sessionStorage.clear(); window.sessionStorage.setItem("aag-mode-seen-mock", "1"); window.sessionStorage.setItem("aag-mode-seen-real", "1"); window.localStorage.clear(); forgetWorkspace(); });
   afterEach(() => { cleanup(); vi.unstubAllGlobals(); window.history.replaceState(null, "", "/"); });
-  // 'airline' is the airline pack's own id before 2026-12-05 (now "airlines"): a tab saved then opens the airline pack again, with no error.
-  test("a stale id ('airline') loads the default pack and shows no error", async () => {
-    window.sessionStorage.setItem(`cal.resume.${workspaceId()}`, JSON.stringify({ turns: [], selectedId: null, vertical: "airline", persona: "standard" }));
+  // The shared store retains the shown chat only. A vertical or persona left in the retired lab store is never restored.
+  test.each(["airline", "software"])("the obsolete %s vertical setting is ignored", async (oldVertical) => {
+    window.sessionStorage.setItem(`cal.resume.${workspaceId()}`, JSON.stringify({ turns: [], selectedId: null, vertical: oldVertical, persona: "standard" }));
     window.history.replaceState(null, "", "/?returned=agent-audit-trail&uc=UC7");
     const api = mockApi();
     vi.stubGlobal("fetch", api);
@@ -246,15 +246,6 @@ describe("a resumed vertical the server no longer has falls back to the default"
     });
     expect(screen.queryByText(/Could not load the lab/)).toBeNull();
     expect(screen.getByTestId("vertical").value).toBe(DEFAULT_VERTICAL);
-  });
-  test("a vertical the server has (software) resumes as it was", async () => {
-    window.sessionStorage.setItem(`cal.resume.${workspaceId()}`, JSON.stringify({ turns: [], selectedId: null, vertical: "software", persona: "standard" }));
-    window.history.replaceState(null, "", "/?returned=agent-audit-trail&uc=UC7");
-    const api = mockApi();
-    vi.stubGlobal("fetch", api);
-    render(<App />);
-    await screen.findByTestId("uc-UC1");
-    await waitFor(() => expect(screen.getByTestId("vertical").value).toBe("software"));
   });
 });
 
@@ -274,15 +265,15 @@ describe("the Human approval page opens only for an airline run that held", () =
   const FARE_RUN = { vertical: "airlines", fareRule: FARE };
   test("an allowed booking (no hold) and a narrowed one open no Human approval page", async () => {
     await open({ ...FARE_RUN, outcome: "PERMIT" });
-    expect(screen.queryByTestId("nav-more")).toBeNull();
+    expect(screen.queryByTestId("nav-page-approval")).toBeNull();
   });
   test("a booking held for a person or a second factor opens it", async () => {
     const held = runBody("UC7").run.hops;
     await open({ ...FARE_RUN, outcome: "HITL_REQUIRED", hops: [...held, { ...held[0], n: 5, kind: "tool-held", verdict: "held" }] });
-    expect([...screen.getByTestId("nav-more").options].map((o) => o.textContent)).toEqual(["More (1)", "Human approval"]);
+    expect(screen.getByTestId("nav-page-approval")).toHaveTextContent("Human approval");
   });
   test("a four-pack run keeps the page whatever it ended in", async () => {
     await open({ outcome: "PERMIT" });
-    expect([...screen.getByTestId("nav-more").options].map((o) => o.textContent)).toEqual(["More (1)", "Human approval"]);
+    expect(screen.getByTestId("nav-page-approval")).toHaveTextContent("Human approval");
   });
 });

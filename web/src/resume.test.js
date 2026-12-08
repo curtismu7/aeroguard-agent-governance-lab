@@ -1,78 +1,61 @@
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { cleanTurn, loadResume, MAX_BYTES, MAX_TURNS, saveResume, slimTurn, takeReturn } from "./resume";
+import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { loadLabChat, saveLabChat } from "./resume.js";
+import { saveChat } from "./agent-run/chatResume.js";
 
-const jwt = ["eyJhbGciOiJFUzI1NiJ9", "eyJzdWIiOiJhbGV4In0", "c2ln"].join(".");
-const runTurn = { id: 3, said: "show my balance", uc: { id: "UC1", title: "t", route: { route: "Here" } }, vertical: "banking", how: "exact", source: "chip", status: "done",
-  result: { ok: true, status: 200, body: { run: { outcome: "PERMIT", tokens: [{ label: "agent", raw: jwt, mock: true }], hops: [{ n: 1, request: { headers: { authorization: `Bearer ${jwt}` } } }] } } } };
+const LAB = "/review-resume/";
 
-beforeEach(() => { window.sessionStorage.clear(); window.sessionStorage.setItem("aag-mode-seen-mock", "1"); window.sessionStorage.setItem("aag-mode-seen-real", "1"); window.history.replaceState(null, "", "/"); });
-afterEach(() => { vi.restoreAllMocks(); window.history.replaceState(null, "", "/"); });
+beforeEach(() => { window.sessionStorage.clear(); });
+afterEach(() => { window.sessionStorage.clear(); });
 
-describe("what resume stores", () => {
-  test("a finished run keeps ids, words and the outcome word only: no run, no token", () => {
-    expect(slimTurn(runTurn)).toEqual({ said: "show my balance", status: "done", ucId: "UC1", vertical: "banking", how: "exact", source: "chip", outcome: "PERMIT" });
-    saveResume("w-a", { turns: [runTurn], selectedId: "UC1", vertical: "banking", persona: "standard" });
-    const s = window.sessionStorage.getItem("cal.resume.w-a");
-    expect(s).not.toMatch(/eyJ|Bearer|hops|tokens|authorization/);
-    expect(JSON.parse(s)).toMatchObject({ v: 1, selectedId: "UC1", vertical: "banking", persona: "standard" });
+describe("lab-owned resume context", () => {
+  test("keeps restored reply text on a second save cycle and restores refusal presentation", () => {
+    const live = [{ id: 7, said: "book", vertical: "airlines", persona: "standard", status: "done", result: { ok: true, body: { run: { kind: "real", reply: { text: "Booked." } } } } }];
+    saveLabChat(LAB, live);
+    saveLabChat(LAB, loadLabChat(LAB));
+    expect(loadLabChat(LAB)[0].text).toBe("Booked.");
+    saveLabChat(LAB, loadLabChat(LAB));
+    expect(loadLabChat(LAB)[0].text).toBe("Booked.");
+    saveChat(LAB, [{ id: 8, said: "no", status: "refused" }]);
+    expect(loadLabChat(LAB)[0].refused).toBe(true);
   });
 
-  test("a refused run is stored as refused, a running one as done without an outcome, a note as its text", () => {
-    expect(slimTurn({ said: "x", uc: { id: "UC5" }, status: "done", result: { ok: false, status: 409, body: { detail: "nope" } } })).toMatchObject({ refused: true, ucId: "UC5" });
-    expect(slimTurn({ said: "x", uc: { id: "UC5" }, status: "running" })).toEqual({ said: "x", status: "done", ucId: "UC5" });
-    expect(slimTurn({ status: "note", said: "Back from a2a-lab (UC2)", extra: jwt })).toEqual({ status: "note", said: "Back from a2a-lab (UC2)" });
+  test("keeps the last turn's own vertical and persona after the shared 32 KB trim", () => {
+    const turn = (id, vertical, text) => ({ id, said: `question ${id}`, vertical, persona: "premium", status: "done", text });
+    saveLabChat(LAB, Array.from({ length: 29 }, (_, i) => turn(i, i === 28 ? "software" : "banking", i === 28 ? "the latest reply" : "x".repeat(1160))));
+    const restored = loadLabChat(LAB);
+    expect(restored.length).toBeLessThan(29);
+    expect(restored.at(-1).text).toBe("the latest reply");
+    expect(restored.at(-1).vertical).toBe("software");
+    expect(restored.at(-1).persona).toBe("premium");
   });
 
-  test("a round trip restores the turns, flagged restored, with fresh ids", () => {
-    saveResume("w-a", { turns: [runTurn, { id: 9, said: "hand off", uc: { id: "UC2" }, vertical: "banking", how: "exact", status: "handoff" }], selectedId: "UC2", vertical: "banking", persona: "premium" });
-    const r = loadResume("w-a");
-    expect(r.selectedId).toBe("UC2"); expect(r.persona).toBe("premium");
-    expect(r.turns.map((t) => [t.id, t.ucId, t.status, t.restored])).toEqual([[1, "UC1", "done", true], [2, "UC2", "handoff", true]]);
-    expect(loadResume("w-other")).toBeNull();
+  test("identical repeated turns retain each turn's vertical and persona", () => {
+    const repeated = (vertical, persona) => ({ id: vertical, said: "show my balance", ucId: "UC1", vertical, persona, status: "done", text: "Same balance." });
+    saveLabChat(LAB, [ { ...repeated("airlines", "standard"), originMode: "live" }, { ...repeated("software", "premium"), originMode: "mock" } ]);
+    expect(loadLabChat(LAB).map((t) => ({ vertical: t.vertical, persona: t.persona, originMode: t.originMode }))).toEqual([
+      { vertical: "airlines", persona: "standard", originMode: "live" }, { vertical: "software", persona: "premium", originMode: "mock" },
+    ]);
   });
 
-  test("hand-edited or hostile storage is cleaned field by field", () => {
-    window.sessionStorage.setItem("cal.resume.w-a", JSON.stringify({ selectedId: "../x", vertical: "<b>", persona: 5, turns: [{ said: "ok", ucId: "UC1 ", status: "evil", how: "x", outcome: "<img>", result: { ok: true, body: { run: { outcome: "PERMIT" } } } }, null, 7, { status: "note" }] }));
-    const r = loadResume("w-a");
-    expect(r).toMatchObject({ selectedId: null, vertical: null, persona: null });
-    expect(r.turns).toEqual([{ id: 1, said: "ok", status: "done", outcome: "PERMIT", restored: true }]);
-    window.sessionStorage.setItem("cal.resume.w-a", "{not json");
-    expect(loadResume("w-a")).toBeNull();
+  test("repeated restored turns retain each occurrence's context through later saves", () => {
+    const repeated = (vertical, persona, id = vertical) => ({ id, said: "show my balance", ucId: "UC1", vertical, persona, status: "done", text: "Same balance." });
+    saveLabChat(LAB, [repeated("airlines", "standard"), repeated("software", "premium"), repeated("banking", "standard")]);
+    saveLabChat(LAB, [...loadLabChat(LAB), repeated("healthcare", "premium", "new")]);
+    expect(loadLabChat(LAB).map((t) => ({ vertical: t.vertical, persona: t.persona }))).toEqual([
+      { vertical: "airlines", persona: "standard" }, { vertical: "software", persona: "premium" },
+      { vertical: "banking", persona: "standard" }, { vertical: "healthcare", persona: "premium" },
+    ]);
   });
 
-  test("size-capped: at most MAX_TURNS turns and MAX_BYTES bytes, oldest dropped first", () => {
-    const many = Array.from({ length: 80 }, (_, i) => ({ id: i, said: `${i} ${"x".repeat(390)}`, uc: { id: "UC1" }, status: "done" }));
-    saveResume("w-a", { turns: many, vertical: "banking" });
-    const s = window.sessionStorage.getItem("cal.resume.w-a");
-    expect(s.length).toBeLessThanOrEqual(MAX_BYTES);
-    const kept = JSON.parse(s).turns;
-    expect(kept.length).toBeLessThanOrEqual(MAX_TURNS);
-    expect(kept.at(-1).said.startsWith("79 ")).toBe(true);
-  });
-
-  test("blocked storage: nothing throws, nothing is restored", () => {
-    vi.spyOn(window.sessionStorage.__proto__, "getItem").mockImplementation(() => { throw new Error("blocked"); });
-    vi.spyOn(window.sessionStorage.__proto__, "setItem").mockImplementation(() => { throw new Error("blocked"); });
-    expect(() => saveResume("w-a", { turns: [runTurn] })).not.toThrow();
-    expect(loadResume("w-a")).toBeNull();
-  });
-});
-
-describe("takeReturn", () => {
-  test("a known app and an id: returned, and the two params leave the address bar (path, other params and hash kept)", () => {
-    window.history.replaceState(null, "", "/pingair-agent-governance/?returned=a2a-lab&uc=UC47&x=1#reel");
-    expect(takeReturn()).toEqual({ app: "a2a-lab", uc: "UC47" });
-    expect(window.location.pathname + window.location.search + window.location.hash).toBe("/pingair-agent-governance/?x=1#reel");
-  });
-
-  test("unknown app, bad ids or repeats: null, and the query is still cleaned", () => {
-    for (const q of ["?returned=evil-app&uc=UC1", "?returned=a2a-lab&uc=%3Cimg%3E", "?returned=a2a-lab&uc=UC1&uc=UC2", "?returned=toString&uc=UC1", "?uc=UC1"]) {
-      window.history.replaceState(null, "", `/${q}`);
-      expect(takeReturn(), q).toBeNull();
-      expect(window.location.search, q).toBe("");
-    }
-    window.history.replaceState(null, "", "/?other=1");
-    expect(takeReturn()).toBeNull();
-    expect(window.location.search).toBe("?other=1");
+  test("persists validated origin, vertical and persona, not runs, tokens or untrusted values", () => {
+    saveLabChat(LAB, [{ id: 7, said: "show", vertical: "banking", persona: "premium", status: "done", result: { ok: true, body: { run: { mode: "live", reply: { text: "original text" }, accessToken: "must-not-store" } } } }]);
+    const restored = loadLabChat(LAB)[0];
+    expect(restored.vertical).toBe("banking");
+    expect(restored.persona).toBe("premium");
+    expect(restored.originMode).toBe("live");
+    expect(window.sessionStorage.getItem("aag.chat.context.v2")).not.toContain("must-not-store");
+    window.sessionStorage.setItem("aag.chat.context.v2", JSON.stringify([{ id: "1-a", vertical: "not-a-vertical", persona: "root", originMode: "root" }]));
+    expect(loadLabChat(LAB)[0].vertical).toBeUndefined();
+    expect(loadLabChat(LAB)[0].originMode).toBeUndefined();
   });
 });
